@@ -7,6 +7,13 @@
 
 Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller ITE 8295 `VID 0x048D / PID 0xC993`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
 
+> [!WARNING]
+> **Hindari Konflik dengan Lenovo Vantage & Windows Dynamic Lighting!**
+> Aplikasi ini mengirim perintah langsung ke controller USB HID `ITE 8295 (0x048D)`. Jika software lain mengakses jalur yang sama secara bersamaan, lampu keyboard akan **berkedip / berebut warna**:
+> - **Lenovo Vantage**: Matikan profil RGB di Vantage (atau nonaktifkan izin background Vantage / gunakan **Lenovo Legion Toolkit** dengan opsi *Disable Lenovo Vantage*). Jika suatu saat Anda membuka Vantage, matikan sementara aplikasi ini lewat `Ctrl + Alt + Space` hingga **Off** agar tidak bentrok.
+> - **Windows Dynamic Lighting**: Pastikan `Settings → Personalization → Dynamic Lighting` dalam posisi **Off**.
+> - **Shortcut `Fn + Space`**: Hindari menekan `Fn + Space` (shortcut EC bawaan Lenovo) saat aplikasi aktif — gunakan **`Ctrl + Alt + Space`** milik aplikasi ini.
+
 ---
 
 ## Fitur Utama
