@@ -117,8 +117,8 @@ Komunikasi menggunakan `hidapi` (`send_feature_report`) ke perangkat dengan:
 
 ### 1. Clone & Siapkan Virtual Environment
 ```powershell
-git clone https://github.com/<username>/loq-rgb-controller.git
-cd loq-rgb-controller
+git clone https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller.git
+cd LOQ-RGB-Controller
 
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -189,6 +189,7 @@ Restart aplikasi dan mode baru otomatis muncul di daftar GUI!
 
 ## Troubleshooting
 
+- **Popup Windows SmartScreen ("Windows protected your PC"):** Wajar muncul pada `.exe` open-source yang belum memiliki *code-signing certificate* berbayar. Klik **More info → Run anyway**, atau bangun sendiri `.exe`-nya langsung dari source code di repositori ini.
 - **Lampu berkedip atau berebut warna:** Pastikan efek RGB bawaan di **Lenovo Vantage** tidak sedang berjalan bersamaan, dan matikan **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting → Off`).
 - **Device HID tidak terdeteksi:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` untuk melihat daftar interface `VID 0x048D` yang terpasang di laptop Anda.
 - **Aplikasi tidak muncul saat dibuka lagi:** Jika sudah berjalan senyap di background, membuka `.exe` kedua kalinya otomatis memunculkan GUI lewat socket lokal `127.0.0.1:49152`. Pastikan tidak ada firewall lokal yang memblokir koneksi loopback `127.0.0.1`.
