@@ -58,12 +58,15 @@ from core.single_instance import SingleInstanceGuard
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
 from ui.theme import (
+    MODE_ACCENT_COLORS,
     LoadedFonts,
     build_app_stylesheet,
     build_palette_pill_style,
     load_local_fonts,
 )
 from ui.widgets import (
+    AmbientRootWidget,
+    AnimatedFadeStack,
     AnimatedToggleSwitch,
     AppHeaderWidget,
     KeyboardVisualizerWidget,
@@ -187,6 +190,8 @@ class MainWindow(QMainWindow):
         self._is_quitting = False
         self._loading_profile = False
         self._favorites_only = False
+        self._grid_cols: int = 2
+        self._expanded_ui: bool = False
 
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -286,30 +291,29 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ UI Layout
 
     def _build_ui(self) -> None:
-        root_widget = QWidget(self)
-        root_widget.setObjectName("RootContainer")
-        self.setCentralWidget(root_widget)
+        self.root_canvas = AmbientRootWidget(self)
+        self.setCentralWidget(self.root_canvas)
 
-        outer = QVBoxLayout(root_widget)
+        outer = QVBoxLayout(self.root_canvas)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # 1. Redesigned Minimalist Dark Integrated Header (54px + live ambient RGB rail)
+        # 1. Vibrant Integrated Header (56px + flowing live ambient RGB rail)
         self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
         self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
         outer.addWidget(self.header)
 
-        # 2. Clean Minimalist 2-Column Body (~62% Left / ~38% Right)
-        body = QHBoxLayout()
-        body.setContentsMargins(16, 10, 16, 12)
-        body.setSpacing(12)
+        # 2. Responsive 2-Column Body (expands seamlessly to 3-4 mode columns in fullscreen)
+        self._body_layout = QHBoxLayout()
+        self._body_layout.setContentsMargins(16, 10, 16, 12)
+        self._body_layout.setSpacing(12)
 
         left_card = self._build_left_column()
-        right_col = self._build_right_column()
+        right_panel = self._build_right_column()
 
-        body.addWidget(left_card, 13)   # ~63%
-        body.addLayout(right_col, 7)    # ~37%
-        outer.addLayout(body, 1)
+        self._body_layout.addWidget(left_card, 1)
+        self._body_layout.addWidget(right_panel, 0)
+        outer.addLayout(self._body_layout, 1)
 
     def _build_left_column(self) -> QFrame:
         card = QFrame()
@@ -355,8 +359,8 @@ class MainWindow(QMainWindow):
 
         lay.addLayout(top_row)
 
-        # Main Stack: Page 0 = Active Modes + Options | Page 1 = Minimalist Off Screen
-        self.left_stack = QStackedWidget()
+        # Main Stack with smooth opacity fade transition: Page 0 = Modes | Page 1 = Off
+        self.left_stack = AnimatedFadeStack()
         self.left_stack.addWidget(self._build_modes_page())  # index 0
         self.left_stack.addWidget(self._build_off_page())    # index 1
         lay.addWidget(self.left_stack, 1)
@@ -382,7 +386,7 @@ class MainWindow(QMainWindow):
 
         self._grid_host = QWidget()
         grid_outer = QVBoxLayout(self._grid_host)
-        grid_outer.setContentsMargins(0, 2, 2, 2)
+        grid_outer.setContentsMargins(0, 2, 8, 2)
         grid_outer.setSpacing(10)
 
         self._modes_grid = QGridLayout()
@@ -401,6 +405,7 @@ class MainWindow(QMainWindow):
                 mode_id=mode.mode_id,
                 name=mode.name,
                 short_desc=short_desc,
+                signature_color=MODE_ACCENT_COLORS.get(mode.mode_id, "#38BDF8"),
                 is_favorite=(mode.mode_id in fav_set),
             )
             tile.clicked.connect(lambda mid: self._select_mode(mid, persist=True))
@@ -472,8 +477,11 @@ class MainWindow(QMainWindow):
 
         return page
 
-    def _build_right_column(self) -> QVBoxLayout:
-        col = QVBoxLayout()
+    def _build_right_column(self) -> QWidget:
+        self._right_container = QWidget()
+        self._right_container.setFixedWidth(324)
+        col = QVBoxLayout(self._right_container)
+        col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(10)
 
         # ---- Top Surface: Minimal Live Keyboard Preview ----
@@ -640,10 +648,10 @@ class MainWindow(QMainWindow):
 
         c_lay.addStretch(1)
 
-        # Subtle surface divider
+        # Subtle luminous surface divider
         divider = QFrame()
         divider.setFixedHeight(1)
-        divider.setStyleSheet("background-color: rgba(255, 255, 255, 0.05);")
+        divider.setStyleSheet("background-color: rgba(148, 180, 240, 0.14);")
         c_lay.addWidget(divider)
 
         # 6. Animated Pill Toggle Switch: Start with Windows
@@ -681,7 +689,7 @@ class MainWindow(QMainWindow):
         c_lay.addLayout(bottom_row)
         col.addWidget(ctrl_card, 1)
 
-        return col
+        return self._right_container
 
     # ------------------------------------------------------------ Mode Option Pages
 
@@ -889,6 +897,10 @@ class MainWindow(QMainWindow):
             if w is not None:
                 w.setParent(None)
 
+        cols = max(2, int(self._grid_cols))
+        for c in range(4):
+            self._modes_grid.setColumnStretch(c, 1 if c < cols else 0)
+
         favs = set(self.config.get("favorite_modes", []))
         visible_modes = [
             m for m in self.modes
@@ -898,7 +910,68 @@ class MainWindow(QMainWindow):
             tile = self._mode_tiles[mode.mode_id]
             tile.setParent(self._grid_host)
             tile.show()
-            self._modes_grid.addWidget(tile, idx // 2, idx % 2)
+            self._modes_grid.addWidget(tile, idx // cols, idx % cols)
+
+    def _apply_responsive_layout(self, width: int, height: int) -> None:
+        """
+        Adapt grid columns, card proportions, visualizer height, and control sizing
+        seamlessly when resizing or entering fullscreen / maximized mode.
+        """
+        if width >= 1320:
+            target_cols = 3
+        else:
+            target_cols = 2
+
+        expanded = (width >= 1180) and (height >= 660)
+
+        # Keep right control column well-proportioned across compact and fullscreen displays
+        target_right_w = max(320, min(420, int(width * 0.30)))
+        if self._right_container.width() != target_right_w:
+            self._right_container.setFixedWidth(target_right_w)
+
+        if target_cols != self._grid_cols:
+            self._grid_cols = target_cols
+            self._rebuild_mode_grid()
+
+        if expanded != self._expanded_ui:
+            self._expanded_ui = expanded
+            if expanded:
+                self._body_layout.setContentsMargins(22, 14, 22, 18)
+                self._body_layout.setSpacing(16)
+                self._modes_grid.setSpacing(12)
+                self.profile_bar.set_bar_metrics(40, 20, 12.5)
+                self.btn_fav_filter.setFixedHeight(40)
+                self.preview_widget.set_visualizer_height(108)
+                self.brightness_bar.set_bar_metrics(34, 9, 13.5)
+                self.speed_bar.set_bar_metrics(34, 9, 13.5)
+                self.fps_bar.set_bar_metrics(30, 8, 12.0)
+                self.fps_bar.setFixedWidth(188)
+                for pbtn in self._palette_buttons.values():
+                    pbtn.setFixedHeight(36)
+                self.btn_hide.setFixedHeight(38)
+                self.btn_quit.setFixedHeight(38)
+            else:
+                self._body_layout.setContentsMargins(16, 10, 16, 12)
+                self._body_layout.setSpacing(12)
+                self._modes_grid.setSpacing(8)
+                self.profile_bar.set_bar_metrics(34, 17, 11.5)
+                self.btn_fav_filter.setFixedHeight(34)
+                self.preview_widget.set_visualizer_height(88)
+                self.brightness_bar.set_bar_metrics(28, 8, 12.5)
+                self.speed_bar.set_bar_metrics(28, 8, 12.5)
+                self.fps_bar.set_bar_metrics(26, 7, 11.0)
+                self.fps_bar.setFixedWidth(164)
+                for pbtn in self._palette_buttons.values():
+                    pbtn.setFixedHeight(30)
+                self.btn_hide.setFixedHeight(32)
+                self.btn_quit.setFixedHeight(32)
+
+            for tile in self._mode_tiles.values():
+                tile.set_compact_mode(expanded)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_responsive_layout(self.width(), self.height())
 
     def _on_favorites_filter_toggled(self, checked: bool) -> None:
         self._favorites_only = bool(checked)
@@ -989,13 +1062,16 @@ class MainWindow(QMainWindow):
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
         self.header.set_zones(self._latest_zones)
+        self.root_canvas.set_ambient_zones(self._latest_zones)
         self.preview_widget.update()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._apply_responsive_layout(self.width(), self.height())
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
         self.header.set_zones(self._latest_zones)
+        self.root_canvas.set_ambient_zones(self._latest_zones)
 
     def nativeEvent(self, event_type, message):
         """Handle WM_POWERBROADCAST (Sleep/Wake recovery) and WM_ENDSESSION (Restart/Shutdown)."""
@@ -1111,6 +1187,7 @@ class MainWindow(QMainWindow):
             self.preview_widget.set_zones(black4)
             self.preview_widget.set_virtual_zones(black24)
             self.header.set_zones(black4)
+            self.root_canvas.set_ambient_zones(black4)
             for tile in self._mode_tiles.values():
                 tile.set_active(False)
             if persist:
@@ -1362,6 +1439,7 @@ class MainWindow(QMainWindow):
         if self.isVisible() and not self.isMinimized():
             self.preview_widget.set_zones(zones)
             self.header.set_zones(zones)
+            self.root_canvas.set_ambient_zones(zones)
             active = self.engine.active_mode
             if active is not None and active.mode_id in self._mode_tiles:
                 self._mode_tiles[active.mode_id].set_accent_color(zones[1])

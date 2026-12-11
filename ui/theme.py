@@ -1,7 +1,7 @@
 """
-LOQ RGB Controller v1.1.0 — Minimalist Dark Surface Theme.
-Loads local Google Fonts (Montserrat & Rajdhani) via PyInstaller-safe `sys._MEIPASS`
-paths with automatic fallback to `Segoe UI`.
+LOQ RGB Controller v1.1.0 — Luminous Aurora-Indigo Colorful Theme.
+Brighter, vibrant midnight-indigo surfaces (never overly black), translucent glass
+elevation, rich colorful palette swatches, and local Google Fonts (Montserrat & Rajdhani).
 """
 
 from __future__ import annotations
@@ -16,22 +16,44 @@ from core.paths import get_resource_path
 
 logger = logging.getLogger(__name__)
 
-# Minimalist Surface Elevation Hierarchy (calm dark slate, zero harsh borders)
-BG_WINDOW = "#090D16"
-BG_SURFACE = "#101726"
-BG_ELEVATED = "#151F33"
-BG_TILE = "#151F33"
-BG_TILE_HOVER = "#1B2842"
-BG_TILE_ACTIVE = "#182A4A"
-BG_INSET = "#0C1220"
+# Luminous Midnight-Indigo Surface Hierarchy (brighter, cleaner, more colorful than dark black)
+BG_WINDOW = "#11192E"
+BG_WINDOW_ALT = "#172240"
+BG_SURFACE = "#1A2644"
+BG_ELEVATED = "#223257"
+BG_TILE = "#223154"
+BG_TILE_HOVER = "#2B3E6B"
+BG_TILE_ACTIVE = "#293E6E"
+BG_INSET = "#141F3A"
 
-ACCENT_BLUE = "#2563EB"
-ACCENT_BRIGHT = "#3B82F6"
+ACCENT_BLUE = "#3B82F6"
+ACCENT_CYAN = "#22D3EE"
+ACCENT_VIOLET = "#8B5CF6"
 ACCENT_MINT = "#34D399"
-TEXT_PRIMARY = "#F1F5F9"
-TEXT_SECONDARY = "#8B9BB4"
-TEXT_MUTED = "#5A6B86"
+TEXT_PRIMARY = "#F8FAFC"
+TEXT_SECONDARY = "#A9BAD6"
+TEXT_MUTED = "#7B91B5"
 STAR_GOLD = "#FBBF24"
+
+# Signature luminous hue for each of the 16 modes so the grid feels vibrant & colorful
+MODE_ACCENT_COLORS: dict[str, str] = {
+    "static": "#38BDF8",
+    "smooth_wave": "#22D3EE",
+    "cyberpunk_wave": "#F43F9E",
+    "ripple_type": "#06B6D4",
+    "pulse_scanner": "#818CF8",
+    "aurora_rain": "#34D399",
+    "screen_ambilight": "#C084FC",
+    "system_monitor": "#10B981",
+    "breathing_glow": "#A78BFA",
+    "wpm_heatmap": "#FB923C",
+    "campfire": "#F97316",
+    "lightning_storm": "#60A5FA",
+    "heartbeat": "#FB7185",
+    "matrix_pulse": "#4ADE80",
+    "starlight": "#FDE047",
+    "police_strobe": "#F43F5E",
+}
 
 
 @dataclass(frozen=True)
@@ -66,7 +88,6 @@ def load_local_fonts() -> LoadedFonts:
         except Exception as exc:
             logger.warning("Error loading font %s: %s", ttf_path.name, exc)
 
-    # Prefer base "Montserrat" over "Montserrat SemiBold" so weight hierarchy stays crisp
     mont_matches = [f for f in loaded_families if "montserrat" in f.lower()]
     if mont_matches:
         mont_matches.sort(key=len)
@@ -84,59 +105,74 @@ def load_local_fonts() -> LoadedFonts:
 
 
 def build_palette_pill_style(palette_name: str, ui_family: str) -> str:
-    """Clean, low-profile palette swatch with subtle translucent gradient and crisp active ring."""
-    colors = PALETTES.get(palette_name, [(37, 99, 235), (52, 211, 153)])
-    stops = []
+    """Vibrant, luminous gradient palette swatch with crisp white active highlight."""
+    colors = PALETTES.get(palette_name, [(56, 189, 248), (139, 92, 246)])
+    stops_normal = []
+    stops_checked = []
+    stops_disabled = []
     n = max(1, len(colors) - 1)
     for idx, (r, g, b) in enumerate(colors):
-        stops.append(f"stop:{idx / n:.2f} rgba({r},{g},{b},0.30)")
-    grad = ", ".join(stops)
+        pos = f"{idx / n:.2f}"
+        stops_normal.append(f"stop:{pos} rgba({r},{g},{b},0.56)")
+        stops_checked.append(f"stop:{pos} rgba({r},{g},{b},0.78)")
+        stops_disabled.append(f"stop:{pos} rgba({r},{g},{b},0.16)")
+
+    grad_norm = ", ".join(stops_normal)
+    grad_chk = ", ".join(stops_checked)
+    grad_dis = ", ".join(stops_disabled)
     return (
         f"QPushButton#PalettePill {{"
         f"  font-family: '{ui_family}', 'Segoe UI', sans-serif;"
-        f"  font-size: 11px; font-weight: 600;"
-        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad});"
-        f"  color: {TEXT_PRIMARY};"
-        f"  border: 1.5px solid rgba(255, 255, 255, 0.06);"
-        f"  border-radius: 8px;"
+        f"  font-size: 11.5px; font-weight: 700;"
+        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_norm});"
+        f"  color: #FFFFFF;"
+        f"  border: 1.5px solid rgba(255, 255, 255, 0.16);"
+        f"  border-radius: 9px;"
         f"  padding: 0px 8px;"
         f"}}"
         f"QPushButton#PalettePill:hover {{"
-        f"  border: 1.5px solid rgba(255, 255, 255, 0.32);"
+        f"  border: 1.5px solid rgba(255, 255, 255, 0.55);"
         f"}}"
         f"QPushButton#PalettePill:checked {{"
-        f"  border: 1.5px solid #FFFFFF;"
+        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_chk});"
+        f"  border: 2px solid #FFFFFF;"
         f"  color: #FFFFFF;"
         f"}}"
         f"QPushButton#PalettePill:disabled {{"
-        f"  background: #131B2C;"
-        f"  color: #41506B;"
-        f"  border: 1.5px solid transparent;"
+        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_dis});"
+        f"  color: rgba(203, 213, 225, 0.48);"
+        f"  border: 1.5px solid rgba(255, 255, 255, 0.06);"
         f"}}"
     )
 
 
 def build_app_stylesheet(fonts: LoadedFonts) -> str:
-    """Minimalist dark surface-elevation stylesheet with soft rounding and zero border noise."""
+    """Brighter, vibrant aurora-indigo stylesheet with translucent frosted surfaces."""
     ui = fonts.ui_family
     gm = fonts.gaming_family
     return f"""
-QMainWindow, QWidget#RootContainer {{
+QMainWindow {{
     background-color: {BG_WINDOW};
     color: {TEXT_PRIMARY};
     font-family: "{ui}", "Segoe UI", sans-serif;
     font-size: 12px;
 }}
+QWidget#RootContainer {{
+    background: transparent;
+    color: {TEXT_PRIMARY};
+    font-family: "{ui}", "Segoe UI", sans-serif;
+    font-size: 12px;
+}}
 
-/* Minimalist Elevated Surfaces */
+/* Frosted Translucent Aurora-Indigo Surfaces */
 QFrame#SurfacePanel {{
-    background-color: {BG_SURFACE};
-    border: none;
-    border-radius: 14px;
+    background-color: rgba(26, 38, 68, 0.86);
+    border: 1px solid rgba(148, 180, 240, 0.12);
+    border-radius: 15px;
 }}
 QFrame#OptionsStrip {{
-    background-color: #131C2E;
-    border: none;
+    background-color: rgba(34, 50, 88, 0.78);
+    border: 1px solid rgba(148, 180, 240, 0.10);
     border-radius: 10px;
 }}
 
@@ -147,36 +183,36 @@ QLabel#HintText {{
 }}
 QLabel#SectionLabel {{
     font-family: "{gm}", "{ui}", "Segoe UI", sans-serif;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
-    color: {TEXT_SECONDARY};
+    color: #CBD5E1;
     letter-spacing: 0.9px;
 }}
 QLabel#MetricValue {{
     font-family: "{gm}", "{ui}", "Segoe UI", sans-serif;
-    font-size: 13.5px;
+    font-size: 14px;
     font-weight: 700;
-    color: {ACCENT_MINT};
+    color: {ACCENT_CYAN};
 }}
 QLabel#StatusTelemetry {{
-    background-color: {BG_INSET};
-    border: none;
-    border-radius: 8px;
-    padding: 5px 10px;
+    background-color: rgba(20, 31, 58, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 9px;
+    padding: 6px 11px;
     color: #7DD3FC;
     font-family: "{gm}", "Consolas", sans-serif;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QLabel#OffTitle {{
     font-family: "{gm}", "{ui}", sans-serif;
-    font-size: 19px;
+    font-size: 20px;
     font-weight: 700;
     color: {TEXT_PRIMARY};
 }}
 QLabel#OffSubtitle {{
     color: {TEXT_SECONDARY};
-    font-size: 12px;
+    font-size: 12.5px;
 }}
 
 /* Mode Card Labels */
@@ -186,13 +222,13 @@ QFrame#ModeTile {{
 }}
 QLabel#ModeTileName {{
     color: {TEXT_PRIMARY};
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
     background: transparent;
 }}
 QLabel#ModeTileDesc {{
     color: {TEXT_SECONDARY};
-    font-size: 10.5px;
+    font-size: 10.8px;
     background: transparent;
 }}
 QPushButton#StarButton {{
@@ -201,12 +237,12 @@ QPushButton#StarButton {{
     padding: 0px;
 }}
 
-/* Buttons — clean pill & subtle fills */
+/* Clean Bright Interactive Buttons */
 QPushButton {{
     background-color: {BG_ELEVATED};
     color: {TEXT_PRIMARY};
     border: none;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 5px 11px;
     font-weight: 600;
 }}
@@ -214,86 +250,87 @@ QPushButton:hover {{
     background-color: {BG_TILE_HOVER};
 }}
 QPushButton#SmallPill {{
-    background-color: {BG_ELEVATED};
-    color: {TEXT_SECONDARY};
-    border: none;
-    border-radius: 8px;
-    padding: 0px 10px;
+    background-color: rgba(34, 50, 88, 0.92);
+    color: #CBD5E1;
+    border: 1px solid rgba(148, 180, 240, 0.14);
+    border-radius: 9px;
+    padding: 0px 11px;
     font-size: 11px;
     font-weight: 600;
 }}
 QPushButton#SmallPill:hover {{
-    background-color: {BG_TILE_HOVER};
-    color: {TEXT_PRIMARY};
+    background-color: #2E4373;
+    color: #FFFFFF;
 }}
 QPushButton#SmallPill:checked {{
-    background-color: {ACCENT_BLUE};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3B82F6, stop:1 #06B6D4);
+    border: none;
     color: #FFFFFF;
 }}
 QPushButton#HideAction {{
-    background-color: {BG_ELEVATED};
-    color: {TEXT_SECONDARY};
-    border: none;
-    border-radius: 8px;
-    padding: 0px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-}}
-QPushButton#HideAction:hover {{
-    background-color: {BG_TILE_HOVER};
-    color: {TEXT_PRIMARY};
-}}
-QPushButton#QuitAction {{
-    background-color: rgba(239, 68, 68, 0.13);
-    color: #FCA5A5;
-    border: none;
-    border-radius: 8px;
-    padding: 0px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-}}
-QPushButton#QuitAction:hover {{
-    background-color: rgba(239, 68, 68, 0.28);
-    color: #FFFFFF;
-}}
-QPushButton#PrimaryAction {{
-    background-color: {ACCENT_BLUE};
-    color: #FFFFFF;
-    border: none;
+    background-color: #24355C;
+    color: #DCE6F7;
+    border: 1px solid rgba(148, 180, 240, 0.14);
     border-radius: 9px;
-    padding: 0px 18px;
+    padding: 0px 12px;
     font-size: 12px;
     font-weight: 600;
 }}
+QPushButton#HideAction:hover {{
+    background-color: #2F4575;
+    color: #FFFFFF;
+}}
+QPushButton#QuitAction {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(244, 63, 94, 0.24), stop:1 rgba(239, 68, 68, 0.20));
+    color: #FECDD3;
+    border: 1px solid rgba(244, 63, 94, 0.28);
+    border-radius: 9px;
+    padding: 0px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+QPushButton#QuitAction:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(244, 63, 94, 0.50), stop:1 rgba(239, 68, 68, 0.42));
+    color: #FFFFFF;
+}}
+QPushButton#PrimaryAction {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3B82F6, stop:1 #06B6D4);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 10px;
+    padding: 0px 20px;
+    font-size: 12.5px;
+    font-weight: 600;
+}}
 QPushButton#PrimaryAction:hover {{
-    background-color: {ACCENT_BRIGHT};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #60A5FA, stop:1 #22D3EE);
 }}
 
-/* Slim Modern Slider */
+/* Vibrant Rainbow-Cyan Gradient Slider */
 QSlider::groove:horizontal {{
     border: none;
-    height: 4px;
-    background: #1A253B;
-    border-radius: 2px;
+    height: 5px;
+    background: #1B2848;
+    border-radius: 3px;
 }}
 QSlider::sub-page:horizontal {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {ACCENT_BLUE}, stop:1 {ACCENT_MINT});
-    border-radius: 2px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366F1, stop:0.5 #3B82F6, stop:1 #22D3EE);
+    border-radius: 3px;
 }}
 QSlider::handle:horizontal {{
     background: #FFFFFF;
-    border: 2px solid {ACCENT_BLUE};
-    width: 12px;
-    height: 12px;
+    border: 2px solid #22D3EE;
+    width: 13px;
+    height: 13px;
     margin: -5px 0;
     border-radius: 7px;
 }}
 QSlider::handle:horizontal:hover {{
-    border-color: {ACCENT_MINT};
+    border-color: #A78BFA;
 }}
 QSlider::handle:horizontal:disabled {{
-    background: #475569;
-    border-color: #334155;
+    background: #64748B;
+    border-color: #475569;
 }}
 QSlider::sub-page:horizontal:disabled {{
     background: #334155;
@@ -309,16 +346,16 @@ QScrollArea#ModeScroll > QWidget > QWidget {{
 }}
 QScrollBar:vertical {{
     background: transparent;
-    width: 4px;
+    width: 5px;
     margin: 2px 0;
 }}
 QScrollBar::handle:vertical {{
-    background: #233352;
+    background: rgba(129, 140, 248, 0.35);
     border-radius: 2px;
-    min-height: 24px;
+    min-height: 28px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: {ACCENT_BLUE};
+    background: {ACCENT_CYAN};
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
