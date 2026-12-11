@@ -1,0 +1,98 @@
+"""Matrix Pulse plugin — Flowing cyber-green digital pulses across the 24-zone canvas."""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass
+
+from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
+
+
+@dataclass
+class _MatrixStream:
+    pos: float
+    velocity: float
+    tail_len: float
+    brightness: float
+
+
+class MatrixPulseMode(BaseMode):
+    """Cyber-green Matrix digital pulse streams flowing across the 24-zone canvas."""
+
+    mode_id = "matrix_pulse"
+    name = "Matrix Pulse"
+    description = "Cyber-green digital pulse streams flowing across your keyboard."
+    sort_order = 90
+    supports_speed = True
+    supports_palette = False
+    is_animated = True
+
+    def __init__(self) -> None:
+        self._time = 0.0
+        self._streams: list[_MatrixStream] = []
+        self._spawn_accum = 0.0
+
+    def on_activate(self) -> None:
+        self._time = 0.0
+        self._streams = [
+            _MatrixStream(pos=3.0, velocity=11.0, tail_len=6.5, brightness=1.0),
+            _MatrixStream(pos=15.0, velocity=9.5, tail_len=5.8, brightness=0.85),
+        ]
+        self._spawn_accum = 0.0
+
+    def render(self, ctx: RenderContext) -> list[RGB]:
+        speed = ctx.speed
+        self._time += ctx.dt * speed
+
+        # Spawn new phosphor green data packets
+        self._spawn_accum += ctx.dt * (1.1 + speed * 1.15)
+        while self._spawn_accum >= 1.0:
+            self._spawn_accum -= 1.0
+            if len(self._streams) < 7:
+                from_left = random.random() < 0.78
+                vel = random.uniform(8.5, 16.5) * (0.65 + 0.55 * speed)
+                self._streams.append(
+                    _MatrixStream(
+                        pos=-2.0 if from_left else float(VIRTUAL_ZONE_COUNT + 1),
+                        velocity=vel if from_left else -vel,
+                        tail_len=random.uniform(4.5, 8.5),
+                        brightness=random.uniform(0.75, 1.0),
+                    )
+                )
+
+        alive: list[_MatrixStream] = []
+        for s in self._streams:
+            s.pos += s.velocity * ctx.dt
+            if -10.0 <= s.pos <= VIRTUAL_ZONE_COUNT + 10.0:
+                alive.append(s)
+        self._streams = alive
+
+        # Deep obsidian cyber-green digital grid bed
+        t = self._time
+        canvas_f: list[list[float]] = []
+        for i in range(VIRTUAL_ZONE_COUNT):
+            u = i / float(VIRTUAL_ZONE_COUNT - 1)
+            hum = 0.5 + 0.5 * math.sin(u * 9.0 + t * 2.1)
+            canvas_f.append([0.0, 14.0 + 18.0 * hum, 4.0 + 5.0 * hum])
+
+        # Paint bright phosphor heads and trailing emerald tails
+        for s in self._streams:
+            direction = 1.0 if s.velocity >= 0.0 else -1.0
+            for i in range(VIRTUAL_ZONE_COUNT):
+                behind = (s.pos - i) * direction
+                if -1.1 <= behind <= s.tail_len:
+                    if behind < 0.0:
+                        # Soft leading edge
+                        head = math.exp(-(behind * behind) / 0.35) * s.brightness
+                        tail = 0.0
+                    else:
+                        head = math.exp(-(behind * behind) / 0.55) * s.brightness
+                        tail = math.exp(-behind / (s.tail_len * 0.42)) * s.brightness
+
+                    # Leading phosphor head flashes bright mint-white; tail stays rich Matrix green
+                    canvas_f[i][0] += 130.0 * head
+                    canvas_f[i][1] += 255.0 * max(head, tail)
+                    canvas_f[i][2] += 155.0 * head + 48.0 * tail
+
+        return [clamp_rgb(c[0], c[1], c[2]) for c in canvas_f]

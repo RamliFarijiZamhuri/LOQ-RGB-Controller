@@ -83,7 +83,7 @@ logger = logging.getLogger("loq_rgb")
 APP_VERSION = "v1.1.0"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
-# Concise 1-line summaries (4-7 words) so mode cards stay clean and airy
+# Concise 1-line summaries (4-7 words) so all 16 mode cards stay clean and airy
 MODE_SHORT_DESCRIPTIONS: dict[str, str] = {
     "static": "Custom solid colors per keyboard zone",
     "smooth_wave": "Silky 24-zone color wave across keys",
@@ -93,6 +93,14 @@ MODE_SHORT_DESCRIPTIONS: dict[str, str] = {
     "aurora_rain": "Organic northern lights & raindrop shimmer",
     "screen_ambilight": "Live colors synced to your display",
     "system_monitor": "Real-time CPU & RAM thermal gauge",
+    "breathing_glow": "Smooth classic fade cycling through palette colors",
+    "wpm_heatmap": "Typing speed shifts blue to red",
+    "campfire": "Warm flickering hearth embers and sparks",
+    "lightning_storm": "Dark clouds with sudden cyan-white strikes",
+    "heartbeat": "Smooth double-pulse beat in active palette",
+    "matrix_pulse": "Cyber-green digital pulses across keys",
+    "starlight": "Dark sky with softly twinkling stars",
+    "police_strobe": "Crisp alternating red and blue strobe",
 }
 
 
@@ -401,14 +409,17 @@ class MainWindow(QMainWindow):
 
         self._rebuild_mode_grid()
         grid_outer.addLayout(self._modes_grid)
+        grid_outer.addStretch(1)
+        scroll.setWidget(self._grid_host)
+        lay.addWidget(scroll, 1)
 
-        # Live Telemetry Banner (visible for System Monitor, Ripple Type, Ambilight, etc.)
+        # Live Telemetry Banner (always visible below scrollable 16-mode grid when active)
         self.lbl_status_banner = QLabel("")
         self.lbl_status_banner.setObjectName("StatusTelemetry")
         self.lbl_status_banner.setVisible(False)
-        grid_outer.addWidget(self.lbl_status_banner)
+        lay.addWidget(self.lbl_status_banner)
 
-        # Slim Contextual Options Strip positioned naturally right under the mode grid!
+        # Slim Contextual Options Strip docked cleanly below the scrollable mode grid
         self.options_strip = QFrame()
         self.options_strip.setObjectName("OptionsStrip")
         self.options_strip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
@@ -426,11 +437,7 @@ class MainWindow(QMainWindow):
         self.options_stack.addWidget(self._build_ambilight_options_page())  # 5: screen_ambilight
         self.options_stack.addWidget(self._build_generic_options_page())    # 6: generic / others
         opt_lay.addWidget(self.options_stack)
-        grid_outer.addWidget(self.options_strip)
-
-        grid_outer.addStretch(1)
-        scroll.setWidget(self._grid_host)
-        lay.addWidget(scroll, 1)
+        lay.addWidget(self.options_strip)
 
         return page
 
@@ -1073,6 +1080,11 @@ class MainWindow(QMainWindow):
                 "Z1–Z2 track CPU load (Green → Red)  •  Z3–Z4 track RAM usage (Cyan → Magenta)."
             )
             self.lbl_status_banner.setVisible(True)
+        elif mode_id == "wpm_heatmap":
+            self.lbl_generic_info.setText(
+                "Cool Blue (Idle) → Green → Orange → Blazing Red as your typing speed climbs."
+            )
+            self.lbl_status_banner.setVisible(True)
         elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight"):
             self.lbl_status_banner.setVisible(True)
         else:
@@ -1115,23 +1127,31 @@ class MainWindow(QMainWindow):
                 self._select_mode(active.mode_id, persist=persist)
 
     def _on_hotkey_cycle_mode(self) -> None:
-        """Ctrl+Alt+Space (Internal Keyboard Only): Mode 1 -> ... -> Last Mode -> Off -> Mode 1."""
+        """
+        Ctrl+Alt+Space (Internal Keyboard Only):
+        - Cycles through Favorite modes -> Off -> back to first Favorite.
+        - If no Favorites are starred, cycles through all 16 modes -> Off -> first mode.
+        """
         if not self.modes:
             return
 
+        all_ids = [m.mode_id for m in self.modes]
+        fav_set = set(self.config.get("favorite_modes", []))
+        fav_ids = [mid for mid in all_ids if mid in fav_set]
+        cycle_ids = fav_ids if fav_ids else all_ids
+
         if not self.engine.lights_enabled:
-            self._select_mode(self.modes[0].mode_id, persist=True)
+            self._select_mode(cycle_ids[0], persist=True)
             return
 
         active = self.engine.active_mode
-        mode_ids = [m.mode_id for m in self.modes]
-        if active is None or active.mode_id not in mode_ids:
-            self._select_mode(mode_ids[0], persist=True)
+        if active is None or active.mode_id not in cycle_ids:
+            self._select_mode(cycle_ids[0], persist=True)
             return
 
-        idx = mode_ids.index(active.mode_id)
-        if idx + 1 < len(mode_ids):
-            self._select_mode(mode_ids[idx + 1], persist=True)
+        idx = cycle_ids.index(active.mode_id)
+        if idx + 1 < len(cycle_ids):
+            self._select_mode(cycle_ids[idx + 1], persist=True)
         else:
             self._set_power_state(False, persist=True)
 

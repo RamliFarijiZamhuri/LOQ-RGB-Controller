@@ -82,6 +82,24 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
+LEGACY_MODE_FALLBACKS: dict[str, str] = {
+    "reactive_typing": "ripple_type",
+    "audio_visualizer": "breathing_glow",
+    "audio visualizer": "breathing_glow",
+}
+
+
+def _sanitize_mode_id(mode_id: Any, fallback: str = "breathing_glow") -> tuple[str, bool]:
+    """Map removed/legacy mode IDs cleanly to supported replacements."""
+    raw = str(mode_id or "").strip()
+    mapped = LEGACY_MODE_FALLBACKS.get(raw.lower())
+    if mapped is not None:
+        return mapped, True
+    if not raw:
+        return fallback, True
+    return raw, False
+
+
 class ConfigManager:
     """Loads and saves application settings to %APPDATA%/LOQ-RGB-Controller/config.json."""
 
@@ -101,9 +119,11 @@ class ConfigManager:
                 self._data.update(loaded)
                 migrated = False
 
-                if self._data.get("active_mode") == "reactive_typing":
-                    self._data["active_mode"] = "ripple_type"
-                    migrated = True
+                for key in ("active_mode", "last_active_mode"):
+                    clean_id, changed = _sanitize_mode_id(self._data.get(key), fallback="smooth_wave")
+                    if changed:
+                        self._data[key] = clean_id
+                        migrated = True
 
                 # Ensure all 4 profiles exist cleanly without overwriting user customizations
                 profiles = self._data.get("profiles")
@@ -115,6 +135,10 @@ class ConfigManager:
                     entry = deepcopy(defaults)
                     if isinstance(profiles.get(pid), dict):
                         entry.update(profiles[pid])
+                    clean_pmode, p_changed = _sanitize_mode_id(entry.get("mode"), fallback=defaults["mode"])
+                    if p_changed:
+                        entry["mode"] = clean_pmode
+                        migrated = True
                     entry["brightness"] = max(1, min(4, int(entry.get("brightness", 4))))
                     entry["speed"] = max(1, min(4, int(entry.get("speed", 4))))
                     entry["smoothness"] = max(0, min(100, int(entry.get("smoothness", 55))))
@@ -154,7 +178,14 @@ class ConfigManager:
                 if not isinstance(favs, list):
                     self._data["favorite_modes"] = list(DEFAULT_CONFIG["favorite_modes"])
                 else:
-                    self._data["favorite_modes"] = [str(x) for x in favs]
+                    cleaned_favs: list[str] = []
+                    for item in favs:
+                        clean_id, f_changed = _sanitize_mode_id(item)
+                        if f_changed:
+                            migrated = True
+                        if clean_id not in cleaned_favs:
+                            cleaned_favs.append(clean_id)
+                    self._data["favorite_modes"] = cleaned_favs
 
                 if migrated:
                     self.save()
