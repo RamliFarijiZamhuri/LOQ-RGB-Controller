@@ -28,7 +28,7 @@ a = Analysis(
         ("assets", "assets"),
     ],
     hiddenimports=[
-        # Built-in mode plugins (also imported via modes/__init__.py)
+        # Built-in mode plugins (20 total, also imported via modes/__init__.py)
         "modes.static",
         "modes.smooth_wave",
         "modes.cyberpunk_wave",
@@ -37,7 +37,21 @@ a = Analysis(
         "modes.aurora_rain",
         "modes.screen_ambilight",
         "modes.system_monitor",
-        # Hardware HID & Windows backends dynamically imported at runtime
+        "modes.breathing_glow",
+        "modes.wpm_heatmap",
+        "modes.campfire",
+        "modes.lightning_storm",
+        "modes.heartbeat",
+        "modes.matrix_pulse",
+        "modes.starlight",
+        "modes.police_strobe",
+        "modes.glitch_cyber",
+        "modes.party_burst",
+        "modes.meteor_shower",
+        "modes.dual_clash",
+        # UI package & Windows backends dynamically imported at runtime
+        "ui.theme",
+        "ui.widgets",
         "hid",
         "mss.windows",
     ],

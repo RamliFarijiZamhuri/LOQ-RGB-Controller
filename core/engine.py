@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_HARDWARE_FPS = 60.0   # 60 FPS (~16.7 ms) — verified 0.92 ms avg / 0 errors on ITE 8295
 MIN_CHANNEL_DIFF = 2          # Skip HID report if max RGB channel delta < 2 (creamy 60 FPS gradients)
 PALETTE_CROSSFADE_SEC = 0.35  # Smooth blend duration when user switches Color Palette
-SLEEP_GAP_THRESHOLD_SEC = 3.0 # Tick gap > 3s indicates wake from Windows Sleep/Modern Standby
+SLEEP_GAP_THRESHOLD_SEC = 1.0 # Tick gap > 1s indicates wake from Windows Sleep/Modern Standby
 
 # Discrete Speed Level (1..4) -> Animation speed multiplier (keeps HID FPS safely ~13 FPS)
 SPEED_LEVEL_MULTIPLIERS: dict[int, float] = {
@@ -276,6 +276,9 @@ class RGBEngine:
                 self._active_mode = next_mode
                 if next_mode.mode_id == "ripple_type":
                     self._smooth_initialized = False
+                # Clear frame-diff cache so the newly selected mode always writes immediately
+                self._last_sent_zones = None
+                self._last_sent_speed = None
                 self._force_send = True
                 self._last_status_text = ""
 
@@ -587,7 +590,7 @@ class RGBEngine:
             dt = max(0.0, min(0.25, raw_gap))
             prev_time = frame_start
 
-            # Sleep/Wake recovery: loop gap > 3 seconds means the laptop just resumed from Sleep
+            # Sleep/Wake recovery: loop gap > 1 second means the laptop just resumed from Sleep
             woke_from_sleep = raw_gap > SLEEP_GAP_THRESHOLD_SEC
             if woke_from_sleep:
                 logger.info(

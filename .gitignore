@@ -27,6 +27,7 @@ config.json
 # IDE & Editor settings
 .vscode/
 .idea/
+.agents
 *.swp
 *.swo
 

@@ -1,8 +1,10 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
+![Version](https://img.shields.io/badge/Version-v1.1.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
+![Modes](https://img.shields.io/badge/RGB%20Modes-20%20Built--in-A78BFA?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
 Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller ITE 8295 `VID 0x048D / PID 0xC993`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
@@ -16,45 +18,92 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 ---
 
+## Kompatibilitas Perangkat (Hardware Compatibility)
+
+Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
+
+### Didukung / Kompatibel (Khusus Lenovo 4-Zone RGB ITE)
+
+| Seri Laptop | Status | Keterangan |
+| :--- | :---: | :--- |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Teruji Langsung | Terverifikasi 60 FPS pada `ITE Device(8295)` (`VID 0x048D / PID 0xC993`). |
+| **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Kompatibel (Auto-Detect) | Menggunakan chip ITE 4-Zone (`VID 0x048D`) dengan protokol `0xCC 0x16` yang sama; PID terdeteksi otomatis. |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Kompatibel (Auto-Detect) | Cocok selama menggunakan controller ITE 4-Zone standar Lenovo (`VID 0x048D`, `Usage Page 0xFF89`, `Usage 0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Kompatibel (Auto-Detect) | Cocok pada varian RGB 4-Zone yang menggunakan chip ITE (`VID 0x048D`). |
+
+### TIDAK Didukung
+
+- **Laptop Lenovo dengan White Backlight (Putih Saja / Non-RGB)** — Tidak memiliki controller RGB 4-zona.
+- **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
+- **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
+
+> [!TIP]
+> **Cara Cek Cepat di Laptop Lenovo Anda:** Buka aplikasi (atau jalankan `.\.venv\Scripts\python.exe test_hardware.py`). Jika indikator di pojok kanan atas langsung menyala hijau (**`ITE 8295`**), berarti laptop Anda **100% kompatibel**!
+
+---
+
+## Apa yang Baru di v1.1.0
+
+- **20 Mode Pencahayaan Bawaan (12 Mode Baru)** — Ditambahkan **Breathing Glow** (kurva sinus + gamma correction `2.2`), **WPM Heatmap**, **Campfire**, **Lightning Storm**, **Heartbeat**, **Matrix Pulse**, **Starlight**, **Police Strobe**, **Glitch Cyber**, **Party Burst**, **Meteor Shower**, dan **Dual Clash**.
+- **Desain Storm Grey Matte & Animasi Interaktif** — Antarmuka PySide6 bertema sasis matte **Lenovo LOQ Storm Grey** dengan dek `Live preview` miniatur keyboard LOQ 15IRX9, pratinjau animasi RGB langsung saat hover di tiap kartu mode, *click ripple*, *flowing palette swatches*, angka metrik *tweened*, kontrol *sliding segmented*, dan **keycap fisik interaktif** yang ikut tertekan saat shortcut dipicu.
+- **Responsive Fullscreen / Maximized Layout** — Grid 20 mode otomatis beradaptasi dari 2 kolom (windowed) menjadi 3 kolom lega saat maximize/fullscreen, dengan skala visualizer dan kontrol yang proporsional tanpa elemen terpotong.
+- **Win32 Native `RegisterHotKey` + Profiles 1–4 & Favorites (★)** — Global shortcut kini memakai Windows Native API `user32.RegisterHotKey` (`MOD_NOREPEAT`) di dedicated thread sehingga ketukan cepat beruntun sambil menahan `Ctrl + Alt` 100% responsif tanpa pernah macet. `Ctrl + Alt + Space` memutar **mode Favorite → Off** (jika `>= 2` favorit dibintangi) atau **seluruh 20 mode → Off** (jika `< 2` favorit).
+- **Tipografi Lokal Bundled** — Memuat font Google Fonts lokal (`Montserrat`) + monospace tabular secara offline dengan helper path `sys._MEIPASS` (aman untuk PyInstaller) dan fallback otomatis ke `Segoe UI`.
+
+---
+
 ## Fitur Utama
 
 - **Auto-Detect Hardware ITE (`VID 0x048D`)** — Tidak me-hardcode PID; otomatis memindai interface HID dengan `usage_page == 0xFF89` dan `usage == 0x00CC` serta membedakannya dari chip ITE lain.
 - **Virtual 24-Zone Canvas → 4 Zona Fisik** — Engine merender animasi pada kanvas virtual 24 zona lalu men-downsample rata-rata tiap 6 zona menjadi 1 zona fisik, ditambah layer **Exponential Smoothing (Lerp)** agar gradasi terasa halus hingga **60 FPS** (`15 / 30 / 45 / 60 FPS` bisa diubah live).
-- **8 Mode Plugin Modular (Strategy Pattern)** — Mendukung pemuatan plugin otomatis dari `modes/` maupun folder eksternal `plugins/` di sebelah `.exe`.
-- **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type** dan **Global Shortcuts** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu kedipan maupun shortcut.
-- **Full Silent Background & Single-Instance IPC** — Tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X`). Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
+- **20 Mode Plugin Modular (Strategy Pattern)** — Mendukung pemuatan plugin otomatis dari `modes/` maupun folder eksternal `plugins/` di sebelah `.exe`.
+- **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type** dan **WPM Heatmap** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu efek ketikan.
+- **Global Shortcuts Native Windows (`RegisterHotKey`)** — Berjalan pada thread message-loop `GetMessageW` khusus dengan `MOD_NOREPEAT`, tetap aktif saat diminimize ke background dan mendukung ketukan cepat beruntun tanpa macet.
+- **Full Silent Background & Single-Instance IPC** — Tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X` / `Hide`). Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
 - **True Hardware Off & Hardware-Safe Brightness (1–4)** — Level brightness `1–4` (`25% / 50% / 75% / 100%`) dilakukan lewat software RGB scaling dengan `byte[4]` dikunci aman ke `2` (High); saat mode **Off** atau **Ripple Type** diam, driver mengirim paket Hardware Off (`byte[2]=0x00, byte[4]=0x00`) agar lampu padam 100% tanpa cahaya sisa.
-- **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` maupun lonjakan waktu loop `> 3 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff 2 detik, dan langsung mengirim ulang profil warna terakhir.
-- **Persistent Config & Start with Windows** — Seluruh pengaturan (termasuk state `Off`, palet, brightness, speed, smoothness, FPS) tersimpan di `%APPDATA%\LOQ-RGB-Controller\config.json` dengan toggle 1-klik untuk auto-start senyap (`--minimized`) di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` (respon cepat `0.4 detik`) maupun lonjakan waktu loop `> 1 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff `0.5 detik`, dan langsung mengirim ulang profil warna terakhir.
+- **Persistent Config & Start with Windows** — Seluruh pengaturan (termasuk Profile 1–4, Favorites, state `Off`, palet, brightness, speed, smoothness, FPS) tersimpan secara atomic di `%APPDATA%\LOQ-RGB-Controller\config.json` dengan toggle 1-klik untuk auto-start senyap (`--minimized`) di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 ---
 
-## Mode Pencahayaan Bawaan (8 Plugin)
+## Mode Pencahayaan Bawaan (20 Plugin)
 
-| Mode | File Plugin | Kanvas | Deskripsi |
-| :--- | :--- | :---: | :--- |
-| **Static** | `modes/static.py` | 4-Zone | Warna statis per zona (klik langsung di preview atau swatch), *Sync all 4 zones*, preset cepat, serta dukungan Color Palette. |
-| **Smooth Wave** | `modes/smooth_wave.py` | 24-Zone | Gelombang warna mulus (arah `Left → Right` / `Right → Left`) mengikuti Color Palette aktif (`Rainbow`, `Cyberpunk`, `Vaporwave`, `Pastel`). |
-| **Cyberpunk Wave** | `modes/cyberpunk_wave.py` | 24-Zone | Gelombang neon khas Cyan → Electric Blue → Ultraviolet → Hot Magenta. |
-| **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reaktif ketikan **khusus keyboard internal LOQ 15IRX9** (Zona 1 kiri, Zona 2 tengah-kiri, Zona 3 tengah-kanan, Zona 4 Numpad & Panah). Default gelap total saat diam, langsung menyala & merambat saat tombol ditekan. |
-| **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | Sub-mode **Pulse Center** (memancar dari tengah ke pinggir) dan **Cylon Scanner** (sorotan bolak-balik dengan jejak phosphor halus). |
-| **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | Sub-mode **Aurora Borealis** (gradasi organik pelan) dan **Raindrop Shimmer** (tetesan cahaya acak dengan decay halus). |
-| **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Mengambil warna dominan dari 4 potongan vertikal layar via `mss` dengan downscale striding ringan (`48×24` sampel, ~1 ms CPU, **0 beban GPU RTX 3050**) + slider *Color Vibrance Boost*. |
-| **System Monitor** | `modes/system_monitor.py` | 4-Zone | Memantau beban **CPU** di Zona 1–2 (Hijau → Kuning → Merah) dan **RAM** di Zona 3–4 (Cyan → Ungu → Magenta) via `psutil` non-blocking. |
+| # | Mode | File Plugin | Kanvas | Deskripsi |
+| :-: | :--- | :--- | :---: | :--- |
+| 1 | **Static** | `modes/static.py` | 4-Zone | Warna solid kustom per zona (klik langsung di preview atau swatch), *Sync all*, preset cepat, dan Color Palette. |
+| 2 | **Smooth Wave** | `modes/smooth_wave.py` | 24-Zone | Gelombang warna mulus (`Left → Right` / `Right → Left`) mengikuti Color Palette aktif (`Rainbow`, `Cyberpunk`, `Vaporwave`, `Pastel`). |
+| 3 | **Cyberpunk Wave** | `modes/cyberpunk_wave.py` | 24-Zone | Gelombang neon khas Cyan → Electric Blue → Ultraviolet → Hot Magenta. |
+| 4 | **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reaktif ketikan **khusus keyboard internal LOQ 15IRX9** (Zona 1 kiri, Zona 2 tengah-kiri, Zona 3 tengah-kanan, Zona 4 Numpad & Panah). Default gelap total saat diam, langsung menyala & merambat saat tombol ditekan. |
+| 5 | **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | Sub-mode **Pulse Center** (memancar dari tengah ke pinggir) dan **Cylon Scanner** (sorotan bolak-balik halus). |
+| 6 | **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | Sub-mode **Aurora Borealis** (gradasi organik pelan) dan **Raindrop Shimmer** (kilatan tetesan cahaya acak dengan decay lembut). |
+| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Mengambil warna dominan dari 4 potongan vertikal layar via `mss` dengan downscale ringan (`48×24` sampel, ~1 ms CPU, **0 beban GPU**) + slider *Vibrance*. |
+| 8 | **System Monitor** | `modes/system_monitor.py` | 4-Zone | Memantau beban **CPU** di Zona 1–2 (Hijau → Kuning → Merah) dan **RAM** di Zona 3–4 (Cyan → Ungu → Magenta) via `psutil` non-blocking. |
+| 9 | **Breathing Glow** | `modes/breathing_glow.py` | 24-Zone | Efek redup-terang klasik super halus memakai kurva sinus + *gamma correction* (`pow(v, 2.2)`), otomatis berganti warna dari Color Palette aktif di titik paling redup. |
+| 10 | **WPM Heatmap** | `modes/wpm_heatmap.py` | 24-Zone | Menghitung kecepatan ketikan (WPM) real-time dari keyboard internal, menggeser suhu warna dari biru dingin → hijau → oranye → merah menyala. |
+| 11 | **Campfire** | `modes/campfire.py` | 24-Zone | Bara api unggun organik dengan flicker hangat merah, oranye, dan percikan kuning keemasan. |
+| 12 | **Lightning Storm** | `modes/lightning_storm.py` | 24-Zone | Awan badai biru tua/ungu gelap dengan sambaran kilat putih-cyan acak yang meredup cepat. |
+| 13 | **Heartbeat** | `modes/heartbeat.py` | 24-Zone | Pola denyut jantung (*double-pulse*) halus memancar dari tengah menggunakan warna dari Color Palette aktif. |
+| 14 | **Matrix Pulse** | `modes/matrix_pulse.py` | 24-Zone | Aliran pulse hijau siber bergaya Matrix melintasi kanvas 24 zona. |
+| 15 | **Starlight** | `modes/starlight.py` | 24-Zone | Latar langit malam gelap dengan kerlip bintang acak ber-decay lembut mengikuti Color Palette aktif. |
+| 16 | **Police Strobe** | `modes/police_strobe.py` | 24-Zone | Strobo darurat tegas bergantian Zona 1–2 (merah) dan Zona 3–4 (biru). |
+| 17 | **Glitch Cyber** | `modes/glitch_cyber.py` | 24-Zone | Dasar warna tenang yang sesekali memicu kilatan *glitch* neon acak super cepat di salah satu zona lalu kembali normal. |
+| 18 | **Party Burst** | `modes/party_burst.py` | 24-Zone | Ledakan warna acak penuh energi di seluruh zona dengan ritme cepat dan flicker dinamis mengikuti kontrol Speed. |
+| 19 | **Meteor Shower** | `modes/meteor_shower.py` | 24-Zone | Kilatan meteor terang meluncur cepat melintasi 24 zona dengan jejak ekor (*trail*) yang meredup halus secara eksponensial. |
+| 20 | **Dual Clash** | `modes/dual_clash.py` | 24-Zone | Dua bola cahaya warna kontras meluncur dari ujung kiri & kanan, bertabrakan di tengah (Zona 2–3) dengan kilatan terang, lalu memantul balik. |
 
 ---
 
-## Global Keyboard Shortcuts (Internal Keyboard Only)
+## Global Keyboard Shortcuts (Win32 `RegisterHotKey`)
 
-Shortcut tetap aktif meski jendela GUI disembunyikan ke background (`X` / `--minimized`), dan **hanya merespons keyboard internal laptop**:
+Shortcut tetap aktif meski jendela GUI disembunyikan ke background (`X` / `Hide` / `--minimized`) dan mendukung ketukan beruntun sambil menahan `Ctrl + Alt`:
 
 | Shortcut | Fungsi |
 | :--- | :--- |
-| `Ctrl + Alt + Space` | Cycle berurutan: `Static → Smooth Wave → ... → System Monitor → Off (Paused) → Static` |
+| `Ctrl + Alt + Space` | Jika `>= 2` mode difavoritkan (★): cycle **Favorites → Off → Favorite pertama**. Jika `< 2` favorit: cycle seluruh **20 mode → Off → Static**. |
 | `Ctrl + Alt + ↑` | Naikkan **Brightness** (+1, skala `1–4`) |
 | `Ctrl + Alt + ↓` | Turunkan **Brightness** (-1, skala `1–4`) |
 
-> **Catatan:** Pengaturan **Speed (1–4)**, **Smoothness (Lerp)**, **Color Palette**, dan **FPS (15/30/45/60)** diatur melalui GUI aplikasi. Untuk menutup proses background secara total, klik tombol **`Quit App (Matikan Total)`** di pojok kanan bawah GUI.
+> **Catatan:** Pengaturan **Profiles 1–4**, **Favorites (★)**, **Speed (1–4)**, **Smoothness**, **Refresh rate (15/30/45/60 FPS)**, dan **Palette** diatur melalui GUI aplikasi. Untuk menutup proses background secara total, klik tombol **`Quit`** di pojok kanan bawah GUI.
 
 ---
 
@@ -62,25 +111,30 @@ Shortcut tetap aktif meski jendela GUI disembunyikan ke background (`X` / `--min
 
 ```text
 loq-rgb-controller/
-├── main.py                     # Entry point, PySide6 GUI, silent background & power events
+├── main.py                     # Entry point, PySide6 GUI responsif, silent background & power events
 ├── build_exe.spec              # Konfigurasi PyInstaller single-file .exe (ringan, tanpa WebEngine)
-├── requirements.txt            # Daftar dependensi Python
+├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
 ├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
 ├── assets/
 │   ├── app_icon.ico            # Ikon aplikasi multi-resolusi (Windows .exe & GUI)
-│   └── app_icon.png
+│   ├── app_icon.png
+│   └── fonts/                  # Google Fonts lokal (Montserrat) untuk offline & PyInstaller
+├── ui/
+│   ├── __init__.py
+│   ├── theme.py                # Tema Storm Grey Matte, loader font lokal & stylesheet 4px grid
+│   └── widgets.py              # Widget animasi (LOQ Deck Visualizer, ModeTile hover preview, Keycaps, Palette)
 ├── core/
 │   ├── paths.py                # Helper path PyInstaller-safe (mendukung sys._MEIPASS)
-│   ├── config.py               # Persistensi konfigurasi atomic ke %APPDATA%
+│   ├── config.py               # Persistensi atomic ke %APPDATA% (Profiles 1-4, Favorites & migrasi aman)
 │   ├── autostart.py            # Toggle Start with Windows di HKCU\...\Run (--minimized)
 │   ├── single_instance.py      # Windows Kernel Mutex + Socket IPC 127.0.0.1:49152
-│   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only
-│   ├── hotkeys.py              # Global shortcut manager berbasis internal keyboard
+│   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only (Ripple & WPM)
+│   ├── hotkeys.py              # Win32 Native RegisterHotKey (MOD_NOREPEAT) dedicated message-loop thread
 │   ├── palettes.py             # Palet Rainbow, Cyberpunk, Vaporwave, Pastel
-│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 2s backoff)
+│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 0.5s backoff)
 │   └── engine.py               # Background worker (24->4 downsampling, lerp, frame-diff, sleep recovery)
 └── modes/
-    ├── __init__.py             # Ekspor eksplisit plugin bawaan untuk PyInstaller
+    ├── __init__.py             # Ekspor eksplisit 20 plugin bawaan untuk PyInstaller
     ├── base.py                 # Kontrak abstrak BaseMode & RenderContext
     ├── loader.py               # Hybrid plugin discovery (built-in + folder eksternal plugins/)
     ├── static.py
@@ -90,7 +144,19 @@ loq-rgb-controller/
     ├── pulse_scanner.py
     ├── aurora_rain.py
     ├── screen_ambilight.py
-    └── system_monitor.py
+    ├── system_monitor.py
+    ├── breathing_glow.py
+    ├── wpm_heatmap.py
+    ├── campfire.py
+    ├── lightning_storm.py
+    ├── heartbeat.py
+    ├── matrix_pulse.py
+    ├── starlight.py
+    ├── police_strobe.py
+    ├── glitch_cyber.py
+    ├── party_burst.py
+    ├── meteor_shower.py
+    └── dual_clash.py
 ```
 
 ---
@@ -146,14 +212,14 @@ Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespo
 .\.venv\Scripts\python.exe main.py --minimized
 
 # Langsung membuka mode tertentu
-.\.venv\Scripts\python.exe main.py --mode smooth_wave
+.\.venv\Scripts\python.exe main.py --mode breathing_glow
 ```
 
 ---
 
 ## Build Standalone `.exe` (PyInstaller)
 
-File [build_exe.spec](build_exe.spec) sudah dioptimasi untuk mengecualikan modul Qt berat (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, dll.) sehingga menghasilkan 1 file `.exe` ringan (~46 MB):
+File [build_exe.spec](build_exe.spec) sudah menyertakan folder `assets/` (ikon + font lokal) dan mengecualikan modul Qt berat (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, dll.) sehingga menghasilkan 1 file `.exe` ringan:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
@@ -162,7 +228,7 @@ File [build_exe.spec](build_exe.spec) sudah dioptimasi untuk mengecualikan modul
 
 Hasil build tersedia di `dist\LOQ-RGB-Controller.exe`.
 
-> **Tips Pemakaian Harian:** Salin `dist\LOQ-RGB-Controller.exe` ke folder permanen di drive `C:` (misalnya `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\`), jalankan sekali, lalu centang **`Start with Windows (--minimized)`**.
+> **Tips Pemakaian Harian:** Salin `dist\LOQ-RGB-Controller.exe` ke folder permanen di drive `C:` (misalnya `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\`), jalankan sekali, lalu aktifkan toggle **`Start with Windows`**.
 
 ---
 
@@ -175,22 +241,22 @@ Anda dapat menambahkan mode baru **tanpa perlu mengubah core engine atau me-rebu
 ```python
 from modes.base import BaseMode, RenderContext, VIRTUAL_ZONE_COUNT
 
-class BreathingCyanMode(BaseMode):
-    mode_id = "breathing_cyan"
-    name = "Breathing Cyan"
-    description = "Efek napas biru cyan lembut di seluruh zona."
-    sort_order = 60
+class CustomPulseMode(BaseMode):
+    mode_id = "custom_pulse"
+    name = "Custom Pulse"
+    description = "Soft cyan glow pulsing across all zones."
+    sort_order = 110
     supports_speed = True
     supports_palette = False
 
     def render(self, ctx: RenderContext):
         import math
-        glow = 0.5 + 0.5 * math.sin(ctx.elapsed * 2.0 * ctx.speed)
+        glow = pow(0.5 - 0.5 * math.cos(ctx.elapsed * 2.0 * ctx.speed), 2.2)
         col = (0, int(220 * glow), int(255 * glow))
         return [col] * VIRTUAL_ZONE_COUNT
 ```
 
-Restart aplikasi dan mode baru otomatis muncul di daftar GUI!
+Restart aplikasi dan mode baru otomatis muncul di grid GUI!
 
 ---
 
