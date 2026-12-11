@@ -36,7 +36,7 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 - **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type**, **WPM Heatmap**, dan **Global Shortcuts** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu efek maupun shortcut.
 - **Full Silent Background & Single-Instance IPC** — Tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X` / `Hide`). Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
 - **True Hardware Off & Hardware-Safe Brightness (1–4)** — Level brightness `1–4` (`25% / 50% / 75% / 100%`) dilakukan lewat software RGB scaling dengan `byte[4]` dikunci aman ke `2` (High); saat mode **Off** atau **Ripple Type** diam, driver mengirim paket Hardware Off (`byte[2]=0x00, byte[4]=0x00`) agar lampu padam 100% tanpa cahaya sisa.
-- **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` maupun lonjakan waktu loop `> 3 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff 2 detik, dan langsung mengirim ulang profil warna terakhir.
+- **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` (respon cepat `0.4 detik`) maupun lonjakan waktu loop `> 1 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff `0.5 detik`, dan langsung mengirim ulang profil warna terakhir.
 - **Persistent Config & Start with Windows** — Seluruh pengaturan (termasuk Profile 1–4, Favorites, state `Off`, palet, brightness, speed, smoothness, FPS) tersimpan secara atomic di `%APPDATA%\LOQ-RGB-Controller\config.json` dengan toggle 1-klik untuk auto-start senyap (`--minimized`) di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 ---
@@ -102,7 +102,7 @@ loq-rgb-controller/
 │   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only
 │   ├── hotkeys.py              # Global shortcut manager berbasis internal keyboard
 │   ├── palettes.py             # Palet Rainbow, Cyberpunk, Vaporwave, Pastel
-│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 2s backoff)
+│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 0.5s backoff)
 │   └── engine.py               # Background worker (24->4 downsampling, lerp, frame-diff, sleep recovery)
 └── modes/
     ├── __init__.py             # Ekspor eksplisit 16 plugin bawaan untuk PyInstaller

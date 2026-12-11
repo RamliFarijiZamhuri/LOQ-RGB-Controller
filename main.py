@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
 
         self.config = ConfigManager()
         saved_fps = max(10, min(60, int(self.config.get("fps", 60))))
-        self.driver = ITEKeyboardDriver(reconnect_cooldown=2.0, auto_connect=True)
+        self.driver = ITEKeyboardDriver(reconnect_cooldown=0.5, auto_connect=True)
         self.engine = RGBEngine(self.driver, target_fps=float(saved_fps))
         self.bridge = EngineBridge()
         self.hotkey_bridge = HotkeyBridge()
@@ -1081,8 +1081,8 @@ class MainWindow(QMainWindow):
 
                 msg = wintypes.MSG.from_address(int(message))
                 if msg.message == 0x0218 and msg.wParam in (0x0012, 0x0007):
-                    logger.info("WM_POWERBROADCAST resume received — scheduling HID recovery.")
-                    QTimer.singleShot(1500, self.engine.handle_system_resume)
+                    logger.info("WM_POWERBROADCAST resume received — scheduling fast HID recovery.")
+                    QTimer.singleShot(400, self.engine.handle_system_resume)
                 elif msg.message == 0x0016 and msg.wParam:
                     self.shutdown_cleanly()
             except Exception:

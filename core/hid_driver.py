@@ -89,7 +89,7 @@ class ITEKeyboardDriver:
 
     def __init__(
         self,
-        reconnect_cooldown: float = 2.0,
+        reconnect_cooldown: float = 0.5,
         auto_connect: bool = True,
         min_write_interval: float = 0.014,
     ) -> None:
@@ -277,7 +277,7 @@ class ITEKeyboardDriver:
         """
         Close any stale USB HID handle (e.g. after Windows Sleep/Wake), clear packet cache,
         and immediately attempt fresh enumeration of VID 0x048D (usage_page 0xFF89, usage 0x00CC).
-        If the USB bus is not ready yet, subsequent calls automatically retry every 2 seconds.
+        If the USB bus is not ready yet, subsequent calls automatically retry every 0.5 seconds.
         """
         with self._io_lock:
             self._disconnect_locked()
