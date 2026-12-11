@@ -18,6 +18,30 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 ---
 
+## Kompatibilitas Perangkat (Hardware Compatibility)
+
+Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
+
+### Didukung / Kompatibel (Khusus Lenovo 4-Zone RGB ITE)
+
+| Seri Laptop | Status | Keterangan |
+| :--- | :---: | :--- |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Teruji Langsung | Terverifikasi 60 FPS pada `ITE Device(8295)` (`VID 0x048D / PID 0xC993`). |
+| **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Kompatibel (Auto-Detect) | Menggunakan chip ITE 4-Zone (`VID 0x048D`) dengan protokol `0xCC 0x16` yang sama; PID terdeteksi otomatis. |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Kompatibel (Auto-Detect) | Cocok selama menggunakan controller ITE 4-Zone standar Lenovo (`VID 0x048D`, `Usage Page 0xFF89`, `Usage 0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Kompatibel (Auto-Detect) | Cocok pada varian RGB 4-Zone yang menggunakan chip ITE (`VID 0x048D`). |
+
+### TIDAK Didukung
+
+- **Laptop Lenovo dengan White Backlight (Putih Saja / Non-RGB)** — Tidak memiliki controller RGB 4-zona.
+- **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
+- **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
+
+> [!TIP]
+> **Cara Cek Cepat di Laptop Lenovo Anda:** Buka aplikasi (atau jalankan `.\.venv\Scripts\python.exe test_hardware.py`). Jika indikator di pojok kanan atas langsung menyala hijau (**`ITE 8295`**), berarti laptop Anda **100% kompatibel**!
+
+---
+
 ## Apa yang Baru di v1.1.0
 
 - **16 Mode Pencahayaan Bawaan (8 Mode Baru)** — Ditambahkan **Breathing Glow** (kurva sinus dengan gamma correction `2.2`), **WPM Heatmap**, **Campfire**, **Lightning Storm**, **Heartbeat**, **Matrix Pulse**, **Starlight**, dan **Police Strobe**.
