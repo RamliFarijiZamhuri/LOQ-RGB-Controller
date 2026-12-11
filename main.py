@@ -1,8 +1,12 @@
 """
-Lenovo LOQ 4-Zone RGB Controller — Lightweight Silent-Background PySide6 App.
-Features Virtual 24-Zone Canvas downsampling, 60 FPS smooth animations,
-Global Hotkeys, single-instance socket IPC (re-launch to show GUI),
-and pure software control via ITE USB HID Feature Reports (no System Tray icon).
+LOQ 4-Zone RGB Controller v1.1.0 — Minimalist Animated PySide6 UI.
+Features:
+- Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
+- Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
+- Profiles 1–4 + Off & Favorites persisted in config.json
+- Virtual 24-Zone Canvas downsampling + 60 FPS smooth animations
+- Internal-Keyboard-Only Global Shortcuts & Ripple Type (Win32 Raw Input)
+- Full silent background (--minimized), Socket IPC re-launch, & Sleep/Wake recovery
 """
 
 from __future__ import annotations
@@ -14,24 +18,19 @@ import signal
 import sys
 from typing import Any
 
-from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QCursor,
-    QFont,
     QIcon,
-    QLinearGradient,
     QPainter,
-    QPainterPath,
     QPen,
     QPixmap,
-    QRadialGradient,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
-    QCheckBox,
     QColorDialog,
     QFrame,
     QGridLayout,
@@ -39,6 +38,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSlider,
     QStackedWidget,
     QVBoxLayout,
@@ -51,11 +52,26 @@ from core.engine import RGBEngine
 from core.hid_driver import DeviceInfo, ITEKeyboardDriver, RGB, ZoneColors
 from core.hotkeys import GlobalHotkeyManager
 from core.internal_keyboard import get_internal_keyboard_monitor
-from core.palettes import PALETTE_NAMES, PALETTES, get_palette, sample_palette
-from core.paths import get_resource_path
+from core.palettes import PALETTE_NAMES, get_palette, sample_palette
+from core.paths import get_resource_path, is_frozen
 from core.single_instance import SingleInstanceGuard
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
+from ui.theme import (
+    LoadedFonts,
+    build_app_stylesheet,
+    build_palette_pill_style,
+    load_local_fonts,
+)
+from ui.widgets import (
+    AnimatedToggleSwitch,
+    AppHeaderWidget,
+    KeyboardVisualizerWidget,
+    ModeTileWidget,
+    PowerOffIconWidget,
+    SlidingSegmentBar,
+    make_star_icon,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,175 +80,36 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-DARK_STYLESHEET = """
-QMainWindow, QWidget#CentralWidget {
-    background-color: #0F1218;
-    color: #E6ECF5;
-    font-family: "Segoe UI", sans-serif;
-    font-size: 12px;
+APP_VERSION = "v1.1.0"
+PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
+
+# Concise 1-line summaries (4-7 words) so mode cards stay clean and airy
+MODE_SHORT_DESCRIPTIONS: dict[str, str] = {
+    "static": "Custom solid colors per keyboard zone",
+    "smooth_wave": "Silky 24-zone color wave across keys",
+    "cyberpunk_wave": "Neon cyan & magenta cyberpunk pulse",
+    "ripple_type": "Keystroke ripples radiating from pressed keys",
+    "pulse_scanner": "Center pulse or smooth Cylon scanner",
+    "aurora_rain": "Organic northern lights & raindrop shimmer",
+    "screen_ambilight": "Live colors synced to your display",
+    "system_monitor": "Real-time CPU & RAM thermal gauge",
 }
-QFrame#Card {
-    background-color: #171B24;
-    border: 1px solid #252C3A;
-    border-radius: 11px;
-}
-QLabel#TitleLabel {
-    font-size: 17px;
-    font-weight: 700;
-    color: #F4F7FB;
-}
-QLabel#SubtitleLabel {
-    font-size: 11px;
-    color: #8A96AC;
-}
-QLabel#SectionTitle {
-    font-size: 11px;
-    font-weight: 700;
-    color: #9AA8C0;
-    letter-spacing: 0.6px;
-}
-QLabel#ValueLabel {
-    font-size: 12px;
-    font-weight: 700;
-    color: #00D4FF;
-}
-QLabel#StatusBanner {
-    background-color: #11151D;
-    border: 1px solid #232A38;
-    border-radius: 7px;
-    padding: 5px 10px;
-    color: #7CE8FF;
-    font-family: "Consolas", "Segoe UI", monospace;
-    font-size: 11px;
-}
-QLabel#BadgeConnected {
-    background-color: rgba(16, 185, 129, 0.14);
-    color: #34D399;
-    border: 1px solid rgba(52, 211, 153, 0.35);
-    border-radius: 10px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}
-QLabel#BadgeDisconnected {
-    background-color: rgba(245, 158, 11, 0.14);
-    color: #FBBF24;
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    border-radius: 10px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}
-QPushButton {
-    background-color: #202634;
-    color: #DDE5F2;
-    border: 1px solid #2E374A;
-    border-radius: 8px;
-    padding: 6px 11px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #283042;
-    border-color: #3E4A63;
-}
-QPushButton:pressed {
-    background-color: #1A202C;
-}
-QPushButton#ModeButton {
-    padding: 8px 10px;
-    text-align: left;
-    font-size: 12px;
-}
-QPushButton#ModeButton:checked {
-    background-color: rgba(0, 212, 255, 0.15);
-    border: 1px solid #00D4FF;
-    color: #FFFFFF;
-}
-QPushButton#PowerOn {
-    background-color: rgba(0, 212, 255, 0.15);
-    border: 1px solid #00D4FF;
-    color: #7CE8FF;
-}
-QPushButton#PowerOff {
-    background-color: rgba(239, 68, 68, 0.15);
-    border: 1px solid #EF4444;
-    color: #FCA5A5;
-}
-QPushButton#QuitTotal {
-    background-color: rgba(239, 68, 68, 0.16);
-    border: 1px solid rgba(239, 68, 68, 0.65);
-    color: #FCA5A5;
-    padding: 5px 12px;
-    font-size: 11px;
-    font-weight: 700;
-    border-radius: 7px;
-}
-QPushButton#QuitTotal:hover {
-    background-color: rgba(239, 68, 68, 0.32);
-    border-color: #F87171;
-    color: #FFFFFF;
-}
-QPushButton#SmallPill {
-    padding: 4px 10px;
-    font-size: 11px;
-    border-radius: 7px;
-}
-QPushButton#SmallPill:checked {
-    background-color: rgba(0, 212, 255, 0.18);
-    border: 1px solid #00D4FF;
-    color: #FFFFFF;
-}
-QPushButton#PalettePill {
-    padding: 5px 10px;
-    font-size: 11px;
-    border-radius: 7px;
-    border: 1px solid #2E374A;
-}
-QPushButton#PalettePill:checked {
-    border: 2px solid #FFFFFF;
-    color: #FFFFFF;
-}
-QSlider::groove:horizontal {
-    border: none;
-    height: 5px;
-    background: #252C3A;
-    border-radius: 3px;
-}
-QSlider::sub-page:horizontal {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00A8FF, stop:1 #00E5FF);
-    border-radius: 3px;
-}
-QSlider::handle:horizontal {
-    background: #F4F7FB;
-    border: 2px solid #00D4FF;
-    width: 13px;
-    height: 13px;
-    margin: -5px 0;
-    border-radius: 7px;
-}
-QSlider::handle:horizontal:disabled {
-    background: #4B5563;
-    border-color: #374151;
-}
-QSlider::sub-page:horizontal:disabled {
-    background: #374151;
-}
-QCheckBox {
-    spacing: 7px;
-    color: #CBD5E1;
-}
-QCheckBox::indicator {
-    width: 15px;
-    height: 15px;
-    border-radius: 4px;
-    border: 1px solid #3D475C;
-    background: #11151D;
-}
-QCheckBox::indicator:checked {
-    background: #00D4FF;
-    border-color: #00D4FF;
-}
-"""
+
+
+class CompactStackedWidget(QStackedWidget):
+    """QStackedWidget that sizes itself strictly to the active page instead of the tallest page."""
+
+    def sizeHint(self) -> QSize:
+        cur = self.currentWidget()
+        return cur.sizeHint() if cur is not None else super().sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        cur = self.currentWidget()
+        return cur.minimumSizeHint() if cur is not None else super().minimumSizeHint()
+
+    def setCurrentIndex(self, index: int) -> None:
+        super().setCurrentIndex(index)
+        self.updateGeometry()
 
 
 def build_fallback_icon() -> QIcon:
@@ -242,19 +119,16 @@ def build_fallback_icon() -> QIcon:
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-    p.setBrush(QColor("#141923"))
-    p.setPen(QPen(QColor("#2E3A4F"), 2))
-    p.drawRoundedRect(QRectF(3, 12, 58, 40), 10, 10)
+    p.setBrush(QColor("#090D16"))
+    p.setPen(QPen(QColor("#233252"), 2))
+    p.drawRoundedRect(3, 12, 58, 40, 10, 10)
 
-    colors = [QColor("#00E5FF"), QColor("#6C5CE7"), QColor("#FF00A8"), QColor("#FF4D6D")]
-    bar_w = 10.5
-    gap = 2.5
-    start_x = 7.5
+    colors = [QColor("#2563EB"), QColor("#38BDF8"), QColor("#34D399"), QColor("#F472B6")]
     for idx, col in enumerate(colors):
-        x = start_x + idx * (bar_w + gap)
+        x = int(8 + idx * 12.5)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(col)
-        p.drawRoundedRect(QRectF(x, 22, bar_w, 20), 3, 3)
+        p.drawRoundedRect(x, 22, 10, 20, 3, 3)
 
     p.end()
     return QIcon(pix)
@@ -285,202 +159,27 @@ class HotkeyBridge(QObject):
 
     cycle_mode_requested = Signal()
     brightness_step_requested = Signal(int)     # +1 or -1
-    restore_requested = Signal()                # Bring window to front from tray / secondary launch
-
-
-class KeyboardPreviewWidget(QWidget):
-    """
-    Live Lenovo LOQ keyboard preview rendered with QPainter:
-    - Top slim ribbon: 24-Zone Virtual Canvas LEDs
-    - Main deck: 4 Physical Downsampled Hardware Zones (clickable in Static mode)
-    """
-
-    zone_clicked = Signal(int)
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
-        self._virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
-        self._interactive: bool = False
-        self._hovered_zone: int = -1
-        self._zone_rects: list[QRectF] = []
-        self.setMinimumHeight(134)
-        self.setMouseTracking(True)
-
-    def set_zones(self, zones: ZoneColors) -> None:
-        if zones != self._zones:
-            self._zones = zones
-            self.update()
-
-    def set_virtual_zones(self, v_zones: tuple[RGB, ...]) -> None:
-        if v_zones != self._virtual_zones:
-            self._virtual_zones = v_zones
-            self.update()
-
-    def set_interactive(self, enabled: bool) -> None:
-        self._interactive = bool(enabled)
-        if not self._interactive:
-            self._hovered_zone = -1
-            self.setCursor(QCursor(Qt.CursorShape.ArrowCursor))
-        self.update()
-
-    def _compute_zone_rects(self) -> list[QRectF]:
-        w = float(self.width())
-        h = float(self.height())
-        pad_x = 14.0
-        pad_top = 26.0   # Room for 24-zone virtual canvas ribbon
-        pad_bottom = 24.0
-        gap = 8.0
-        avail_w = max(40.0, w - pad_x * 2 - gap * 3)
-        zone_w = avail_w / 4.0
-        zone_h = max(36.0, h - pad_top - pad_bottom)
-
-        return [QRectF(pad_x + i * (zone_w + gap), pad_top, zone_w, zone_h) for i in range(4)]
-
-    def mouseMoveEvent(self, event) -> None:
-        if not self._interactive:
-            return
-        pos = event.position()
-        hovered = -1
-        for i, rect in enumerate(self._zone_rects):
-            if rect.contains(pos):
-                hovered = i
-                break
-        if hovered != self._hovered_zone:
-            self._hovered_zone = hovered
-            self.setCursor(
-                QCursor(Qt.CursorShape.PointingHandCursor if hovered >= 0 else Qt.CursorShape.ArrowCursor)
-            )
-            self.update()
-
-    def leaveEvent(self, event) -> None:
-        if self._hovered_zone != -1:
-            self._hovered_zone = -1
-            self.setCursor(QCursor(Qt.CursorShape.ArrowCursor))
-            self.update()
-        super().leaveEvent(event)
-
-    def mousePressEvent(self, event) -> None:
-        if self._interactive and event.button() == Qt.MouseButton.LeftButton:
-            pos = event.position()
-            for i, rect in enumerate(self._zone_rects):
-                if rect.contains(pos):
-                    self.zone_clicked.emit(i)
-                    return
-        super().mousePressEvent(event)
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        outer = QRectF(3, 3, self.width() - 6, self.height() - 6)
-        chassis_path = QPainterPath()
-        chassis_path.addRoundedRect(outer, 11, 11)
-        painter.fillPath(chassis_path, QColor("#0C0F14"))
-        painter.setPen(QPen(QColor("#232B3A"), 1.2))
-        painter.drawPath(chassis_path)
-
-        # 1. Draw slim 24-Zone Virtual Canvas LED strip at the top bezel
-        pad_x = 14.0
-        strip_w = max(48.0, float(self.width()) - pad_x * 2)
-        seg_gap = 2.0
-        seg_w = max(2.0, (strip_w - seg_gap * (VIRTUAL_ZONE_COUNT - 1)) / VIRTUAL_ZONE_COUNT)
-        for i in range(VIRTUAL_ZONE_COUNT):
-            vr, vg, vb = self._virtual_zones[i] if i < len(self._virtual_zones) else (0, 0, 0)
-            sx = pad_x + i * (seg_w + seg_gap)
-            srect = QRectF(sx, 11.0, seg_w, 7.0)
-            col = QColor(vr, vg, vb) if (vr + vg + vb) > 0 else QColor("#1A202D")
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(col)
-            painter.drawRoundedRect(srect, 2.0, 2.0)
-
-        # 2. Draw 4 Physical Downsampled LOQ Zones
-        self._zone_rects = self._compute_zone_rects()
-        zone_names = ("Z1 • Left", "Z2 • Mid-L", "Z3 • Mid-R", "Z4 • Numpad")
-
-        for i, rect in enumerate(self._zone_rects):
-            r, g, b = self._zones[i]
-            base_col = QColor(r, g, b)
-
-            # Soft ambient backplate bloom
-            glow_center = rect.center()
-            glow_radius = max(rect.width(), rect.height()) * 0.82
-            radial = QRadialGradient(glow_center, glow_radius)
-            radial.setColorAt(0.0, QColor(r, g, b, 90))
-            radial.setColorAt(1.0, QColor(r, g, b, 0))
-            painter.fillRect(rect.adjusted(-8, -8, 8, 8), radial)
-
-            grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-            if r == 0 and g == 0 and b == 0:
-                top_col = QColor("#181D27")
-                bot_col = QColor("#12161F")
-            else:
-                top_col = QColor(min(255, int(r * 0.96 + 10)), min(255, int(g * 0.96 + 10)), min(255, int(b * 0.96 + 10)))
-                bot_col = QColor(max(18, int(r * 0.65)), max(22, int(g * 0.65)), max(30, int(b * 0.65)))
-
-            grad.setColorAt(0.0, top_col)
-            grad.setColorAt(1.0, bot_col)
-
-            zpath = QPainterPath()
-            zpath.addRoundedRect(rect, 8, 8)
-            painter.fillPath(zpath, grad)
-
-            # Stylized keycap grid overlay
-            painter.save()
-            painter.setClipPath(zpath)
-            painter.setPen(QPen(QColor(10, 13, 19, 125), 1.0))
-            rows = 4
-            cols = 4 if i < 3 else 3
-            cell_w = rect.width() / cols
-            cell_h = rect.height() / rows
-            for row in range(rows):
-                for col in range(cols):
-                    kr = QRectF(
-                        rect.left() + col * cell_w + 2.8,
-                        rect.top() + row * cell_h + 2.8,
-                        max(2.0, cell_w - 5.6),
-                        max(2.0, cell_h - 5.6),
-                    )
-                    painter.fillRect(kr, QColor(12, 16, 23, 145))
-                    painter.drawRoundedRect(kr, 2.2, 2.2)
-            painter.restore()
-
-            if self._interactive and i == self._hovered_zone:
-                border_pen = QPen(QColor("#FFFFFF"), 2.0)
-            elif (r + g + b) > 15:
-                border_pen = QPen(base_col.lighter(120), 1.3)
-            else:
-                border_pen = QPen(QColor("#2A3242"), 1.0)
-            painter.setPen(border_pen)
-            painter.drawPath(zpath)
-
-            label_rect = QRectF(rect.left(), rect.bottom() + 3, rect.width(), 18)
-            painter.setPen(QColor("#94A3B8"))
-            font = QFont("Segoe UI", 8)
-            font.setWeight(QFont.Weight.DemiBold)
-            painter.setFont(font)
-            painter.drawText(
-                label_rect,
-                Qt.AlignmentFlag.AlignCenter,
-                f"{zone_names[i]}  #{r:02X}{g:02X}{b:02X}",
-            )
-
-        painter.end()
+    restore_requested = Signal()                # Bring window to front on re-launch
 
 
 class MainWindow(QMainWindow):
-    """Main desktop window for Lenovo LOQ 4-Zone RGB (silent background, no System Tray)."""
+    """Minimalist animated 2-column desktop window (silent background, no System Tray)."""
 
     def __init__(
         self,
         app_icon: QIcon,
+        fonts: LoadedFonts,
         initial_mode_override: str | None = None,
         instance_guard: SingleInstanceGuard | None = None,
     ) -> None:
         super().__init__()
         self._app_icon = app_icon
+        self._fonts = fonts
         self._instance_guard = instance_guard
         self._is_quitting = False
+        self._loading_profile = False
+        self._favorites_only = False
+
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
 
@@ -516,18 +215,23 @@ class MainWindow(QMainWindow):
             on_status_changed=lambda s: self.bridge.status_changed.emit(s),
         )
 
-        self.setWindowTitle("LOQ 4-Zone RGB Controller")
+        self.setWindowTitle("LOQ RGB Controller")
         self.setWindowIcon(self._app_icon)
-        self.setMinimumSize(600, 705)
-        self.resize(630, 760)
+        # Compact & DPI-safe (fits cleanly above taskbar even at 150% Windows scaling!)
+        self.setMinimumSize(820, 585)
+        self.resize(940, 620)
 
-        self._mode_buttons: dict[str, QPushButton] = {}
+        self._mode_tiles: dict[str, ModeTileWidget] = {}
         self._palette_buttons: dict[str, QPushButton] = {}
         self._zone_swatch_buttons: list[QPushButton] = []
 
+        self._active_profile: str = str(self.config.get("active_profile", "profile_1"))
+        if self._active_profile not in (*PROFILE_IDS, "off"):
+            self._active_profile = "profile_1"
+
         self._build_ui()
 
-        # Wire global keyboard shortcuts & single-instance socket IPC restore
+        # Wire global internal-only keyboard shortcuts & single-instance socket IPC
         self.hotkey_bridge.cycle_mode_requested.connect(self._on_hotkey_cycle_mode)
         self.hotkey_bridge.brightness_step_requested.connect(self._on_hotkey_brightness_step)
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
@@ -540,22 +244,30 @@ class MainWindow(QMainWindow):
         )
         self.hotkeys.start()
 
-        saved_active = str(self.config.get("active_mode", "ripple_type"))
-        start_off = (initial_mode_override is None) and (saved_active.lower() == "off")
+        # Resolve initial mode / Off state cleanly
+        saved_active_mode = str(self.config.get("active_mode", "ripple_type"))
+        start_off = (initial_mode_override is None) and (
+            saved_active_mode.lower() == "off" or self._active_profile == "off"
+        )
         if initial_mode_override:
             initial_mode_id = initial_mode_override
         elif start_off:
             initial_mode_id = str(self.config.get("last_active_mode", "ripple_type"))
         else:
-            initial_mode_id = saved_active
+            initial_mode_id = saved_active_mode
 
         if self.engine.get_mode(initial_mode_id) is None and self.modes:
             initial_mode_id = self.modes[0].mode_id
 
         self._select_mode(initial_mode_id, persist=False)
         self.engine.start()
+
         if start_off:
             self._set_power_state(False, persist=False)
+        else:
+            prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
+            self._active_profile = prof
+            self.profile_bar.set_selected_key(prof, animate=False)
 
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
@@ -563,260 +275,149 @@ class MainWindow(QMainWindow):
         label = info.display_label if info else "ITE 4-Zone RGB"
         self.bridge.connection_changed.emit(connected, label, error or "")
 
-    # ------------------------------------------------------------------ UI setup
+    # ------------------------------------------------------------------ UI Layout
 
     def _build_ui(self) -> None:
-        central = QWidget(self)
-        central.setObjectName("CentralWidget")
-        self.setCentralWidget(central)
+        root_widget = QWidget(self)
+        root_widget.setObjectName("RootContainer")
+        self.setCentralWidget(root_widget)
 
-        root = QVBoxLayout(central)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
+        outer = QVBoxLayout(root_widget)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        # 1. Header Row
-        header = QHBoxLayout()
-        header.setSpacing(8)
+        # 1. Redesigned Minimalist Dark Integrated Header (54px + live ambient RGB rail)
+        self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
+        self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
+        outer.addWidget(self.header)
 
-        title_col = QVBoxLayout()
-        title_col.setSpacing(1)
-        title = QLabel("LOQ 4-Zone RGB")
-        title.setObjectName("TitleLabel")
-        self.lbl_subtitle = QLabel(
-            f"Lenovo LOQ 15IRX9 • Virtual 24-Zone Engine ({int(self.engine.target_fps)} FPS)"
+        # 2. Clean Minimalist 2-Column Body (~62% Left / ~38% Right)
+        body = QHBoxLayout()
+        body.setContentsMargins(16, 10, 16, 12)
+        body.setSpacing(12)
+
+        left_card = self._build_left_column()
+        right_col = self._build_right_column()
+
+        body.addWidget(left_card, 13)   # ~63%
+        body.addLayout(right_col, 7)    # ~37%
+        outer.addLayout(body, 1)
+
+    def _build_left_column(self) -> QFrame:
+        card = QFrame()
+        card.setObjectName("SurfacePanel")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 14, 10)
+        lay.setSpacing(10)
+
+        # Single Minimal Top Row: Animated Sliding Profile Pill Bar + Favorites Filter
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+
+        self.profile_bar = SlidingSegmentBar(
+            items=[
+                ("profile_1", "Profile 1"),
+                ("profile_2", "Profile 2"),
+                ("profile_3", "Profile 3"),
+                ("profile_4", "Profile 4"),
+                ("off", "Off"),
+            ],
+            fonts=self._fonts,
+            height=34,
+            pill_radius=17,
+            font_size=11.5,
+            use_gaming_font=False,
+            off_key="off",
         )
-        self.lbl_subtitle.setObjectName("SubtitleLabel")
-        title_col.addWidget(title)
-        title_col.addWidget(self.lbl_subtitle)
-        header.addLayout(title_col, 1)
+        self.profile_bar.selection_changed.connect(self._on_profile_tab_clicked)
+        top_row.addWidget(self.profile_bar, 1)
 
-        self.badge_conn = QLabel("● Searching HID...")
-        self.badge_conn.setObjectName("BadgeDisconnected")
-        header.addWidget(self.badge_conn)
+        self._fav_icon_idle = make_star_icon(False, "#8B9BB4", 13)
+        self._fav_icon_active = make_star_icon(True, "#FFFFFF", 13)
+        self.btn_fav_filter = QPushButton(" Favorites")
+        self.btn_fav_filter.setObjectName("SmallPill")
+        self.btn_fav_filter.setIcon(self._fav_icon_idle)
+        self.btn_fav_filter.setIconSize(QSize(13, 13))
+        self.btn_fav_filter.setFixedHeight(34)
+        self.btn_fav_filter.setCheckable(True)
+        self.btn_fav_filter.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_fav_filter.setToolTip("Filter starred favorite lighting modes")
+        self.btn_fav_filter.toggled.connect(self._on_favorites_filter_toggled)
+        top_row.addWidget(self.btn_fav_filter)
 
-        self.btn_reconnect = QPushButton("↻")
-        self.btn_reconnect.setObjectName("SmallPill")
-        self.btn_reconnect.setToolTip("Reconnect to ITE HID controller")
-        self.btn_reconnect.setFixedWidth(30)
-        self.btn_reconnect.clicked.connect(self.engine.trigger_reconnect)
-        header.addWidget(self.btn_reconnect)
+        lay.addLayout(top_row)
 
-        self.btn_power = QPushButton("LEDs ON")
-        self.btn_power.setObjectName("PowerOn")
-        self.btn_power.setCheckable(True)
-        self.btn_power.setChecked(True)
-        self.btn_power.setFixedWidth(80)
-        self.btn_power.clicked.connect(self._on_power_toggled)
-        header.addWidget(self.btn_power)
+        # Main Stack: Page 0 = Active Modes + Options | Page 1 = Minimalist Off Screen
+        self.left_stack = QStackedWidget()
+        self.left_stack.addWidget(self._build_modes_page())  # index 0
+        self.left_stack.addWidget(self._build_off_page())    # index 1
+        lay.addWidget(self.left_stack, 1)
 
-        root.addLayout(header)
+        # Minimal 1-line shortcut hint subtly tucked in footer
+        lbl_hint = QLabel("Ctrl+Alt+Space · Switch Mode   •   Ctrl+Alt+↑/↓ · Brightness")
+        lbl_hint.setObjectName("HintText")
+        lay.addWidget(lbl_hint)
 
-        # 2. Live 24-Zone Virtual -> 4-Zone Physical Preview Card
-        preview_card = QFrame()
-        preview_card.setObjectName("Card")
-        pv_layout = QVBoxLayout(preview_card)
-        pv_layout.setContentsMargins(11, 8, 11, 9)
-        pv_layout.setSpacing(4)
+        return card
 
-        pv_header = QHBoxLayout()
-        pv_title = QLabel("VIRTUAL 24-ZONE CANVAS → 4 PHYSICAL ZONES")
-        pv_title.setObjectName("SectionTitle")
-        self.lbl_preview_hint = QLabel("")
-        self.lbl_preview_hint.setObjectName("SubtitleLabel")
-        pv_header.addWidget(pv_title)
-        pv_header.addStretch(1)
-        pv_header.addWidget(self.lbl_preview_hint)
-        pv_layout.addLayout(pv_header)
+    def _build_modes_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
 
-        self.preview_widget = KeyboardPreviewWidget()
-        self.preview_widget.zone_clicked.connect(self._pick_static_zone_color)
-        pv_layout.addWidget(self.preview_widget)
-        root.addWidget(preview_card)
+        # Scrollable 2-Column Mode Grid (stays compact, zero awkward void)
+        scroll = QScrollArea()
+        scroll.setObjectName("ModeScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-        # 3. Lighting Modes Grid Card (2x4 or responsive)
-        mode_card = QFrame()
-        mode_card.setObjectName("Card")
-        mc_layout = QVBoxLayout(mode_card)
-        mc_layout.setContentsMargins(12, 10, 12, 10)
-        mc_layout.setSpacing(7)
+        self._grid_host = QWidget()
+        grid_outer = QVBoxLayout(self._grid_host)
+        grid_outer.setContentsMargins(0, 2, 2, 2)
+        grid_outer.setSpacing(10)
 
-        mc_title = QLabel("LIGHTING MODES (PLUGINS)")
-        mc_title.setObjectName("SectionTitle")
-        mc_layout.addWidget(mc_title)
+        self._modes_grid = QGridLayout()
+        self._modes_grid.setContentsMargins(0, 0, 0, 0)
+        self._modes_grid.setSpacing(8)
+        self._modes_grid.setColumnStretch(0, 1)
+        self._modes_grid.setColumnStretch(1, 1)
 
-        grid = QGridLayout()
-        grid.setSpacing(6)
-        self._mode_btn_group = QButtonGroup(self)
-        self._mode_btn_group.setExclusive(True)
+        fav_set = set(self.config.get("favorite_modes", []))
+        for mode in self.modes:
+            short_desc = MODE_SHORT_DESCRIPTIONS.get(mode.mode_id)
+            if not short_desc:
+                words = mode.description.split()
+                short_desc = " ".join(words[:7]) + ("..." if len(words) > 7 else "")
+            tile = ModeTileWidget(
+                mode_id=mode.mode_id,
+                name=mode.name,
+                short_desc=short_desc,
+                is_favorite=(mode.mode_id in fav_set),
+            )
+            tile.clicked.connect(lambda mid: self._select_mode(mid, persist=True))
+            tile.favorite_toggled.connect(self._on_mode_favorite_toggled)
+            self._mode_tiles[mode.mode_id] = tile
 
-        cols = 4 if len(self.modes) >= 7 else 2
-        for idx, mode in enumerate(self.modes):
-            btn = QPushButton(mode.name)
-            btn.setObjectName("ModeButton")
-            btn.setCheckable(True)
-            btn.setToolTip(mode.description)
-            btn.clicked.connect(lambda _checked=False, mid=mode.mode_id: self._select_mode(mid))
-            self._mode_btn_group.addButton(btn)
-            self._mode_buttons[mode.mode_id] = btn
-            grid.addWidget(btn, idx // cols, idx % cols)
+        self._rebuild_mode_grid()
+        grid_outer.addLayout(self._modes_grid)
 
-        mc_layout.addLayout(grid)
-
-        self.lbl_mode_desc = QLabel("")
-        self.lbl_mode_desc.setObjectName("SubtitleLabel")
-        self.lbl_mode_desc.setWordWrap(True)
-        mc_layout.addWidget(self.lbl_mode_desc)
-
+        # Live Telemetry Banner (visible for System Monitor, Ripple Type, Ambilight, etc.)
         self.lbl_status_banner = QLabel("")
-        self.lbl_status_banner.setObjectName("StatusBanner")
+        self.lbl_status_banner.setObjectName("StatusTelemetry")
         self.lbl_status_banner.setVisible(False)
-        mc_layout.addWidget(self.lbl_status_banner)
+        grid_outer.addWidget(self.lbl_status_banner)
 
-        root.addWidget(mode_card)
+        # Slim Contextual Options Strip positioned naturally right under the mode grid!
+        self.options_strip = QFrame()
+        self.options_strip.setObjectName("OptionsStrip")
+        self.options_strip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        opt_lay = QVBoxLayout(self.options_strip)
+        opt_lay.setContentsMargins(12, 8, 12, 8)
+        opt_lay.setSpacing(0)
 
-        # 4. Brightness, Speed, Smoothness & Palette Controls Card
-        ctrl_card = QFrame()
-        ctrl_card.setObjectName("Card")
-        cc_layout = QVBoxLayout(ctrl_card)
-        cc_layout.setContentsMargins(12, 10, 12, 10)
-        cc_layout.setSpacing(8)
-
-        # Brightness row (discrete 1..4 scale, default 4 = 100%) + Live FPS selector
-        b_lvl = max(1, min(4, int(self.config.get("brightness", 4))))
-        cur_fps = int(self.engine.target_fps)
-        b_head = QHBoxLayout()
-        b_lbl = QLabel("BRIGHTNESS (1–4)")
-        b_lbl.setObjectName("SectionTitle")
-        self.lbl_brightness_val = QLabel(self._format_brightness_label(b_lvl))
-        self.lbl_brightness_val.setObjectName("ValueLabel")
-
-        fps_lbl = QLabel("FPS:")
-        fps_lbl.setObjectName("SubtitleLabel")
-
-        b_head.addWidget(b_lbl)
-        b_head.addSpacing(6)
-        b_head.addWidget(self.lbl_brightness_val)
-        b_head.addStretch(1)
-        b_head.addWidget(fps_lbl)
-
-        self._fps_group = QButtonGroup(self)
-        self._fps_group.setExclusive(True)
-        for fps_opt in (15, 30, 45, 60):
-            fbtn = QPushButton(f"{fps_opt}")
-            fbtn.setObjectName("SmallPill")
-            fbtn.setCheckable(True)
-            fbtn.setChecked(cur_fps == fps_opt)
-            fbtn.setToolTip(f"Set hardware refresh rate to {fps_opt} FPS")
-            fbtn.clicked.connect(lambda _c=False, f=fps_opt: self._on_fps_selected(f))
-            self._fps_group.addButton(fbtn)
-            b_head.addWidget(fbtn)
-
-        cc_layout.addLayout(b_head)
-
-        self.slider_brightness = QSlider(Qt.Orientation.Horizontal)
-        self.slider_brightness.setRange(1, 4)
-        self.slider_brightness.setSingleStep(1)
-        self.slider_brightness.setPageStep(1)
-        self.slider_brightness.setTickInterval(1)
-        self.slider_brightness.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.slider_brightness.setValue(b_lvl)
-        self.slider_brightness.valueChanged.connect(self._on_brightness_changed)
-        cc_layout.addWidget(self.slider_brightness)
-
-        # Side-by-side: Discrete Speed (1..4) & Smoothness (0..100%) sliders
-        dual_sliders = QHBoxLayout()
-        dual_sliders.setSpacing(16)
-
-        # Speed column (discrete 1..4, default 4)
-        s_lvl = max(1, min(4, int(self.config.get("speed", 4))))
-        speed_col = QVBoxLayout()
-        speed_col.setSpacing(4)
-        s_head = QHBoxLayout()
-        s_lbl = QLabel("SPEED (1–4)")
-        s_lbl.setObjectName("SectionTitle")
-        self.lbl_speed_val = QLabel(self._format_speed_label(s_lvl))
-        self.lbl_speed_val.setObjectName("ValueLabel")
-        s_head.addWidget(s_lbl)
-        s_head.addStretch(1)
-        s_head.addWidget(self.lbl_speed_val)
-        speed_col.addLayout(s_head)
-
-        self.slider_speed = QSlider(Qt.Orientation.Horizontal)
-        self.slider_speed.setRange(1, 4)
-        self.slider_speed.setSingleStep(1)
-        self.slider_speed.setPageStep(1)
-        self.slider_speed.setTickInterval(1)
-        self.slider_speed.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.slider_speed.setValue(s_lvl)
-        self.slider_speed.valueChanged.connect(self._on_speed_changed)
-        speed_col.addWidget(self.slider_speed)
-        dual_sliders.addLayout(speed_col, 1)
-
-        # Smoothness column
-        smooth_col = QVBoxLayout()
-        smooth_col.setSpacing(4)
-        sm_head = QHBoxLayout()
-        sm_lbl = QLabel("SMOOTHNESS (LERP)")
-        sm_lbl.setObjectName("SectionTitle")
-        self.lbl_smoothness_val = QLabel(f"{int(self.config.get('smoothness', 65))}%")
-        self.lbl_smoothness_val.setObjectName("ValueLabel")
-        sm_head.addWidget(sm_lbl)
-        sm_head.addStretch(1)
-        sm_head.addWidget(self.lbl_smoothness_val)
-        smooth_col.addLayout(sm_head)
-
-        self.slider_smoothness = QSlider(Qt.Orientation.Horizontal)
-        self.slider_smoothness.setRange(0, 100)
-        self.slider_smoothness.setValue(int(self.config.get("smoothness", 65)))
-        self.slider_smoothness.setToolTip(
-            "Controls exponential smoothing between frames (0% = instant, 100% = ultra-creamy glide)."
-        )
-        self.slider_smoothness.valueChanged.connect(self._on_smoothness_changed)
-        self.slider_smoothness.sliderReleased.connect(self.config.save)
-        smooth_col.addWidget(self.slider_smoothness)
-        dual_sliders.addLayout(smooth_col, 1)
-
-        cc_layout.addLayout(dual_sliders)
-
-        # Palette selector row
-        pal_row = QHBoxLayout()
-        pal_row.setSpacing(8)
-        pal_lbl = QLabel("COLOR PALETTE")
-        pal_lbl.setObjectName("SectionTitle")
-        pal_row.addWidget(pal_lbl)
-
-        self.lbl_palette_hint = QLabel("")
-        self.lbl_palette_hint.setObjectName("SubtitleLabel")
-        pal_row.addWidget(self.lbl_palette_hint)
-        pal_row.addSpacing(4)
-
-        self._palette_group = QButtonGroup(self)
-        self._palette_group.setExclusive(True)
-        active_palette = str(self.config.get("palette", "Cyberpunk"))
-
-        for pal_name in PALETTE_NAMES:
-            pbtn = QPushButton(pal_name)
-            pbtn.setObjectName("PalettePill")
-            pbtn.setCheckable(True)
-            pbtn.setChecked(pal_name == active_palette)
-            pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            pbtn.setStyleSheet(self._palette_button_style(pal_name))
-            pbtn.clicked.connect(lambda _c=False, pn=pal_name: self._on_palette_selected(pn))
-            self._palette_group.addButton(pbtn)
-            self._palette_buttons[pal_name] = pbtn
-            pal_row.addWidget(pbtn, 1)
-
-        cc_layout.addLayout(pal_row)
-        root.addWidget(ctrl_card)
-
-        # 5. Contextual Mode Options Card
-        self.options_card = QFrame()
-        self.options_card.setObjectName("Card")
-        opt_layout = QVBoxLayout(self.options_card)
-        opt_layout.setContentsMargins(12, 10, 12, 10)
-        opt_layout.setSpacing(6)
-
-        self.options_stack = QStackedWidget()
+        self.options_stack = CompactStackedWidget()
+        self.options_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.options_stack.addWidget(self._build_static_options_page())     # 0: static
         self.options_stack.addWidget(self._build_wave_options_page())       # 1: smooth_wave
         self.options_stack.addWidget(self._build_ripple_options_page())     # 2: ripple_type
@@ -824,76 +425,258 @@ class MainWindow(QMainWindow):
         self.options_stack.addWidget(self._build_aurora_options_page())     # 4: aurora_rain
         self.options_stack.addWidget(self._build_ambilight_options_page())  # 5: screen_ambilight
         self.options_stack.addWidget(self._build_generic_options_page())    # 6: generic / others
-        opt_layout.addWidget(self.options_stack)
-        root.addWidget(self.options_card)
+        opt_lay.addWidget(self.options_stack)
+        grid_outer.addWidget(self.options_strip)
 
-        # 6. Global Shortcuts Hint Bar + Silent Background Footer Row
-        hotkey_bar = QLabel(
-            "Shortcuts (Internal Keyboard Only):   Ctrl + Alt + Space  →  Cycle Mode / Off"
-            "     •     Ctrl + Alt + ↑ / ↓  →  Brightness (1–4)"
+        grid_outer.addStretch(1)
+        scroll.setWidget(self._grid_host)
+        lay.addWidget(scroll, 1)
+
+        return page
+
+    def _build_off_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.setSpacing(10)
+
+        icon_widget = PowerOffIconWidget()
+        lay.addWidget(icon_widget, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        title = QLabel("Lighting is currently off.")
+        title.setObjectName("OffTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(title)
+
+        sub = QLabel("Select a profile or mode to turn it on.")
+        sub.setObjectName("OffSubtitle")
+        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(sub)
+
+        btn_resume = QPushButton("Turn Lighting On")
+        btn_resume.setObjectName("PrimaryAction")
+        btn_resume.setFixedSize(164, 34)
+        btn_resume.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        btn_resume.clicked.connect(lambda: self._on_profile_tab_clicked(
+            str(self.config.get("last_active_profile", "profile_1"))
+        ))
+        lay.addSpacing(6)
+        lay.addWidget(btn_resume, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        return page
+
+    def _build_right_column(self) -> QVBoxLayout:
+        col = QVBoxLayout()
+        col.setSpacing(10)
+
+        # ---- Top Surface: Minimal Live Keyboard Preview ----
+        vis_card = QFrame()
+        vis_card.setObjectName("SurfacePanel")
+        v_lay = QVBoxLayout(vis_card)
+        v_lay.setContentsMargins(12, 9, 12, 9)
+        v_lay.setSpacing(5)
+
+        v_head = QHBoxLayout()
+        v_title = QLabel("LIVE PREVIEW")
+        v_title.setObjectName("SectionLabel")
+        self.lbl_preview_hint = QLabel(f"{int(self.engine.target_fps)} FPS")
+        self.lbl_preview_hint.setObjectName("MetricValue")
+        v_head.addWidget(v_title)
+        v_head.addStretch(1)
+        v_head.addWidget(self.lbl_preview_hint)
+        v_lay.addLayout(v_head)
+
+        self.preview_widget = KeyboardVisualizerWidget(self._fonts)
+        self.preview_widget.zone_clicked.connect(self._pick_static_zone_color)
+        v_lay.addWidget(self.preview_widget)
+        col.addWidget(vis_card)
+
+        # ---- Bottom Surface: Compact Animated Controls ----
+        ctrl_card = QFrame()
+        ctrl_card.setObjectName("SurfacePanel")
+        c_lay = QVBoxLayout(ctrl_card)
+        c_lay.setContentsMargins(14, 11, 14, 12)
+        c_lay.setSpacing(8)
+
+        # 1. Brightness (1–4) Animated Sliding Bar
+        b_group = QVBoxLayout()
+        b_group.setSpacing(4)
+        b_lvl = max(1, min(4, int(self.config.get("brightness", 4))))
+        b_head = QHBoxLayout()
+        b_lbl = QLabel("BRIGHTNESS")
+        b_lbl.setObjectName("SectionLabel")
+        self.lbl_brightness_val = QLabel(f"{b_lvl * 25}%")
+        self.lbl_brightness_val.setObjectName("MetricValue")
+        b_head.addWidget(b_lbl)
+        b_head.addStretch(1)
+        b_head.addWidget(self.lbl_brightness_val)
+        b_group.addLayout(b_head)
+
+        self.brightness_bar = SlidingSegmentBar(
+            items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
+            fonts=self._fonts,
+            height=28,
+            pill_radius=8,
+            font_size=12.5,
+            use_gaming_font=True,
         )
-        hotkey_bar.setObjectName("StatusBanner")
-        hotkey_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        root.addWidget(hotkey_bar)
+        self.brightness_bar.set_selected_key(b_lvl, animate=False)
+        self.brightness_bar.selection_changed.connect(lambda v: self._on_brightness_changed(int(v)))
+        b_group.addWidget(self.brightness_bar)
+        c_lay.addLayout(b_group)
 
-        footer = QHBoxLayout()
-        footer.setSpacing(8)
+        # 2. Speed (1–4) Animated Sliding Bar
+        s_group = QVBoxLayout()
+        s_group.setSpacing(4)
+        s_lvl = max(1, min(4, int(self.config.get("speed", 4))))
+        s_head = QHBoxLayout()
+        s_lbl = QLabel("SPEED")
+        s_lbl.setObjectName("SectionLabel")
+        self.lbl_speed_val = QLabel(self._format_speed_short(s_lvl))
+        self.lbl_speed_val.setObjectName("MetricValue")
+        s_head.addWidget(s_lbl)
+        s_head.addStretch(1)
+        s_head.addWidget(self.lbl_speed_val)
+        s_group.addLayout(s_head)
 
+        self.speed_bar = SlidingSegmentBar(
+            items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
+            fonts=self._fonts,
+            height=28,
+            pill_radius=8,
+            font_size=12.5,
+            use_gaming_font=True,
+        )
+        self.speed_bar.set_selected_key(s_lvl, animate=False)
+        self.speed_bar.selection_changed.connect(lambda v: self._on_speed_changed(int(v)))
+        s_group.addWidget(self.speed_bar)
+        c_lay.addLayout(s_group)
+
+        # 3. Smoothness Slider
+        sm_group = QVBoxLayout()
+        sm_group.setSpacing(3)
+        sm_val = int(self.config.get("smoothness", 55))
+        sm_head = QHBoxLayout()
+        sm_lbl = QLabel("SMOOTHNESS")
+        sm_lbl.setObjectName("SectionLabel")
+        self.lbl_smoothness_val = QLabel(f"{sm_val}%")
+        self.lbl_smoothness_val.setObjectName("MetricValue")
+        sm_head.addWidget(sm_lbl)
+        sm_head.addStretch(1)
+        sm_head.addWidget(self.lbl_smoothness_val)
+        sm_group.addLayout(sm_head)
+
+        self.slider_smoothness = QSlider(Qt.Orientation.Horizontal)
+        self.slider_smoothness.setRange(0, 100)
+        self.slider_smoothness.setValue(sm_val)
+        self.slider_smoothness.setToolTip("Transition smoothing (0% = instant, 100% = silky glide)")
+        self.slider_smoothness.valueChanged.connect(self._on_smoothness_changed)
+        self.slider_smoothness.sliderReleased.connect(self._persist_current_profile)
+        sm_group.addWidget(self.slider_smoothness)
+        c_lay.addLayout(sm_group)
+
+        # 4. Inline FPS Sliding Selector
+        fps_row = QHBoxLayout()
+        fps_row.setSpacing(8)
+        fps_lbl = QLabel("FPS")
+        fps_lbl.setObjectName("SectionLabel")
+        fps_row.addWidget(fps_lbl)
+        fps_row.addStretch(1)
+
+        cur_fps = int(self.engine.target_fps)
+        self.fps_bar = SlidingSegmentBar(
+            items=[(15, "15"), (30, "30"), (45, "45"), (60, "60")],
+            fonts=self._fonts,
+            height=26,
+            pill_radius=7,
+            font_size=11.0,
+            use_gaming_font=True,
+        )
+        self.fps_bar.setFixedWidth(164)
+        self.fps_bar.set_selected_key(cur_fps if cur_fps in (15, 30, 45, 60) else 60, animate=False)
+        self.fps_bar.selection_changed.connect(lambda f: self._on_fps_selected(int(f)))
+        fps_row.addWidget(self.fps_bar)
+        c_lay.addLayout(fps_row)
+
+        # 5. Color Palette 2x2 Grid
+        pal_group = QVBoxLayout()
+        pal_group.setSpacing(4)
+        pal_head = QHBoxLayout()
+        pal_lbl = QLabel("PALETTE")
+        pal_lbl.setObjectName("SectionLabel")
+        self.lbl_palette_hint = QLabel("")
+        self.lbl_palette_hint.setObjectName("HintText")
+        pal_head.addWidget(pal_lbl)
+        pal_head.addStretch(1)
+        pal_head.addWidget(self.lbl_palette_hint)
+        pal_group.addLayout(pal_head)
+
+        pal_grid = QGridLayout()
+        pal_grid.setSpacing(6)
+        self._palette_group = QButtonGroup(self)
+        self._palette_group.setExclusive(True)
+        active_palette = str(self.config.get("palette", "Cyberpunk"))
+        for idx, pal_name in enumerate(PALETTE_NAMES):
+            pbtn = QPushButton(pal_name)
+            pbtn.setObjectName("PalettePill")
+            pbtn.setFixedHeight(30)
+            pbtn.setCheckable(True)
+            pbtn.setChecked(pal_name == active_palette)
+            pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            pbtn.setStyleSheet(build_palette_pill_style(pal_name, self._fonts.ui_family))
+            pbtn.clicked.connect(lambda _c=False, pn=pal_name: self._on_palette_selected(pn))
+            self._palette_group.addButton(pbtn)
+            self._palette_buttons[pal_name] = pbtn
+            pal_grid.addWidget(pbtn, idx // 2, idx % 2)
+        pal_group.addLayout(pal_grid)
+        c_lay.addLayout(pal_group)
+
+        c_lay.addStretch(1)
+
+        # Subtle surface divider
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet("background-color: rgba(255, 255, 255, 0.05);")
+        c_lay.addWidget(divider)
+
+        # 6. Animated Pill Toggle Switch: Start with Windows
         reg_autostart = is_autostart_enabled()
         if reg_autostart != bool(self.config.get("start_with_windows", False)):
             self.config.set("start_with_windows", reg_autostart, autosave=True)
-        elif reg_autostart:
-            # Keep Registry path fresh in case the .exe was moved
+        elif reg_autostart and is_frozen():
             set_autostart(True)
 
-        self.chk_autostart = QCheckBox("Start with Windows (--minimized)")
-        self.chk_autostart.setChecked(reg_autostart)
-        self.chk_autostart.setToolTip(
-            "Register in HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run to start silently on login"
-        )
+        self.chk_autostart = AnimatedToggleSwitch("Start with Windows", checked=reg_autostart)
+        self.chk_autostart.setToolTip("Launch silently in the background when Windows starts")
         self.chk_autostart.toggled.connect(self._on_autostart_toggled)
-        footer.addWidget(self.chk_autostart)
-        footer.addStretch(1)
+        c_lay.addWidget(self.chk_autostart)
 
-        btn_hide_bg = QPushButton("Hide to Background")
-        btn_hide_bg.setObjectName("SmallPill")
-        btn_hide_bg.setToolTip("Close (X) also hides silently to background; re-open app to show GUI")
-        btn_hide_bg.clicked.connect(self._hide_to_background)
-        footer.addWidget(btn_hide_bg)
+        # 7. Clean Bottom Action Row: Hide + Quit App
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(8)
 
-        btn_quit = QPushButton("Quit App (Matikan Total)")
-        btn_quit.setObjectName("QuitTotal")
-        btn_quit.setToolTip("Stop background RGB engine, release shortcuts & HID handle, and exit completely")
-        btn_quit.clicked.connect(self.quit_application)
-        footer.addWidget(btn_quit)
+        self.btn_hide = QPushButton("Hide")
+        self.btn_hide.setObjectName("HideAction")
+        self.btn_hide.setFixedHeight(32)
+        self.btn_hide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_hide.setToolTip("Hide silently to background (re-open app anytime to show GUI)")
+        self.btn_hide.clicked.connect(self._hide_to_background)
+        bottom_row.addWidget(self.btn_hide, 1)
 
-        root.addLayout(footer)
+        self.btn_quit = QPushButton("Quit App")
+        self.btn_quit.setObjectName("QuitAction")
+        self.btn_quit.setFixedHeight(32)
+        self.btn_quit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_quit.setToolTip("Stop background engine, release hotkeys & HID, and exit")
+        self.btn_quit.clicked.connect(self.quit_application)
+        bottom_row.addWidget(self.btn_quit, 2)
 
-    @staticmethod
-    def _palette_button_style(palette_name: str) -> str:
-        """Render a vibrant gradient pill when enabled, and a clearly muted state when disabled."""
-        colors = PALETTES.get(palette_name, [(0, 212, 255), (255, 0, 175)])
-        stops = []
-        n = max(1, len(colors) - 1)
-        for idx, (r, g, b) in enumerate(colors):
-            stops.append(f"stop:{idx / n:.2f} rgba({r},{g},{b},0.36)")
-        grad = ", ".join(stops)
-        return (
-            f"QPushButton#PalettePill {{"
-            f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad});"
-            f"  color: #F1F5F9; font-weight: 700; border: 1px solid rgba(255,255,255,0.22);"
-            f"  border-radius: 7px; padding: 5px 8px;"
-            f"}}"
-            f"QPushButton#PalettePill:hover {{"
-            f"  border: 1px solid #00D4FF;"
-            f"}}"
-            f"QPushButton#PalettePill:checked {{"
-            f"  border: 2px solid #FFFFFF; color: #FFFFFF;"
-            f"}}"
-            f"QPushButton#PalettePill:disabled {{"
-            f"  background: #161A22; color: #525E73; border: 1px solid #232A38;"
-            f"}}"
-        )
+        c_lay.addLayout(bottom_row)
+        col.addWidget(ctrl_card, 1)
+
+        return col
+
+    # ------------------------------------------------------------ Mode Option Pages
 
     def _build_static_options_page(self) -> QWidget:
         page = QWidget()
@@ -902,10 +685,12 @@ class MainWindow(QMainWindow):
         lay.setSpacing(6)
 
         top = QHBoxLayout()
-        lbl = QLabel("STATIC ZONE COLORS")
-        lbl.setObjectName("SectionTitle")
-        self.chk_sync_all = QCheckBox("Sync all 4 zones")
-        self.chk_sync_all.setChecked(bool(self.config.get("static_sync_all", False)))
+        lbl = QLabel("STATIC ZONES")
+        lbl.setObjectName("SectionLabel")
+        self.chk_sync_all = AnimatedToggleSwitch(
+            "Sync all", checked=bool(self.config.get("static_sync_all", False))
+        )
+        self.chk_sync_all.setFixedWidth(104)
         self.chk_sync_all.toggled.connect(
             lambda checked: self.config.set("static_sync_all", checked, autosave=True)
         )
@@ -918,8 +703,9 @@ class MainWindow(QMainWindow):
         swatch_row.setSpacing(6)
         self._zone_swatch_buttons.clear()
         for i in range(4):
-            btn = QPushButton(f"Zone {i + 1}")
-            btn.setMinimumHeight(28)
+            btn = QPushButton(f"Z{i + 1}")
+            btn.setFixedHeight(26)
+            btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             btn.clicked.connect(lambda _c=False, idx=i: self._pick_static_zone_color(idx))
             self._zone_swatch_buttons.append(btn)
             swatch_row.addWidget(btn)
@@ -927,12 +713,11 @@ class MainWindow(QMainWindow):
 
         preset_row = QHBoxLayout()
         preset_row.setSpacing(5)
-        p_lbl = QLabel("Presets:")
-        p_lbl.setObjectName("SubtitleLabel")
-        preset_row.addWidget(p_lbl)
         for preset_name in STATIC_PRESETS:
             pbtn = QPushButton(preset_name)
             pbtn.setObjectName("SmallPill")
+            pbtn.setFixedHeight(25)
+            pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             pbtn.clicked.connect(lambda _c=False, name=preset_name: self._apply_static_preset(name))
             preset_row.addWidget(pbtn)
         preset_row.addStretch(1)
@@ -947,71 +732,58 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        lbl = QLabel("WAVE DIRECTION")
-        lbl.setObjectName("SectionTitle")
+        lbl = QLabel("FLOW")
+        lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
-        self.btn_wave_right = QPushButton("Left → Right")
-        self.btn_wave_right.setObjectName("SmallPill")
-        self.btn_wave_right.setCheckable(True)
-        self.btn_wave_left = QPushButton("Right → Left")
-        self.btn_wave_left.setObjectName("SmallPill")
-        self.btn_wave_left.setCheckable(True)
-
-        wgroup = QButtonGroup(self)
-        wgroup.addButton(self.btn_wave_right)
-        wgroup.addButton(self.btn_wave_left)
-        if self.config.get("wave_direction", "right") == "left":
-            self.btn_wave_left.setChecked(True)
-        else:
-            self.btn_wave_right.setChecked(True)
-
-        self.btn_wave_right.clicked.connect(lambda: self._set_wave_direction("right"))
-        self.btn_wave_left.clicked.connect(lambda: self._set_wave_direction("left"))
-
-        lay.addWidget(self.btn_wave_right)
-        lay.addWidget(self.btn_wave_left)
+        self.wave_dir_bar = SlidingSegmentBar(
+            items=[("right", "Left → Right"), ("left", "Right → Left")],
+            fonts=self._fonts,
+            height=28,
+            pill_radius=8,
+            font_size=11.0,
+        )
+        self.wave_dir_bar.setFixedWidth(210)
+        self.wave_dir_bar.set_selected_key(
+            "left" if self.config.get("wave_direction", "right") == "left" else "right",
+            animate=False,
+        )
+        self.wave_dir_bar.selection_changed.connect(lambda d: self._set_wave_direction(str(d)))
+        lay.addWidget(self.wave_dir_bar)
         lay.addStretch(1)
-
-        hint = QLabel("Uses the selected Color Palette above.")
-        hint.setObjectName("SubtitleLabel")
-        lay.addWidget(hint)
         return page
 
     def _build_ripple_options_page(self) -> QWidget:
         page = QWidget()
-        lay = QVBoxLayout(page)
+        lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
+        lay.setSpacing(14)
 
-        lbl = QLabel("RIPPLE TYPE OPTIONS (INTERNAL LOQ 15IRX9 KEYBOARD ONLY)")
-        lbl.setObjectName("SectionTitle")
-        lay.addWidget(lbl)
-
-        row = QHBoxLayout()
-        row.setSpacing(12)
-
-        self.chk_reactive_palette = QCheckBox("Use active Color Palette")
-        self.chk_reactive_palette.setChecked(bool(self.config.get("reactive_use_palette", True)))
-        self.chk_reactive_palette.toggled.connect(self._on_reactive_options_changed)
-        row.addWidget(self.chk_reactive_palette)
-
-        self.chk_reactive_glow = QCheckBox("Faint idle glow (unchecked = pitch black)")
-        self.chk_reactive_glow.setChecked(bool(self.config.get("reactive_base_glow", False)))
-        self.chk_reactive_glow.setToolTip(
-            "Leave unchecked for 100% pitch-black keyboard until a key is pressed."
+        self.chk_reactive_palette = AnimatedToggleSwitch(
+            "Palette", checked=bool(self.config.get("reactive_use_palette", True))
         )
-        self.chk_reactive_glow.toggled.connect(self._on_reactive_options_changed)
-        row.addWidget(self.chk_reactive_glow)
+        self.chk_reactive_palette.setFixedWidth(100)
+        self.chk_reactive_palette.setToolTip("Use active color palette for keystroke ripples")
+        self.chk_reactive_palette.toggled.connect(lambda _c: self._on_reactive_options_changed())
+        lay.addWidget(self.chk_reactive_palette)
 
-        row.addStretch(1)
+        self.chk_reactive_glow = AnimatedToggleSwitch(
+            "Idle glow", checked=bool(self.config.get("reactive_base_glow", False))
+        )
+        self.chk_reactive_glow.setFixedWidth(112)
+        self.chk_reactive_glow.setToolTip("Faint idle backlight (off = pitch black when idle)")
+        self.chk_reactive_glow.toggled.connect(lambda _c: self._on_reactive_options_changed())
+        lay.addWidget(self.chk_reactive_glow)
 
-        self.btn_reactive_color = QPushButton("Custom Accent")
+        lay.addStretch(1)
+
+        self.btn_reactive_color = QPushButton("Accent")
         self.btn_reactive_color.setObjectName("SmallPill")
+        self.btn_reactive_color.setFixedHeight(26)
+        self.btn_reactive_color.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_reactive_color.clicked.connect(self._pick_reactive_accent_color)
-        row.addWidget(self.btn_reactive_color)
+        lay.addWidget(self.btn_reactive_color)
 
-        lay.addLayout(row)
         self._refresh_reactive_accent_button()
         return page
 
@@ -1021,30 +793,24 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        lbl = QLabel("EFFECT STYLE")
-        lbl.setObjectName("SectionTitle")
+        lbl = QLabel("STYLE")
+        lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
-        self.btn_pulse_center = QPushButton("Pulse Center (Outward)")
-        self.btn_pulse_center.setObjectName("SmallPill")
-        self.btn_pulse_center.setCheckable(True)
-        self.btn_cylon_scan = QPushButton("Cylon Scanner (Back & Forth)")
-        self.btn_cylon_scan.setObjectName("SmallPill")
-        self.btn_cylon_scan.setCheckable(True)
-
-        pgroup = QButtonGroup(self)
-        pgroup.addButton(self.btn_pulse_center)
-        pgroup.addButton(self.btn_cylon_scan)
-        if self.config.get("pulse_submode", "pulse_center") == "cylon_scanner":
-            self.btn_cylon_scan.setChecked(True)
-        else:
-            self.btn_pulse_center.setChecked(True)
-
-        self.btn_pulse_center.clicked.connect(lambda: self._set_pulse_submode("pulse_center"))
-        self.btn_cylon_scan.clicked.connect(lambda: self._set_pulse_submode("cylon_scanner"))
-
-        lay.addWidget(self.btn_pulse_center)
-        lay.addWidget(self.btn_cylon_scan)
+        self.pulse_style_bar = SlidingSegmentBar(
+            items=[("pulse_center", "Pulse Center"), ("cylon_scanner", "Cylon Scanner")],
+            fonts=self._fonts,
+            height=28,
+            pill_radius=8,
+            font_size=11.0,
+        )
+        self.pulse_style_bar.setFixedWidth(224)
+        self.pulse_style_bar.set_selected_key(
+            "cylon_scanner" if self.config.get("pulse_submode", "pulse_center") == "cylon_scanner" else "pulse_center",
+            animate=False,
+        )
+        self.pulse_style_bar.selection_changed.connect(lambda s: self._set_pulse_submode(str(s)))
+        lay.addWidget(self.pulse_style_bar)
         lay.addStretch(1)
         return page
 
@@ -1054,30 +820,24 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        lbl = QLabel("AMBIENT STYLE")
-        lbl.setObjectName("SectionTitle")
+        lbl = QLabel("STYLE")
+        lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
-        self.btn_aurora_mode = QPushButton("Aurora Borealis")
-        self.btn_aurora_mode.setObjectName("SmallPill")
-        self.btn_aurora_mode.setCheckable(True)
-        self.btn_rain_mode = QPushButton("Raindrop Shimmer")
-        self.btn_rain_mode.setObjectName("SmallPill")
-        self.btn_rain_mode.setCheckable(True)
-
-        agroup = QButtonGroup(self)
-        agroup.addButton(self.btn_aurora_mode)
-        agroup.addButton(self.btn_rain_mode)
-        if self.config.get("aurora_submode", "aurora") == "raindrop":
-            self.btn_rain_mode.setChecked(True)
-        else:
-            self.btn_aurora_mode.setChecked(True)
-
-        self.btn_aurora_mode.clicked.connect(lambda: self._set_aurora_submode("aurora"))
-        self.btn_rain_mode.clicked.connect(lambda: self._set_aurora_submode("raindrop"))
-
-        lay.addWidget(self.btn_aurora_mode)
-        lay.addWidget(self.btn_rain_mode)
+        self.aurora_style_bar = SlidingSegmentBar(
+            items=[("aurora", "Aurora Borealis"), ("raindrop", "Raindrop Shimmer")],
+            fonts=self._fonts,
+            height=28,
+            pill_radius=8,
+            font_size=11.0,
+        )
+        self.aurora_style_bar.setFixedWidth(246)
+        self.aurora_style_bar.set_selected_key(
+            "raindrop" if self.config.get("aurora_submode", "aurora") == "raindrop" else "aurora",
+            animate=False,
+        )
+        self.aurora_style_bar.selection_changed.connect(lambda s: self._set_aurora_submode(str(s)))
+        lay.addWidget(self.aurora_style_bar)
         lay.addStretch(1)
         return page
 
@@ -1087,8 +847,8 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        lbl = QLabel("COLOR VIBRANCE BOOST")
-        lbl.setObjectName("SectionTitle")
+        lbl = QLabel("VIBRANCE")
+        lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
         boost_val = int(self.config.get("ambilight_boost", 135))
@@ -1096,31 +856,112 @@ class MainWindow(QMainWindow):
         self.slider_ambilight_boost.setRange(100, 180)
         self.slider_ambilight_boost.setValue(boost_val)
         self.slider_ambilight_boost.valueChanged.connect(self._on_ambilight_boost_changed)
+        self.slider_ambilight_boost.sliderReleased.connect(self.config.save)
         lay.addWidget(self.slider_ambilight_boost, 1)
 
         self.lbl_ambilight_boost = QLabel(f"{boost_val}%")
-        self.lbl_ambilight_boost.setObjectName("ValueLabel")
+        self.lbl_ambilight_boost.setObjectName("MetricValue")
         lay.addWidget(self.lbl_ambilight_boost)
         return page
 
     def _build_generic_options_page(self) -> QWidget:
         page = QWidget()
-        lay = QVBoxLayout(page)
+        lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.lbl_generic_info = QLabel("Adjust Brightness, Speed, and Smoothness sliders above.")
-        self.lbl_generic_info.setObjectName("SubtitleLabel")
-        self.lbl_generic_info.setWordWrap(True)
+        self.lbl_generic_info = QLabel("Use the right panel to tune Brightness, Speed, Smoothness, or Palette.")
+        self.lbl_generic_info.setObjectName("HintText")
         lay.addWidget(self.lbl_generic_info)
         return page
 
-    # -------------------------------------------------------- Silent Background
+    # -------------------------------------------------------- Mode Grid & Favorites
+
+    def _rebuild_mode_grid(self) -> None:
+        while self._modes_grid.count():
+            item = self._modes_grid.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.setParent(None)
+
+        favs = set(self.config.get("favorite_modes", []))
+        visible_modes = [
+            m for m in self.modes
+            if (not self._favorites_only) or (m.mode_id in favs)
+        ]
+        for idx, mode in enumerate(visible_modes):
+            tile = self._mode_tiles[mode.mode_id]
+            tile.setParent(self._grid_host)
+            tile.show()
+            self._modes_grid.addWidget(tile, idx // 2, idx % 2)
+
+    def _on_favorites_filter_toggled(self, checked: bool) -> None:
+        self._favorites_only = bool(checked)
+        self.btn_fav_filter.setIcon(self._fav_icon_active if checked else self._fav_icon_idle)
+        self._rebuild_mode_grid()
+
+    def _on_mode_favorite_toggled(self, mode_id: str, is_fav: bool) -> None:
+        favs = list(self.config.get("favorite_modes", []))
+        if is_fav and mode_id not in favs:
+            favs.append(mode_id)
+        elif not is_fav and mode_id in favs:
+            favs.remove(mode_id)
+        self.config.set("favorite_modes", favs, autosave=True)
+        if self._favorites_only:
+            self._rebuild_mode_grid()
+
+    # -------------------------------------------------------- Profiles 1..4 & Off
+
+    def _on_profile_tab_clicked(self, profile_id: object) -> None:
+        pid = str(profile_id)
+        if pid == "off":
+            self._set_power_state(False, persist=True)
+            return
+
+        if pid not in PROFILE_IDS:
+            pid = "profile_1"
+
+        self._active_profile = pid
+        self.config.set("active_profile", pid, autosave=False)
+        self.config.set("last_active_profile", pid, autosave=False)
+        self.profile_bar.set_selected_key(pid, animate=True)
+
+        prof = self.config.get_profile(pid)
+        target_mode = str(prof.get("mode", "smooth_wave"))
+        if self.engine.get_mode(target_mode) is None and self.modes:
+            target_mode = self.modes[0].mode_id
+
+        self._loading_profile = True
+        try:
+            self._apply_brightness_ui_and_engine(int(prof.get("brightness", 4)), persist=False)
+            self._apply_speed_ui_and_engine(int(prof.get("speed", 4)), persist=False)
+            self._apply_smoothness_ui_and_engine(int(prof.get("smoothness", 55)))
+            self._apply_palette_ui_and_engine(str(prof.get("palette", "Cyberpunk")), persist=False)
+            self._select_mode(target_mode, persist=True)
+        finally:
+            self._loading_profile = False
+        self.config.save()
+
+    def _persist_current_profile(self) -> None:
+        """Sync active controls into the currently active Profile 1-4 slot in config.json."""
+        if self._loading_profile or self._active_profile not in PROFILE_IDS:
+            self.config.save()
+            return
+        active = self.engine.active_mode
+        updates: dict[str, Any] = {
+            "palette": str(self.config.get("palette", "Cyberpunk")),
+            "speed": int(self.config.get("speed", 4)),
+            "brightness": int(self.config.get("brightness", 4)),
+            "smoothness": int(self.config.get("smoothness", 55)),
+        }
+        if active is not None:
+            updates["mode"] = active.mode_id
+        self.config.update_profile(self._active_profile, updates, autosave=True)
+
+    # -------------------------------------------------------- Silent Background & Power
 
     def _hide_to_background(self) -> None:
-        """Hide GUI completely (no Taskbar button, no System Tray icon) while keeping engine & hotkeys active."""
         self.hide()
 
     def _restore_from_background(self) -> None:
-        """Bring the hidden GUI back to the foreground thread-safely (triggered via local socket IPC)."""
         self.setWindowState(
             (self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive
         )
@@ -1138,33 +979,28 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-        # Flush latest cached frames immediately so live preview is never stale
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
+        self.header.set_zones(self._latest_zones)
         self.preview_widget.update()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
+        self.header.set_zones(self._latest_zones)
 
     def nativeEvent(self, event_type, message):
-        """
-        Handle native Windows power & session lifecycle events:
-        - WM_POWERBROADCAST (Resume from Sleep/Modern Standby): reconnect HID & re-apply colors.
-        - WM_ENDSESSION (Windows Restart/Shutdown): save config & close HID cleanly.
-        """
+        """Handle WM_POWERBROADCAST (Sleep/Wake recovery) and WM_ENDSESSION (Restart/Shutdown)."""
         if sys.platform == "win32" and event_type in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
             try:
                 from ctypes import wintypes
 
                 msg = wintypes.MSG.from_address(int(message))
-                if msg.message == 0x0218:  # WM_POWERBROADCAST
-                    # PBT_APMRESUMEAUTOMATIC (0x12) or PBT_APMRESUMESUSPEND (0x07)
-                    if msg.wParam in (0x0012, 0x0007):
-                        logger.info("WM_POWERBROADCAST resume received — scheduling HID recovery.")
-                        QTimer.singleShot(1500, self.engine.handle_system_resume)
-                elif msg.message == 0x0016 and msg.wParam:  # WM_ENDSESSION
+                if msg.message == 0x0218 and msg.wParam in (0x0012, 0x0007):
+                    logger.info("WM_POWERBROADCAST resume received — scheduling HID recovery.")
+                    QTimer.singleShot(1500, self.engine.handle_system_resume)
+                elif msg.message == 0x0016 and msg.wParam:
                     self.shutdown_cleanly()
             except Exception:
                 pass
@@ -1173,9 +1009,7 @@ class MainWindow(QMainWindow):
     def _on_autostart_toggled(self, checked: bool) -> None:
         ok, _detail = set_autostart(checked)
         if not ok:
-            self.chk_autostart.blockSignals(True)
-            self.chk_autostart.setChecked(is_autostart_enabled())
-            self.chk_autostart.blockSignals(False)
+            self.chk_autostart.setChecked(is_autostart_enabled(), animate=True)
             return
         self.config.set("start_with_windows", checked, autosave=True)
 
@@ -1187,18 +1021,25 @@ class MainWindow(QMainWindow):
             return
 
         self.engine.set_mode(mode_id)
+        self.left_stack.setCurrentIndex(0)
+
+        if self._active_profile == "off":
+            self._active_profile = str(self.config.get("last_active_profile", "profile_1"))
+            if self._active_profile not in PROFILE_IDS:
+                self._active_profile = "profile_1"
+        self.profile_bar.set_selected_key(self._active_profile, animate=True)
+
         if persist:
+            self.config.set("active_profile", self._active_profile, autosave=False)
+            self.config.set("last_active_profile", self._active_profile, autosave=False)
             self.config.set("active_mode", mode_id, autosave=False)
-            self.config.set("last_active_mode", mode_id, autosave=True)
+            self.config.set("last_active_mode", mode_id, autosave=False)
+            self._persist_current_profile()
 
-        # Ensure power button reflects ON whenever a mode is selected
-        self._sync_power_button_visual(True)
+        for mid, tile in self._mode_tiles.items():
+            tile.set_active(mid == mode_id)
 
-        if mode_id in self._mode_buttons:
-            self._mode_buttons[mode_id].setChecked(True)
-
-        self.lbl_mode_desc.setText(mode.description)
-        self.slider_speed.setEnabled(mode.supports_speed)
+        self.speed_bar.set_enabled_state(mode.supports_speed)
         self.lbl_speed_val.setEnabled(mode.supports_speed)
 
         for pbtn in self._palette_buttons.values():
@@ -1206,16 +1047,14 @@ class MainWindow(QMainWindow):
             pbtn.setToolTip(
                 "Click to switch active color palette"
                 if mode.supports_palette
-                else "Not used by this mode (switch to Static, Smooth Wave, Ripple Type, Pulse & Scanner, or Aurora & Rain)"
+                else "Auto-colored mode"
             )
         self.lbl_palette_hint.setText("" if mode.supports_palette else "(Auto)")
 
         is_static = mode_id == "static"
         self.preview_widget.set_interactive(is_static)
         self.lbl_preview_hint.setText(
-            "Click any zone to pick a color"
-            if is_static
-            else f"{int(self.engine.target_fps)} FPS Live Output"
+            "CLICK ZONES" if is_static else f"{int(self.engine.target_fps)} FPS"
         )
 
         page_map = {
@@ -1227,68 +1066,60 @@ class MainWindow(QMainWindow):
             "screen_ambilight": 5,
         }
         self.options_stack.setCurrentIndex(page_map.get(mode_id, 6))
+        self.options_strip.updateGeometry()
 
         if mode_id == "system_monitor":
             self.lbl_generic_info.setText(
-                "Zones 1–2 show live CPU load (Green → Amber → Red). "
-                "Zones 3–4 show RAM usage (Cyan → Violet → Magenta)."
+                "Z1–Z2 track CPU load (Green → Red)  •  Z3–Z4 track RAM usage (Cyan → Magenta)."
             )
             self.lbl_status_banner.setVisible(True)
         elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight"):
             self.lbl_status_banner.setVisible(True)
         else:
             self.lbl_generic_info.setText(
-                "Rendered on the Virtual 24-Zone Canvas with exponential smoothing. "
-                "Drop extra .py plugins into modes/ or plugins/ to extend."
+                "Virtual 24-Zone Canvas with exponential smoothing  •  Internal shortcuts active."
             )
             self.lbl_status_banner.setVisible(False)
 
-    def _sync_power_button_visual(self, enabled: bool) -> None:
-        self.btn_power.blockSignals(True)
-        self.btn_power.setChecked(enabled)
-        self.btn_power.setText("LEDs ON" if enabled else "LEDs OFF")
-        self.btn_power.setObjectName("PowerOn" if enabled else "PowerOff")
-        self.btn_power.style().unpolish(self.btn_power)
-        self.btn_power.style().polish(self.btn_power)
-        self.btn_power.blockSignals(False)
-
-    def _on_power_toggled(self, checked: bool) -> None:
-        self._set_power_state(checked, persist=True)
-
     def _set_power_state(self, enabled: bool, persist: bool = True) -> None:
         self.engine.set_lights_enabled(enabled)
-        self._sync_power_button_visual(enabled)
 
         if not enabled:
-            if persist:
-                self.config.set("active_mode", "off", autosave=True)
-            # Visually clear active mode highlight so Off state is unmistakable
-            self._mode_btn_group.setExclusive(False)
-            for btn in self._mode_buttons.values():
-                btn.setChecked(False)
-            self._mode_btn_group.setExclusive(True)
-            self.lbl_mode_desc.setText(
-                "Backlight is OFF (Engine paused). Press Ctrl+Alt+Space or choose a mode to turn ON."
-            )
-            self.lbl_preview_hint.setText("LEDs OFF (Paused)")
+            if self._active_profile in PROFILE_IDS:
+                self.config.set("last_active_profile", self._active_profile, autosave=False)
+            self._active_profile = "off"
+            self.profile_bar.set_selected_key("off", animate=True)
+            self.left_stack.setCurrentIndex(1)
             self.preview_widget.set_interactive(False)
-            self.lbl_status_banner.setText("LEDs Off (Engine Paused)")
-            self.lbl_status_banner.setVisible(True)
+            self.lbl_preview_hint.setText("OFF")
+            black4 = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
+            black24 = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
+            self._latest_zones = black4
+            self._latest_virtual_zones = black24
+            self.preview_widget.set_zones(black4)
+            self.preview_widget.set_virtual_zones(black24)
+            self.header.set_zones(black4)
+            for tile in self._mode_tiles.values():
+                tile.set_active(False)
+            if persist:
+                self.config.set("active_profile", "off", autosave=False)
+                self.config.set("active_mode", "off", autosave=True)
         else:
+            target_prof = str(self.config.get("last_active_profile", "profile_1"))
+            if target_prof not in PROFILE_IDS:
+                target_prof = "profile_1"
+            self._active_profile = target_prof
+            self.profile_bar.set_selected_key(target_prof, animate=True)
             active = self.engine.active_mode
             if active is not None:
                 self._select_mode(active.mode_id, persist=persist)
 
     def _on_hotkey_cycle_mode(self) -> None:
-        """
-        Thread-safe slot for Ctrl+Alt+Space:
-        Mode 1 -> Mode 2 -> ... -> Last Mode -> Off (Paused) -> Mode 1.
-        """
+        """Ctrl+Alt+Space (Internal Keyboard Only): Mode 1 -> ... -> Last Mode -> Off -> Mode 1."""
         if not self.modes:
             return
 
         if not self.engine.lights_enabled:
-            # Currently Off -> turn ON back to Mode 1
             self._select_mode(self.modes[0].mode_id, persist=True)
             return
 
@@ -1302,59 +1133,56 @@ class MainWindow(QMainWindow):
         if idx + 1 < len(mode_ids):
             self._select_mode(mode_ids[idx + 1], persist=True)
         else:
-            # Passed last mode -> enter Off state (pause engine + RGB 0,0,0)
-            self._set_power_state(False)
+            self._set_power_state(False, persist=True)
 
     def _on_hotkey_brightness_step(self, delta: int) -> None:
-        """Thread-safe slot for Ctrl+Alt+Up / Down (discrete Brightness 1..4)."""
-        current = self.slider_brightness.value()
+        """Ctrl+Alt+Up / Down (Internal Keyboard Only): Brightness 1..4."""
+        current = int(self.config.get("brightness", 4))
         target = max(1, min(4, current + int(delta)))
         if target != current:
-            self.slider_brightness.setValue(target)
+            self._on_brightness_changed(target)
 
     @staticmethod
-    def _format_brightness_label(level: int) -> str:
-        pct = max(1, min(4, int(level))) * 25
-        return f"Level {level} ({pct}%)"
+    def _format_speed_short(level: int) -> str:
+        return {1: "SLOW", 2: "NORMAL", 3: "FAST", 4: "MAX"}.get(max(1, min(4, int(level))), "MAX")
 
-    @staticmethod
-    def _format_speed_label(level: int) -> str:
-        names = {1: "Slow", 2: "Normal", 3: "Fast", 4: "Max"}
-        clamped = max(1, min(4, int(level)))
-        return f"Level {clamped} ({names[clamped]})"
+    def _apply_brightness_ui_and_engine(self, level: int, persist: bool = True) -> None:
+        lvl = max(1, min(4, int(level)))
+        self.brightness_bar.set_selected_key(lvl, animate=True)
+        self.lbl_brightness_val.setText(f"{lvl * 25}%")
+        self.engine.set_brightness(lvl)
+        self.config.set("brightness", lvl, autosave=False)
+        if persist:
+            self._persist_current_profile()
 
-    def _on_fps_selected(self, fps: int) -> None:
-        self.engine.set_fps(fps)
-        self.config.set("fps", int(fps), autosave=True)
-        self.lbl_subtitle.setText(f"Lenovo LOQ 15IRX9 • Virtual 24-Zone Engine ({fps} FPS)")
-        active = self.engine.active_mode
-        if active is not None and active.mode_id != "static" and self.engine.lights_enabled:
-            self.lbl_preview_hint.setText(f"{fps} FPS Live Output")
+    def _apply_speed_ui_and_engine(self, level: int, persist: bool = True) -> None:
+        lvl = max(1, min(4, int(level)))
+        self.speed_bar.set_selected_key(lvl, animate=True)
+        self.lbl_speed_val.setText(self._format_speed_short(lvl))
+        self.engine.set_speed(lvl)
+        self.config.set("speed", lvl, autosave=False)
+        if persist:
+            self._persist_current_profile()
 
-    def _on_brightness_changed(self, level: int) -> None:
-        self.lbl_brightness_val.setText(self._format_brightness_label(level))
-        self.engine.set_brightness(level)
-        self.config.set("brightness", level, autosave=True)
+    def _apply_smoothness_ui_and_engine(self, value: int) -> None:
+        v = max(0, min(100, int(value)))
+        self.slider_smoothness.blockSignals(True)
+        self.slider_smoothness.setValue(v)
+        self.slider_smoothness.blockSignals(False)
+        self.lbl_smoothness_val.setText(f"{v}%")
+        self.engine.set_smoothness(v)
+        self.config.set("smoothness", v, autosave=False)
 
-    def _on_speed_changed(self, level: int) -> None:
-        self.lbl_speed_val.setText(self._format_speed_label(level))
-        self.engine.set_speed(level)
-        self.config.set("speed", level, autosave=True)
-
-    def _on_smoothness_changed(self, value: int) -> None:
-        self.lbl_smoothness_val.setText(f"{value}%")
-        self.engine.set_smoothness(value)
-        self.config.set("smoothness", value, autosave=False)
-
-    def _on_palette_selected(self, palette_name: str) -> None:
-        self.config.set("palette", palette_name, autosave=True)
+    def _apply_palette_ui_and_engine(self, palette_name: str, persist: bool = True) -> None:
+        if palette_name in self._palette_buttons:
+            self._palette_buttons[palette_name].setChecked(True)
+        self.config.set("palette", palette_name, autosave=False)
         ripple_mode = self.engine.get_mode("ripple_type")
         if ripple_mode is not None:
             ripple_mode.configure({"palette": palette_name})
 
-        # If currently in Static mode, update the 4 zone colors FIRST, then wake engine ONCE
         active = self.engine.active_mode
-        if active is not None and active.mode_id == "static":
+        if active is not None and active.mode_id == "static" and not self._loading_profile:
             static_mode = self._get_static_mode()
             if static_mode is not None:
                 pal_colors = get_palette(palette_name)
@@ -1365,8 +1193,31 @@ class MainWindow(QMainWindow):
             self.engine.set_palette(palette_name)
             self.engine.request_refresh()
         else:
-            # Animated mode: smoothly crossfade to the new palette on the steady metronome
             self.engine.set_palette(palette_name)
+
+        if persist:
+            self._persist_current_profile()
+
+    def _on_brightness_changed(self, level: int) -> None:
+        self._apply_brightness_ui_and_engine(level, persist=True)
+
+    def _on_speed_changed(self, level: int) -> None:
+        self._apply_speed_ui_and_engine(level, persist=True)
+
+    def _on_smoothness_changed(self, value: int) -> None:
+        self.lbl_smoothness_val.setText(f"{value}%")
+        self.engine.set_smoothness(value)
+        self.config.set("smoothness", value, autosave=False)
+
+    def _on_fps_selected(self, fps: int) -> None:
+        self.engine.set_fps(fps)
+        self.config.set("fps", int(fps), autosave=True)
+        active = self.engine.active_mode
+        if active is not None and active.mode_id != "static" and self.engine.lights_enabled:
+            self.lbl_preview_hint.setText(f"{fps} FPS")
+
+    def _on_palette_selected(self, palette_name: str) -> None:
+        self._apply_palette_ui_and_engine(palette_name, persist=True)
 
     # ------------------------------------------------------------ Mode Option Callbacks
 
@@ -1409,11 +1260,12 @@ class MainWindow(QMainWindow):
         for idx, btn in enumerate(self._zone_swatch_buttons):
             r, g, b = colors[idx]
             lum = 0.299 * r + 0.587 * g + 0.114 * b
-            fg = "#0D1117" if lum > 145 else "#F8FAFC"
-            btn.setText(f"Z{idx + 1}  #{r:02X}{g:02X}{b:02X}")
+            fg = "#090D16" if lum > 145 else "#F1F5F9"
+            btn.setText(f"Z{idx + 1}")
+            btn.setToolTip(f"Zone {idx + 1}: #{r:02X}{g:02X}{b:02X} (click to pick color)")
             btn.setStyleSheet(
                 f"background-color: rgb({r},{g},{b}); color: {fg}; "
-                f"border: 1px solid rgba(255,255,255,0.22); border-radius: 7px; font-weight: 700;"
+                f"border: none; border-radius: 7px; font-weight: 700; font-size: 11px;"
             )
 
     def _pick_static_zone_color(self, zone_index: int) -> None:
@@ -1475,38 +1327,37 @@ class MainWindow(QMainWindow):
     def _refresh_reactive_accent_button(self) -> None:
         r, g, b = self.config.get("reactive_color", [0, 230, 255])
         lum = 0.299 * r + 0.587 * g + 0.114 * b
-        fg = "#0D1117" if lum > 145 else "#F8FAFC"
+        fg = "#090D16" if lum > 145 else "#F1F5F9"
         self.btn_reactive_color.setStyleSheet(
             f"background-color: rgb({r},{g},{b}); color: {fg}; "
-            f"border: 1px solid rgba(255,255,255,0.25); border-radius: 7px; padding: 4px 10px;"
+            f"border: none; border-radius: 7px; padding: 0px 12px; font-weight: 600; font-size: 11px;"
         )
 
     # ------------------------------------------------------------ Engine Signals
 
     def _on_frame_updated(self, zones: Any) -> None:
+        if not self.engine.lights_enabled:
+            return
         self._latest_zones = zones
         if self.isVisible() and not self.isMinimized():
             self.preview_widget.set_zones(zones)
+            self.header.set_zones(zones)
+            active = self.engine.active_mode
+            if active is not None and active.mode_id in self._mode_tiles:
+                self._mode_tiles[active.mode_id].set_accent_color(zones[1])
 
     def _on_virtual_frame_updated(self, v_zones: Any) -> None:
+        if not self.engine.lights_enabled:
+            return
         self._latest_virtual_zones = v_zones
         if self.isVisible() and not self.isMinimized():
             self.preview_widget.set_virtual_zones(v_zones)
 
     def _on_connection_changed(self, connected: bool, label: str, error: str) -> None:
-        if connected:
-            self.badge_conn.setText("● Connected")
-            self.badge_conn.setToolTip(label)
-            self.badge_conn.setObjectName("BadgeConnected")
-        else:
-            self.badge_conn.setText("● Reconnecting...")
-            self.badge_conn.setToolTip(error or "Waiting for ITE HID controller...")
-            self.badge_conn.setObjectName("BadgeDisconnected")
-        self.badge_conn.style().unpolish(self.badge_conn)
-        self.badge_conn.style().polish(self.badge_conn)
+        self.header.set_connection_state(connected, label, error)
 
     def _on_status_changed(self, status_text: str) -> None:
-        if status_text:
+        if status_text and self.engine.lights_enabled:
             self.lbl_status_banner.setText(status_text)
             self.lbl_status_banner.setVisible(True)
         else:
@@ -1515,7 +1366,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ Shutdown Lifecycle
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        # Pressing X always hides silently to background; only Quit App (Matikan Total) exits!
+        # Pressing X always hides silently to background; only Quit App exits completely
         if not self._is_quitting:
             event.ignore()
             self._hide_to_background()
@@ -1542,7 +1393,7 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Lenovo LOQ 4-Zone RGB Controller")
+    parser = argparse.ArgumentParser(description="LOQ 4-Zone RGB Controller")
     parser.add_argument(
         "--mode",
         type=str,
@@ -1563,15 +1414,18 @@ def main() -> int:
         return 0
 
     app = QApplication([sys.argv[0], *qt_args])
-    app.setApplicationName("LOQ 4-Zone RGB Controller")
+    app.setApplicationName("LOQ RGB Controller")
     app.setQuitOnLastWindowClosed(False)
-    app.setStyleSheet(DARK_STYLESHEET)
+
+    fonts = load_local_fonts()
+    app.setStyleSheet(build_app_stylesheet(fonts))
 
     app_icon = load_app_icon()
     app.setWindowIcon(app_icon)
 
     window = MainWindow(
         app_icon=app_icon,
+        fonts=fonts,
         initial_mode_override=args.mode,
         instance_guard=instance_guard,
     )
