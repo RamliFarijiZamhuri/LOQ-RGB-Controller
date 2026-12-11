@@ -16,9 +16,10 @@ import ctypes
 import logging
 import signal
 import sys
+import time
 from typing import Any
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QColorDialog,
     QFrame,
+    QGraphicsOpacityEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -58,18 +60,21 @@ from core.single_instance import SingleInstanceGuard
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
 from ui.theme import (
-    MODE_ACCENT_COLORS,
+    PRIMARY_INK,
+    TEXT_SECONDARY,
     LoadedFonts,
     build_app_stylesheet,
     build_palette_pill_style,
     load_local_fonts,
 )
 from ui.widgets import (
-    AmbientRootWidget,
     AnimatedFadeStack,
+    AnimatedNumberLabel,
+    AnimatedPaletteButton,
     AnimatedToggleSwitch,
     AppHeaderWidget,
     KeyboardVisualizerWidget,
+    KeycapHintBar,
     ModeTileWidget,
     PowerOffIconWidget,
     SlidingSegmentBar,
@@ -86,24 +91,28 @@ logger = logging.getLogger("loq_rgb")
 APP_VERSION = "v1.1.0"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
-# Concise 1-line summaries (4-7 words) so all 16 mode cards stay clean and airy
+# Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
 MODE_SHORT_DESCRIPTIONS: dict[str, str] = {
-    "static": "Custom solid colors per keyboard zone",
-    "smooth_wave": "Silky 24-zone color wave across keys",
-    "cyberpunk_wave": "Neon cyan & magenta cyberpunk pulse",
-    "ripple_type": "Keystroke ripples radiating from pressed keys",
-    "pulse_scanner": "Center pulse or smooth Cylon scanner",
-    "aurora_rain": "Organic northern lights & raindrop shimmer",
-    "screen_ambilight": "Live colors synced to your display",
-    "system_monitor": "Real-time CPU & RAM thermal gauge",
-    "breathing_glow": "Smooth classic fade cycling through palette colors",
-    "wpm_heatmap": "Typing speed shifts blue to red",
-    "campfire": "Warm flickering hearth embers and sparks",
-    "lightning_storm": "Dark clouds with sudden cyan-white strikes",
-    "heartbeat": "Smooth double-pulse beat in active palette",
-    "matrix_pulse": "Cyber-green digital pulses across keys",
-    "starlight": "Dark sky with softly twinkling stars",
-    "police_strobe": "Crisp alternating red and blue strobe",
+    "static": "Custom color per zone",
+    "smooth_wave": "Continuous 24-zone color wave",
+    "cyberpunk_wave": "Cyan to magenta neon wave",
+    "ripple_type": "Ripples on internal keypresses",
+    "pulse_scanner": "Center pulse or Cylon scan",
+    "aurora_rain": "Polar drift or soft raindrops",
+    "screen_ambilight": "Live match to display edge",
+    "system_monitor": "CPU and RAM usage gauge",
+    "breathing_glow": "Gamma-curved palette fade",
+    "wpm_heatmap": "Color shifts with typing speed",
+    "campfire": "Flickering embers and sparks",
+    "lightning_storm": "Dark clouds and sharp strikes",
+    "heartbeat": "Double-pulse palette rhythm",
+    "matrix_pulse": "Green digital pulse streams",
+    "starlight": "Soft random star twinkles",
+    "police_strobe": "Alternating red and blue flash",
+    "glitch_cyber": "Calm base with neon glitch bursts",
+    "party_burst": "Energetic random zone color bursts",
+    "meteor_shower": "Streaking meteors with fading trails",
+    "dual_clash": "Opposing orbs collide and rebound",
 }
 
 
@@ -192,6 +201,8 @@ class MainWindow(QMainWindow):
         self._favorites_only = False
         self._grid_cols: int = 2
         self._expanded_ui: bool = False
+        self._entrance_played: bool = False
+        self._entrance_anims: list[QPropertyAnimation] = []
 
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -230,9 +241,9 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("LOQ RGB Controller")
         self.setWindowIcon(self._app_icon)
-        # Compact & DPI-safe (fits cleanly above taskbar even at 150% Windows scaling!)
-        self.setMinimumSize(820, 585)
-        self.resize(940, 620)
+        # Strict 4px grid proportions; fits cleanly above taskbar even at 150% DPI scaling
+        self.setMinimumSize(880, 640)
+        self.resize(980, 672)
 
         self._mode_tiles: dict[str, ModeTileWidget] = {}
         self._palette_buttons: dict[str, QPushButton] = {}
@@ -291,22 +302,23 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ UI Layout
 
     def _build_ui(self) -> None:
-        self.root_canvas = AmbientRootWidget(self)
+        self.root_canvas = QWidget(self)
+        self.root_canvas.setObjectName("RootContainer")
         self.setCentralWidget(self.root_canvas)
 
         outer = QVBoxLayout(self.root_canvas)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # 1. Vibrant Integrated Header (56px + flowing live ambient RGB rail)
+        # 1. Quiet 56px Storm Grey Header with flat 4-zone mark and 1px hairline
         self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
         self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
         outer.addWidget(self.header)
 
-        # 2. Responsive 2-Column Body (expands seamlessly to 3-4 mode columns in fullscreen)
+        # 2. Responsive 2-Column Body on strict 4px spacing grid
         self._body_layout = QHBoxLayout()
-        self._body_layout.setContentsMargins(16, 10, 16, 12)
-        self._body_layout.setSpacing(12)
+        self._body_layout.setContentsMargins(20, 16, 20, 16)
+        self._body_layout.setSpacing(16)
 
         left_card = self._build_left_column()
         right_panel = self._build_right_column()
@@ -316,13 +328,13 @@ class MainWindow(QMainWindow):
         outer.addLayout(self._body_layout, 1)
 
     def _build_left_column(self) -> QFrame:
-        card = QFrame()
-        card.setObjectName("SurfacePanel")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 14, 10)
-        lay.setSpacing(10)
+        self._left_card = QFrame()
+        self._left_card.setObjectName("SurfacePanel")
+        self._left_lay = QVBoxLayout(self._left_card)
+        self._left_lay.setContentsMargins(16, 16, 16, 16)
+        self._left_lay.setSpacing(12)
 
-        # Single Minimal Top Row: Animated Sliding Profile Pill Bar + Favorites Filter
+        # Top row: Profile segmented bar + Favorites toggle
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
 
@@ -335,50 +347,48 @@ class MainWindow(QMainWindow):
                 ("off", "Off"),
             ],
             fonts=self._fonts,
-            height=34,
-            pill_radius=17,
-            font_size=11.5,
-            use_gaming_font=False,
+            height=36,
+            font_size=12,
+            use_mono=False,
             off_key="off",
         )
         self.profile_bar.selection_changed.connect(self._on_profile_tab_clicked)
         top_row.addWidget(self.profile_bar, 1)
 
-        self._fav_icon_idle = make_star_icon(False, "#8B9BB4", 13)
-        self._fav_icon_active = make_star_icon(True, "#FFFFFF", 13)
+        self._fav_icon_idle = make_star_icon(False, TEXT_SECONDARY, 16)
+        self._fav_icon_active = make_star_icon(True, PRIMARY_INK, 16)
         self.btn_fav_filter = QPushButton(" Favorites")
         self.btn_fav_filter.setObjectName("SmallPill")
         self.btn_fav_filter.setIcon(self._fav_icon_idle)
-        self.btn_fav_filter.setIconSize(QSize(13, 13))
-        self.btn_fav_filter.setFixedHeight(34)
+        self.btn_fav_filter.setIconSize(QSize(16, 16))
+        self.btn_fav_filter.setFixedHeight(36)
         self.btn_fav_filter.setCheckable(True)
         self.btn_fav_filter.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.btn_fav_filter.setToolTip("Filter starred favorite lighting modes")
+        self.btn_fav_filter.setToolTip("Show starred favorite modes")
         self.btn_fav_filter.toggled.connect(self._on_favorites_filter_toggled)
         top_row.addWidget(self.btn_fav_filter)
 
-        lay.addLayout(top_row)
+        self._left_lay.addLayout(top_row)
 
-        # Main Stack with smooth opacity fade transition: Page 0 = Modes | Page 1 = Off
+        # Main Stack with 160ms opacity transition: Page 0 = Modes | Page 1 = Off
         self.left_stack = AnimatedFadeStack()
         self.left_stack.addWidget(self._build_modes_page())  # index 0
         self.left_stack.addWidget(self._build_off_page())    # index 1
-        lay.addWidget(self.left_stack, 1)
+        self._left_lay.addWidget(self.left_stack, 1)
 
-        # Minimal 1-line shortcut hint subtly tucked in footer
-        lbl_hint = QLabel("Ctrl+Alt+Space · Switch Mode   •   Ctrl+Alt+↑/↓ · Brightness")
-        lbl_hint.setObjectName("HintText")
-        lay.addWidget(lbl_hint)
+        # Signature detail: tactile physical mini keycaps that depress live on shortcut trigger
+        self.keycap_bar = KeycapHintBar(self._fonts)
+        self._left_lay.addWidget(self.keycap_bar)
 
-        return card
+        return self._left_card
 
     def _build_modes_page(self) -> QWidget:
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
-        # Scrollable 2-Column Mode Grid (stays compact, zero awkward void)
+        # Scrollable 2/3-Column Mode Grid
         scroll = QScrollArea()
         scroll.setObjectName("ModeScroll")
         scroll.setWidgetResizable(True)
@@ -386,8 +396,8 @@ class MainWindow(QMainWindow):
 
         self._grid_host = QWidget()
         grid_outer = QVBoxLayout(self._grid_host)
-        grid_outer.setContentsMargins(0, 2, 8, 2)
-        grid_outer.setSpacing(10)
+        grid_outer.setContentsMargins(0, 0, 8, 0)
+        grid_outer.setSpacing(8)
 
         self._modes_grid = QGridLayout()
         self._modes_grid.setContentsMargins(0, 0, 0, 0)
@@ -399,13 +409,12 @@ class MainWindow(QMainWindow):
         for mode in self.modes:
             short_desc = MODE_SHORT_DESCRIPTIONS.get(mode.mode_id)
             if not short_desc:
-                words = mode.description.split()
-                short_desc = " ".join(words[:7]) + ("..." if len(words) > 7 else "")
+                words = mode.description.rstrip(".").split()
+                short_desc = " ".join(words[:5])
             tile = ModeTileWidget(
                 mode_id=mode.mode_id,
                 name=mode.name,
                 short_desc=short_desc,
-                signature_color=MODE_ACCENT_COLORS.get(mode.mode_id, "#38BDF8"),
                 is_favorite=(mode.mode_id in fav_set),
             )
             tile.clicked.connect(lambda mid: self._select_mode(mid, persist=True))
@@ -418,13 +427,13 @@ class MainWindow(QMainWindow):
         scroll.setWidget(self._grid_host)
         lay.addWidget(scroll, 1)
 
-        # Live Telemetry Banner (always visible below scrollable 16-mode grid when active)
+        # Live Telemetry Strip (visible for System Monitor, WPM Heatmap, Ripple, Ambilight)
         self.lbl_status_banner = QLabel("")
         self.lbl_status_banner.setObjectName("StatusTelemetry")
         self.lbl_status_banner.setVisible(False)
         lay.addWidget(self.lbl_status_banner)
 
-        # Slim Contextual Options Strip docked cleanly below the scrollable mode grid
+        # Contextual Mode Options Strip docked below the grid
         self.options_strip = QFrame()
         self.options_strip.setObjectName("OptionsStrip")
         self.options_strip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
@@ -450,51 +459,51 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
         icon_widget = PowerOffIconWidget()
         lay.addWidget(icon_widget, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        title = QLabel("Lighting is currently off.")
+        title = QLabel("Keyboard lighting is off")
         title.setObjectName("OffTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(title)
 
-        sub = QLabel("Select a profile or mode to turn it on.")
+        sub = QLabel("Choose a profile or mode to resume")
         sub.setObjectName("OffSubtitle")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(sub)
 
-        btn_resume = QPushButton("Turn Lighting On")
+        btn_resume = QPushButton("Turn on")
         btn_resume.setObjectName("PrimaryAction")
-        btn_resume.setFixedSize(164, 34)
+        btn_resume.setFixedSize(144, 36)
         btn_resume.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         btn_resume.clicked.connect(lambda: self._on_profile_tab_clicked(
             str(self.config.get("last_active_profile", "profile_1"))
         ))
-        lay.addSpacing(6)
+        lay.addSpacing(4)
         lay.addWidget(btn_resume, alignment=Qt.AlignmentFlag.AlignCenter)
 
         return page
 
     def _build_right_column(self) -> QWidget:
         self._right_container = QWidget()
-        self._right_container.setFixedWidth(324)
+        self._right_container.setFixedWidth(344)
         col = QVBoxLayout(self._right_container)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(10)
+        col.setSpacing(12)
 
-        # ---- Top Surface: Minimal Live Keyboard Preview ----
-        vis_card = QFrame()
-        vis_card.setObjectName("SurfacePanel")
-        v_lay = QVBoxLayout(vis_card)
-        v_lay.setContentsMargins(12, 9, 12, 9)
-        v_lay.setSpacing(5)
+        # ---- Top Surface: Hero Product Moment (Miniature LOQ Keyboard Deck) ----
+        self._vis_card = QFrame()
+        self._vis_card.setObjectName("SurfacePanel")
+        v_lay = QVBoxLayout(self._vis_card)
+        v_lay.setContentsMargins(16, 12, 16, 12)
+        v_lay.setSpacing(8)
 
         v_head = QHBoxLayout()
-        v_title = QLabel("LIVE PREVIEW")
+        v_title = QLabel("Live preview")
         v_title.setObjectName("SectionLabel")
-        self.lbl_preview_hint = QLabel(f"{int(self.engine.target_fps)} FPS")
+        self.lbl_preview_hint = AnimatedNumberLabel(int(self.engine.target_fps), " FPS")
         self.lbl_preview_hint.setObjectName("MetricValue")
         v_head.addWidget(v_title)
         v_head.addStretch(1)
@@ -504,23 +513,23 @@ class MainWindow(QMainWindow):
         self.preview_widget = KeyboardVisualizerWidget(self._fonts)
         self.preview_widget.zone_clicked.connect(self._pick_static_zone_color)
         v_lay.addWidget(self.preview_widget)
-        col.addWidget(vis_card)
+        col.addWidget(self._vis_card)
 
-        # ---- Bottom Surface: Compact Animated Controls ----
-        ctrl_card = QFrame()
-        ctrl_card.setObjectName("SurfacePanel")
-        c_lay = QVBoxLayout(ctrl_card)
-        c_lay.setContentsMargins(14, 11, 14, 12)
+        # ---- Bottom Surface: Controls on 4px Grid ----
+        self._ctrl_card = QFrame()
+        self._ctrl_card.setObjectName("SurfacePanel")
+        c_lay = QVBoxLayout(self._ctrl_card)
+        c_lay.setContentsMargins(16, 12, 16, 12)
         c_lay.setSpacing(8)
 
-        # 1. Brightness (1–4) Animated Sliding Bar
+        # 1. Brightness (1–4)
         b_group = QVBoxLayout()
         b_group.setSpacing(4)
         b_lvl = max(1, min(4, int(self.config.get("brightness", 4))))
         b_head = QHBoxLayout()
-        b_lbl = QLabel("BRIGHTNESS")
+        b_lbl = QLabel("Brightness")
         b_lbl.setObjectName("SectionLabel")
-        self.lbl_brightness_val = QLabel(f"{b_lvl * 25}%")
+        self.lbl_brightness_val = AnimatedNumberLabel(b_lvl * 25, "%")
         self.lbl_brightness_val.setObjectName("MetricValue")
         b_head.addWidget(b_lbl)
         b_head.addStretch(1)
@@ -530,22 +539,21 @@ class MainWindow(QMainWindow):
         self.brightness_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=28,
-            pill_radius=8,
-            font_size=12.5,
-            use_gaming_font=True,
+            height=32,
+            font_size=12,
+            use_mono=True,
         )
         self.brightness_bar.set_selected_key(b_lvl, animate=False)
         self.brightness_bar.selection_changed.connect(lambda v: self._on_brightness_changed(int(v)))
         b_group.addWidget(self.brightness_bar)
         c_lay.addLayout(b_group)
 
-        # 2. Speed (1–4) Animated Sliding Bar
+        # 2. Speed (1–4)
         s_group = QVBoxLayout()
         s_group.setSpacing(4)
         s_lvl = max(1, min(4, int(self.config.get("speed", 4))))
         s_head = QHBoxLayout()
-        s_lbl = QLabel("SPEED")
+        s_lbl = QLabel("Speed")
         s_lbl.setObjectName("SectionLabel")
         self.lbl_speed_val = QLabel(self._format_speed_short(s_lvl))
         self.lbl_speed_val.setObjectName("MetricValue")
@@ -557,10 +565,9 @@ class MainWindow(QMainWindow):
         self.speed_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=28,
-            pill_radius=8,
-            font_size=12.5,
-            use_gaming_font=True,
+            height=32,
+            font_size=12,
+            use_mono=True,
         )
         self.speed_bar.set_selected_key(s_lvl, animate=False)
         self.speed_bar.selection_changed.connect(lambda v: self._on_speed_changed(int(v)))
@@ -569,12 +576,12 @@ class MainWindow(QMainWindow):
 
         # 3. Smoothness Slider
         sm_group = QVBoxLayout()
-        sm_group.setSpacing(3)
+        sm_group.setSpacing(4)
         sm_val = int(self.config.get("smoothness", 55))
         sm_head = QHBoxLayout()
-        sm_lbl = QLabel("SMOOTHNESS")
+        sm_lbl = QLabel("Smoothness")
         sm_lbl.setObjectName("SectionLabel")
-        self.lbl_smoothness_val = QLabel(f"{sm_val}%")
+        self.lbl_smoothness_val = AnimatedNumberLabel(sm_val, "%")
         self.lbl_smoothness_val.setObjectName("MetricValue")
         sm_head.addWidget(sm_lbl)
         sm_head.addStretch(1)
@@ -584,16 +591,16 @@ class MainWindow(QMainWindow):
         self.slider_smoothness = QSlider(Qt.Orientation.Horizontal)
         self.slider_smoothness.setRange(0, 100)
         self.slider_smoothness.setValue(sm_val)
-        self.slider_smoothness.setToolTip("Transition smoothing (0% = instant, 100% = silky glide)")
+        self.slider_smoothness.setToolTip("Transition smoothing (0% instant, 100% slow glide)")
         self.slider_smoothness.valueChanged.connect(self._on_smoothness_changed)
         self.slider_smoothness.sliderReleased.connect(self._persist_current_profile)
         sm_group.addWidget(self.slider_smoothness)
         c_lay.addLayout(sm_group)
 
-        # 4. Inline FPS Sliding Selector
+        # 4. Refresh rate (FPS)
         fps_row = QHBoxLayout()
         fps_row.setSpacing(8)
-        fps_lbl = QLabel("FPS")
+        fps_lbl = QLabel("Refresh rate")
         fps_lbl.setObjectName("SectionLabel")
         fps_row.addWidget(fps_lbl)
         fps_row.addStretch(1)
@@ -602,22 +609,21 @@ class MainWindow(QMainWindow):
         self.fps_bar = SlidingSegmentBar(
             items=[(15, "15"), (30, "30"), (45, "45"), (60, "60")],
             fonts=self._fonts,
-            height=26,
-            pill_radius=7,
-            font_size=11.0,
-            use_gaming_font=True,
+            height=28,
+            font_size=12,
+            use_mono=True,
         )
-        self.fps_bar.setFixedWidth(164)
+        self.fps_bar.setFixedWidth(168)
         self.fps_bar.set_selected_key(cur_fps if cur_fps in (15, 30, 45, 60) else 60, animate=False)
         self.fps_bar.selection_changed.connect(lambda f: self._on_fps_selected(int(f)))
         fps_row.addWidget(self.fps_bar)
         c_lay.addLayout(fps_row)
 
-        # 5. Color Palette 2x2 Grid
+        # 5. Color Palette (Second Color Moment)
         pal_group = QVBoxLayout()
-        pal_group.setSpacing(4)
+        pal_group.setSpacing(6)
         pal_head = QHBoxLayout()
-        pal_lbl = QLabel("PALETTE")
+        pal_lbl = QLabel("Palette")
         pal_lbl.setObjectName("SectionLabel")
         self.lbl_palette_hint = QLabel("")
         self.lbl_palette_hint.setObjectName("HintText")
@@ -627,18 +633,14 @@ class MainWindow(QMainWindow):
         pal_group.addLayout(pal_head)
 
         pal_grid = QGridLayout()
-        pal_grid.setSpacing(6)
+        pal_grid.setSpacing(8)
         self._palette_group = QButtonGroup(self)
         self._palette_group.setExclusive(True)
         active_palette = str(self.config.get("palette", "Cyberpunk"))
         for idx, pal_name in enumerate(PALETTE_NAMES):
-            pbtn = QPushButton(pal_name)
-            pbtn.setObjectName("PalettePill")
-            pbtn.setFixedHeight(30)
-            pbtn.setCheckable(True)
+            pbtn = AnimatedPaletteButton(pal_name, self._fonts)
+            pbtn.setFixedHeight(32)
             pbtn.setChecked(pal_name == active_palette)
-            pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            pbtn.setStyleSheet(build_palette_pill_style(pal_name, self._fonts.ui_family))
             pbtn.clicked.connect(lambda _c=False, pn=pal_name: self._on_palette_selected(pn))
             self._palette_group.addButton(pbtn)
             self._palette_buttons[pal_name] = pbtn
@@ -648,13 +650,13 @@ class MainWindow(QMainWindow):
 
         c_lay.addStretch(1)
 
-        # Subtle luminous surface divider
+        # Quiet 8% hairline divider
         divider = QFrame()
         divider.setFixedHeight(1)
-        divider.setStyleSheet("background-color: rgba(148, 180, 240, 0.14);")
+        divider.setStyleSheet("background-color: rgba(238, 240, 244, 0.08);")
         c_lay.addWidget(divider)
 
-        # 6. Animated Pill Toggle Switch: Start with Windows
+        # 6. Start with Windows Toggle
         reg_autostart = is_autostart_enabled()
         if reg_autostart != bool(self.config.get("start_with_windows", False)):
             self.config.set("start_with_windows", reg_autostart, autosave=True)
@@ -662,32 +664,34 @@ class MainWindow(QMainWindow):
             set_autostart(True)
 
         self.chk_autostart = AnimatedToggleSwitch("Start with Windows", checked=reg_autostart)
-        self.chk_autostart.setToolTip("Launch silently in the background when Windows starts")
+        self.chk_autostart.setToolTip("Launch silently in the background on Windows startup")
         self.chk_autostart.toggled.connect(self._on_autostart_toggled)
         c_lay.addWidget(self.chk_autostart)
 
-        # 7. Clean Bottom Action Row: Hide + Quit App
+        # 7. Bottom Actions: Hide + Quit
         bottom_row = QHBoxLayout()
         bottom_row.setSpacing(8)
 
         self.btn_hide = QPushButton("Hide")
         self.btn_hide.setObjectName("HideAction")
-        self.btn_hide.setFixedHeight(32)
+        self.btn_hide.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_hide.setFixedHeight(36)
         self.btn_hide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.btn_hide.setToolTip("Hide silently to background (re-open app anytime to show GUI)")
+        self.btn_hide.setToolTip("Hide to background without taskbar or tray icon")
         self.btn_hide.clicked.connect(self._hide_to_background)
         bottom_row.addWidget(self.btn_hide, 1)
 
-        self.btn_quit = QPushButton("Quit App")
+        self.btn_quit = QPushButton("Quit")
         self.btn_quit.setObjectName("QuitAction")
-        self.btn_quit.setFixedHeight(32)
+        self.btn_quit.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quit.setFixedHeight(36)
         self.btn_quit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.btn_quit.setToolTip("Stop background engine, release hotkeys & HID, and exit")
+        self.btn_quit.setToolTip("Stop engine, release hotkeys and HID handle, and exit")
         self.btn_quit.clicked.connect(self.quit_application)
-        bottom_row.addWidget(self.btn_quit, 2)
+        bottom_row.addWidget(self.btn_quit, 1)
 
         c_lay.addLayout(bottom_row)
-        col.addWidget(ctrl_card, 1)
+        col.addWidget(self._ctrl_card, 1)
 
         return self._right_container
 
@@ -697,15 +701,15 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
+        lay.setSpacing(8)
 
         top = QHBoxLayout()
-        lbl = QLabel("STATIC ZONES")
+        lbl = QLabel("Static zones")
         lbl.setObjectName("SectionLabel")
         self.chk_sync_all = AnimatedToggleSwitch(
             "Sync all", checked=bool(self.config.get("static_sync_all", False))
         )
-        self.chk_sync_all.setFixedWidth(104)
+        self.chk_sync_all.setFixedWidth(108)
         self.chk_sync_all.toggled.connect(
             lambda checked: self.config.set("static_sync_all", checked, autosave=True)
         )
@@ -715,11 +719,11 @@ class MainWindow(QMainWindow):
         lay.addLayout(top)
 
         swatch_row = QHBoxLayout()
-        swatch_row.setSpacing(6)
+        swatch_row.setSpacing(8)
         self._zone_swatch_buttons.clear()
         for i in range(4):
             btn = QPushButton(f"Z{i + 1}")
-            btn.setFixedHeight(26)
+            btn.setFixedHeight(28)
             btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             btn.clicked.connect(lambda _c=False, idx=i: self._pick_static_zone_color(idx))
             self._zone_swatch_buttons.append(btn)
@@ -727,11 +731,11 @@ class MainWindow(QMainWindow):
         lay.addLayout(swatch_row)
 
         preset_row = QHBoxLayout()
-        preset_row.setSpacing(5)
+        preset_row.setSpacing(6)
         for preset_name in STATIC_PRESETS:
             pbtn = QPushButton(preset_name)
             pbtn.setObjectName("SmallPill")
-            pbtn.setFixedHeight(25)
+            pbtn.setFixedHeight(28)
             pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             pbtn.clicked.connect(lambda _c=False, name=preset_name: self._apply_static_preset(name))
             preset_row.addWidget(pbtn)
@@ -745,9 +749,9 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
-        lbl = QLabel("FLOW")
+        lbl = QLabel("Flow")
         lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
@@ -755,10 +759,9 @@ class MainWindow(QMainWindow):
             items=[("right", "Left → Right"), ("left", "Right → Left")],
             fonts=self._fonts,
             height=28,
-            pill_radius=8,
-            font_size=11.0,
+            font_size=12,
         )
-        self.wave_dir_bar.setFixedWidth(210)
+        self.wave_dir_bar.setFixedWidth(224)
         self.wave_dir_bar.set_selected_key(
             "left" if self.config.get("wave_direction", "right") == "left" else "right",
             animate=False,
@@ -772,12 +775,12 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(14)
+        lay.setSpacing(16)
 
         self.chk_reactive_palette = AnimatedToggleSwitch(
             "Palette", checked=bool(self.config.get("reactive_use_palette", True))
         )
-        self.chk_reactive_palette.setFixedWidth(100)
+        self.chk_reactive_palette.setFixedWidth(104)
         self.chk_reactive_palette.setToolTip("Use active color palette for keystroke ripples")
         self.chk_reactive_palette.toggled.connect(lambda _c: self._on_reactive_options_changed())
         lay.addWidget(self.chk_reactive_palette)
@@ -785,8 +788,8 @@ class MainWindow(QMainWindow):
         self.chk_reactive_glow = AnimatedToggleSwitch(
             "Idle glow", checked=bool(self.config.get("reactive_base_glow", False))
         )
-        self.chk_reactive_glow.setFixedWidth(112)
-        self.chk_reactive_glow.setToolTip("Faint idle backlight (off = pitch black when idle)")
+        self.chk_reactive_glow.setFixedWidth(116)
+        self.chk_reactive_glow.setToolTip("Faint idle backlight (off keeps keys completely dark)")
         self.chk_reactive_glow.toggled.connect(lambda _c: self._on_reactive_options_changed())
         lay.addWidget(self.chk_reactive_glow)
 
@@ -794,7 +797,7 @@ class MainWindow(QMainWindow):
 
         self.btn_reactive_color = QPushButton("Accent")
         self.btn_reactive_color.setObjectName("SmallPill")
-        self.btn_reactive_color.setFixedHeight(26)
+        self.btn_reactive_color.setFixedHeight(28)
         self.btn_reactive_color.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_reactive_color.clicked.connect(self._pick_reactive_accent_color)
         lay.addWidget(self.btn_reactive_color)
@@ -806,9 +809,9 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
-        lbl = QLabel("STYLE")
+        lbl = QLabel("Style")
         lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
@@ -816,10 +819,9 @@ class MainWindow(QMainWindow):
             items=[("pulse_center", "Pulse Center"), ("cylon_scanner", "Cylon Scanner")],
             fonts=self._fonts,
             height=28,
-            pill_radius=8,
-            font_size=11.0,
+            font_size=12,
         )
-        self.pulse_style_bar.setFixedWidth(224)
+        self.pulse_style_bar.setFixedWidth(240)
         self.pulse_style_bar.set_selected_key(
             "cylon_scanner" if self.config.get("pulse_submode", "pulse_center") == "cylon_scanner" else "pulse_center",
             animate=False,
@@ -833,9 +835,9 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
-        lbl = QLabel("STYLE")
+        lbl = QLabel("Style")
         lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
@@ -843,10 +845,9 @@ class MainWindow(QMainWindow):
             items=[("aurora", "Aurora Borealis"), ("raindrop", "Raindrop Shimmer")],
             fonts=self._fonts,
             height=28,
-            pill_radius=8,
-            font_size=11.0,
+            font_size=12,
         )
-        self.aurora_style_bar.setFixedWidth(246)
+        self.aurora_style_bar.setFixedWidth(264)
         self.aurora_style_bar.set_selected_key(
             "raindrop" if self.config.get("aurora_submode", "aurora") == "raindrop" else "aurora",
             animate=False,
@@ -860,9 +861,9 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(12)
 
-        lbl = QLabel("VIBRANCE")
+        lbl = QLabel("Vibrance")
         lbl.setObjectName("SectionLabel")
         lay.addWidget(lbl)
 
@@ -874,7 +875,7 @@ class MainWindow(QMainWindow):
         self.slider_ambilight_boost.sliderReleased.connect(self.config.save)
         lay.addWidget(self.slider_ambilight_boost, 1)
 
-        self.lbl_ambilight_boost = QLabel(f"{boost_val}%")
+        self.lbl_ambilight_boost = AnimatedNumberLabel(boost_val, "%")
         self.lbl_ambilight_boost.setObjectName("MetricValue")
         lay.addWidget(self.lbl_ambilight_boost)
         return page
@@ -883,7 +884,7 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.lbl_generic_info = QLabel("Use the right panel to tune Brightness, Speed, Smoothness, or Palette.")
+        self.lbl_generic_info = QLabel("Tune brightness, speed, smoothness, or palette on the right")
         self.lbl_generic_info.setObjectName("HintText")
         lay.addWidget(self.lbl_generic_info)
         return page
@@ -914,18 +915,15 @@ class MainWindow(QMainWindow):
 
     def _apply_responsive_layout(self, width: int, height: int) -> None:
         """
-        Adapt grid columns, card proportions, visualizer height, and control sizing
-        seamlessly when resizing or entering fullscreen / maximized mode.
+        Adapt grid columns, card proportions, keyboard deck height, and control sizing
+        on the strict 4px grid when resizing or entering fullscreen / maximized mode.
         """
-        if width >= 1320:
-            target_cols = 3
-        else:
-            target_cols = 2
+        target_cols = 3 if width >= 1320 else 2
+        expanded = (width >= 1200) and (height >= 680)
 
-        expanded = (width >= 1180) and (height >= 660)
-
-        # Keep right control column well-proportioned across compact and fullscreen displays
-        target_right_w = max(320, min(420, int(width * 0.30)))
+        # Keep right control column well-proportioned on 8px increments (344px .. 400px)
+        raw_w = max(344, min(400, int(width * 0.30)))
+        target_right_w = (raw_w // 8) * 8
         if self._right_container.width() != target_right_w:
             self._right_container.setFixedWidth(target_right_w)
 
@@ -936,35 +934,37 @@ class MainWindow(QMainWindow):
         if expanded != self._expanded_ui:
             self._expanded_ui = expanded
             if expanded:
-                self._body_layout.setContentsMargins(22, 14, 22, 18)
-                self._body_layout.setSpacing(16)
+                self._body_layout.setContentsMargins(24, 20, 24, 20)
+                self._body_layout.setSpacing(20)
+                self._left_lay.setContentsMargins(20, 20, 20, 16)
                 self._modes_grid.setSpacing(12)
-                self.profile_bar.set_bar_metrics(40, 20, 12.5)
+                self.profile_bar.set_bar_metrics(40, 13)
                 self.btn_fav_filter.setFixedHeight(40)
-                self.preview_widget.set_visualizer_height(108)
-                self.brightness_bar.set_bar_metrics(34, 9, 13.5)
-                self.speed_bar.set_bar_metrics(34, 9, 13.5)
-                self.fps_bar.set_bar_metrics(30, 8, 12.0)
-                self.fps_bar.setFixedWidth(188)
+                self.preview_widget.set_visualizer_height(120)
+                self.brightness_bar.set_bar_metrics(36, 13)
+                self.speed_bar.set_bar_metrics(36, 13)
+                self.fps_bar.set_bar_metrics(32, 12)
+                self.fps_bar.setFixedWidth(184)
                 for pbtn in self._palette_buttons.values():
                     pbtn.setFixedHeight(36)
-                self.btn_hide.setFixedHeight(38)
-                self.btn_quit.setFixedHeight(38)
+                self.btn_hide.setFixedHeight(40)
+                self.btn_quit.setFixedHeight(40)
             else:
-                self._body_layout.setContentsMargins(16, 10, 16, 12)
-                self._body_layout.setSpacing(12)
+                self._body_layout.setContentsMargins(20, 16, 20, 16)
+                self._body_layout.setSpacing(16)
+                self._left_lay.setContentsMargins(16, 16, 16, 16)
                 self._modes_grid.setSpacing(8)
-                self.profile_bar.set_bar_metrics(34, 17, 11.5)
-                self.btn_fav_filter.setFixedHeight(34)
-                self.preview_widget.set_visualizer_height(88)
-                self.brightness_bar.set_bar_metrics(28, 8, 12.5)
-                self.speed_bar.set_bar_metrics(28, 8, 12.5)
-                self.fps_bar.set_bar_metrics(26, 7, 11.0)
-                self.fps_bar.setFixedWidth(164)
+                self.profile_bar.set_bar_metrics(36, 12)
+                self.btn_fav_filter.setFixedHeight(36)
+                self.preview_widget.set_visualizer_height(104)
+                self.brightness_bar.set_bar_metrics(32, 12)
+                self.speed_bar.set_bar_metrics(32, 12)
+                self.fps_bar.set_bar_metrics(28, 12)
+                self.fps_bar.setFixedWidth(168)
                 for pbtn in self._palette_buttons.values():
-                    pbtn.setFixedHeight(30)
-                self.btn_hide.setFixedHeight(32)
-                self.btn_quit.setFixedHeight(32)
+                    pbtn.setFixedHeight(32)
+                self.btn_hide.setFixedHeight(36)
+                self.btn_quit.setFixedHeight(36)
 
             for tile in self._mode_tiles.values():
                 tile.set_compact_mode(expanded)
@@ -1062,8 +1062,25 @@ class MainWindow(QMainWindow):
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
         self.header.set_zones(self._latest_zones)
-        self.root_canvas.set_ambient_zones(self._latest_zones)
         self.preview_widget.update()
+
+    def _play_entrance_animation(self) -> None:
+        """One calm staggered fade-in across the main panels on initial open (240ms OutCubic)."""
+        targets = (self.header, self._left_card, self._vis_card, self._ctrl_card)
+        self._entrance_anims.clear()
+        for idx, widget in enumerate(targets):
+            eff = QGraphicsOpacityEffect(widget)
+            eff.setOpacity(0.0)
+            widget.setGraphicsEffect(eff)
+
+            anim = QPropertyAnimation(eff, b"opacity", self)
+            anim.setDuration(240)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.finished.connect(lambda w=widget: w.setGraphicsEffect(None))
+            self._entrance_anims.append(anim)
+            QTimer.singleShot(idx * 45, anim.start)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -1071,7 +1088,9 @@ class MainWindow(QMainWindow):
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
         self.header.set_zones(self._latest_zones)
-        self.root_canvas.set_ambient_zones(self._latest_zones)
+        if not self._entrance_played:
+            self._entrance_played = True
+            self._play_entrance_animation()
 
     def nativeEvent(self, event_type, message):
         """Handle WM_POWERBROADCAST (Sleep/Wake recovery) and WM_ENDSESSION (Restart/Shutdown)."""
@@ -1136,9 +1155,12 @@ class MainWindow(QMainWindow):
 
         is_static = mode_id == "static"
         self.preview_widget.set_interactive(is_static)
-        self.lbl_preview_hint.setText(
-            "CLICK ZONES" if is_static else f"{int(self.engine.target_fps)} FPS"
-        )
+        if is_static:
+            self.lbl_preview_hint.set_static_text("Click zones")
+        else:
+            self.lbl_preview_hint.set_numeric_value(int(self.engine.target_fps), " FPS", animate=False)
+        if persist:
+            self.preview_widget.trigger_feedback_sweep()
 
         page_map = {
             "static": 0,
@@ -1153,19 +1175,19 @@ class MainWindow(QMainWindow):
 
         if mode_id == "system_monitor":
             self.lbl_generic_info.setText(
-                "Z1–Z2 track CPU load (Green → Red)  •  Z3–Z4 track RAM usage (Cyan → Magenta)."
+                "Z1–Z2 show CPU load (green to red)  •  Z3–Z4 show RAM usage (cyan to magenta)"
             )
             self.lbl_status_banner.setVisible(True)
         elif mode_id == "wpm_heatmap":
             self.lbl_generic_info.setText(
-                "Cool Blue (Idle) → Green → Orange → Blazing Red as your typing speed climbs."
+                "Shifts from cool blue through green and orange to red as typing speed climbs"
             )
             self.lbl_status_banner.setVisible(True)
         elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight"):
             self.lbl_status_banner.setVisible(True)
         else:
             self.lbl_generic_info.setText(
-                "Virtual 24-Zone Canvas with exponential smoothing  •  Internal shortcuts active."
+                "Rendered on the 24-zone virtual canvas with exponential smoothing"
             )
             self.lbl_status_banner.setVisible(False)
 
@@ -1179,7 +1201,7 @@ class MainWindow(QMainWindow):
             self.profile_bar.set_selected_key("off", animate=True)
             self.left_stack.setCurrentIndex(1)
             self.preview_widget.set_interactive(False)
-            self.lbl_preview_hint.setText("OFF")
+            self.lbl_preview_hint.set_static_text("Off")
             black4 = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
             black24 = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
             self._latest_zones = black4
@@ -1187,7 +1209,6 @@ class MainWindow(QMainWindow):
             self.preview_widget.set_zones(black4)
             self.preview_widget.set_virtual_zones(black24)
             self.header.set_zones(black4)
-            self.root_canvas.set_ambient_zones(black4)
             for tile in self._mode_tiles.values():
                 tile.set_active(False)
             if persist:
@@ -1205,17 +1226,19 @@ class MainWindow(QMainWindow):
 
     def _on_hotkey_cycle_mode(self) -> None:
         """
-        Ctrl+Alt+Space (Internal Keyboard Only):
-        - Cycles through Favorite modes -> Off -> back to first Favorite.
-        - If no Favorites are starred, cycles through all 16 modes -> Off -> first mode.
+        Ctrl+Alt+Space (Win32 RegisterHotKey with MOD_NOREPEAT):
+        - If >= 2 favorite modes are starred: cycles Favorites -> Off -> first Favorite.
+        - If < 2 favorite modes (0 or 1 starred): cycles all 20 modes -> Off -> first mode.
         """
+        self.keycap_bar.flash_cycle()
         if not self.modes:
             return
 
         all_ids = [m.mode_id for m in self.modes]
         fav_set = set(self.config.get("favorite_modes", []))
         fav_ids = [mid for mid in all_ids if mid in fav_set]
-        cycle_ids = fav_ids if fav_ids else all_ids
+        # Only restrict cycling to Favorites when at least 2 favorites exist
+        cycle_ids = fav_ids if len(fav_ids) >= 2 else all_ids
 
         if not self.engine.lights_enabled:
             self._select_mode(cycle_ids[0], persist=True)
@@ -1234,6 +1257,7 @@ class MainWindow(QMainWindow):
 
     def _on_hotkey_brightness_step(self, delta: int) -> None:
         """Ctrl+Alt+Up / Down (Internal Keyboard Only): Brightness 1..4."""
+        self.keycap_bar.flash_brightness(delta)
         current = int(self.config.get("brightness", 4))
         target = max(1, min(4, current + int(delta)))
         if target != current:
@@ -1241,12 +1265,12 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _format_speed_short(level: int) -> str:
-        return {1: "SLOW", 2: "NORMAL", 3: "FAST", 4: "MAX"}.get(max(1, min(4, int(level))), "MAX")
+        return {1: "Slow", 2: "Normal", 3: "Fast", 4: "Max"}.get(max(1, min(4, int(level))), "Max")
 
     def _apply_brightness_ui_and_engine(self, level: int, persist: bool = True) -> None:
         lvl = max(1, min(4, int(level)))
         self.brightness_bar.set_selected_key(lvl, animate=True)
-        self.lbl_brightness_val.setText(f"{lvl * 25}%")
+        self.lbl_brightness_val.set_numeric_value(lvl * 25, "%", animate=True)
         self.engine.set_brightness(lvl)
         self.config.set("brightness", lvl, autosave=False)
         if persist:
@@ -1266,7 +1290,7 @@ class MainWindow(QMainWindow):
         self.slider_smoothness.blockSignals(True)
         self.slider_smoothness.setValue(v)
         self.slider_smoothness.blockSignals(False)
-        self.lbl_smoothness_val.setText(f"{v}%")
+        self.lbl_smoothness_val.set_numeric_value(v, "%", animate=True)
         self.engine.set_smoothness(v)
         self.config.set("smoothness", v, autosave=False)
 
@@ -1302,7 +1326,7 @@ class MainWindow(QMainWindow):
         self._apply_speed_ui_and_engine(level, persist=True)
 
     def _on_smoothness_changed(self, value: int) -> None:
-        self.lbl_smoothness_val.setText(f"{value}%")
+        self.lbl_smoothness_val.set_numeric_value(value, "%", animate=False)
         self.engine.set_smoothness(value)
         self.config.set("smoothness", value, autosave=False)
 
@@ -1311,7 +1335,7 @@ class MainWindow(QMainWindow):
         self.config.set("fps", int(fps), autosave=True)
         active = self.engine.active_mode
         if active is not None and active.mode_id != "static" and self.engine.lights_enabled:
-            self.lbl_preview_hint.setText(f"{fps} FPS")
+            self.lbl_preview_hint.set_numeric_value(int(fps), " FPS", animate=True)
 
     def _on_palette_selected(self, palette_name: str) -> None:
         self._apply_palette_ui_and_engine(palette_name, persist=True)
@@ -1337,7 +1361,7 @@ class MainWindow(QMainWindow):
             mode.configure({"aurora_submode": submode})
 
     def _on_ambilight_boost_changed(self, value: int) -> None:
-        self.lbl_ambilight_boost.setText(f"{value}%")
+        self.lbl_ambilight_boost.set_numeric_value(value, "%", animate=False)
         self.config.set("ambilight_boost", value, autosave=False)
         mode = self.engine.get_mode("screen_ambilight")
         if mode is not None:
@@ -1439,10 +1463,9 @@ class MainWindow(QMainWindow):
         if self.isVisible() and not self.isMinimized():
             self.preview_widget.set_zones(zones)
             self.header.set_zones(zones)
-            self.root_canvas.set_ambient_zones(zones)
             active = self.engine.active_mode
             if active is not None and active.mode_id in self._mode_tiles:
-                self._mode_tiles[active.mode_id].set_accent_color(zones[1])
+                self._mode_tiles[active.mode_id].set_live_zones(zones)
 
     def _on_virtual_frame_updated(self, v_zones: Any) -> None:
         if not self.engine.lights_enabled:

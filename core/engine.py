@@ -276,6 +276,9 @@ class RGBEngine:
                 self._active_mode = next_mode
                 if next_mode.mode_id == "ripple_type":
                     self._smooth_initialized = False
+                # Clear frame-diff cache so the newly selected mode always writes immediately
+                self._last_sent_zones = None
+                self._last_sent_speed = None
                 self._force_send = True
                 self._last_status_text = ""
 
