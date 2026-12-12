@@ -171,7 +171,7 @@ class ConfigManager:
         """Preserve unreadable/corrupt config.json so user data is never silently destroyed."""
         if not self._path.exists():
             return None
-        backup = self._path.with_suffix(".json.corrupt.bak")
+        backup = self._path.with_name(f"{self._path.name}.corrupt.bak")
         try:
             shutil.copy2(self._path, backup)
             logger.warning("Backed up corrupted config file to %s", backup)

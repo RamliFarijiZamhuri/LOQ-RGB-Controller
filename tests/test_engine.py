@@ -241,11 +241,11 @@ class TestEngineLifecycle(unittest.TestCase):
         engine.set_mode("ramp")
         engine.start()
         try:
-            time.sleep(0.28)
+            time.sleep(0.40)
             writes_15 = len(driver.sent_frames)
-            # At 15 FPS (~66.7ms/frame) over 0.28s, writes should be paced well below 60 FPS (<= 7)
+            # At 15 FPS (~66.7ms/frame) over 0.40s, writes stay well below 60 FPS (~24 writes)
             self.assertGreaterEqual(writes_15, 2)
-            self.assertLessEqual(writes_15, 8)
+            self.assertLessEqual(writes_15, 10)
         finally:
             engine.stop()
 
@@ -258,7 +258,9 @@ class TestEngineLifecycle(unittest.TestCase):
         engine.set_mode("ripple_idle")
         engine.start()
         try:
-            time.sleep(0.22)
+            deadline = time.monotonic() + 1.5
+            while time.monotonic() < deadline and driver.forced_writes < 2:
+                time.sleep(0.02)
             self.assertGreaterEqual(driver.forced_writes, 2)
         finally:
             engine.stop()

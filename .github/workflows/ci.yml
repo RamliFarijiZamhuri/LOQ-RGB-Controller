@@ -35,6 +35,8 @@ jobs:
         run: python -m compileall -q core modes ui main.py test_hardware.py tests
 
       - name: Run automated unit tests (HID mocked)
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -v
 
   build-windows:

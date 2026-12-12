@@ -39,6 +39,8 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Run compile check and unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           python -m compileall -q core modes ui main.py test_hardware.py tests
           python -m unittest discover -s tests -v

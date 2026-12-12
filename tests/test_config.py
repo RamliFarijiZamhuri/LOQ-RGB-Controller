@@ -19,7 +19,7 @@ class TestConfigManager(unittest.TestCase):
             self.assertIsNotNone(mgr.load_error)
             self.assertEqual(mgr.get("brightness"), DEFAULT_CONFIG["brightness"])
 
-            backup = cfg_path.with_suffix(".json.corrupt.bak")
+            backup = cfg_path.with_name(f"{cfg_path.name}.corrupt.bak")
             self.assertTrue(backup.is_file())
             self.assertEqual(backup.read_text(encoding="utf-8"), raw_corrupt)
 
