@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
 from core.hid_driver import RGB, ZoneColors
 from core.palettes import PALETTES, sample_palette
 from modes import VIRTUAL_ZONE_COUNT
+from ui.fx import paint_mode_signature_fx
 from ui.theme import (
     ACCENT,
     BG_DEEPEST,
@@ -255,13 +256,37 @@ class LiveStatusIndicator(QWidget):
         self._connected = False
         self._dot_color = QColor(SEMANTIC_WARN)
         self._phase = 0.0
+        self._confirm_t = 0.0
         self.setFixedHeight(32)
         self._update_width()
+
+        self._confirm_anim = QVariantAnimation(self)
+        self._confirm_anim.setDuration(260)
+        self._confirm_anim.setStartValue(0.0)
+        self._confirm_anim.setEndValue(1.0)
+        self._confirm_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._confirm_anim.valueChanged.connect(self._on_confirm_t)
+        self._confirm_anim.finished.connect(self._clear_confirm)
 
         self._search_timer = QTimer(self)
         self._search_timer.setInterval(50)
         self._search_timer.timeout.connect(self._tick)
         self._search_timer.start()
+
+    def _on_confirm_t(self, val: float) -> None:
+        self._confirm_t = float(val)
+        self.update()
+
+    def _clear_confirm(self) -> None:
+        self._confirm_t = 0.0
+        self.update()
+
+    def trigger_confirm_pulse(self) -> None:
+        """Brief green confirmation pulse on the connected LED when a change is applied."""
+        if not self._connected or not self.isVisible():
+            return
+        self._confirm_anim.stop()
+        self._confirm_anim.start()
 
     def _tick(self) -> None:
         if self._connected or not self.isVisible():
@@ -321,6 +346,14 @@ class LiveStatusIndicator(QWidget):
             dot_col.setAlpha(int(255 * pulse))
             p.setBrush(dot_col)
         else:
+            if 0.0 < self._confirm_t < 1.0:
+                ring_r = 3.5 + 5.5 * self._confirm_t
+                ring_col = QColor(self._dot_color)
+                ring_col.setAlpha(int(175 * (1.0 - self._confirm_t)))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(ring_col, 1.4))
+                p.drawEllipse(QPointF(6.0, cy), ring_r, ring_r)
+                p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(self._dot_color)
         p.drawEllipse(QPointF(6.0, cy), 3.5, 3.5)
 
@@ -463,9 +496,13 @@ class AnimatedPaletteButton(QPushButton):
         self._colors = PALETTES.get(palette_name, [(59, 130, 246), (76, 195, 138)])
         self._phase = 0.0
         self._hover_t = 0.0
+        self._press_t = 0.0
+        self._shimmer_t = 0.0
         self._hovered = False
+        self._mouse_pos = QPointF(-100.0, -100.0)
 
         self.setCheckable(True)
+        self.setMouseTracking(True)
         self.setFixedHeight(32)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
@@ -473,6 +510,19 @@ class AnimatedPaletteButton(QPushButton):
         self._hover_anim.setDuration(150)
         self._hover_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._hover_anim.valueChanged.connect(self._on_hover_t)
+
+        self._press_anim = QVariantAnimation(self)
+        self._press_anim.setDuration(130)
+        self._press_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._press_anim.valueChanged.connect(self._on_press_t)
+
+        self._shimmer_anim = QVariantAnimation(self)
+        self._shimmer_anim.setDuration(240)
+        self._shimmer_anim.setStartValue(0.0)
+        self._shimmer_anim.setEndValue(1.0)
+        self._shimmer_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._shimmer_anim.valueChanged.connect(self._on_shimmer_t)
+        self._shimmer_anim.finished.connect(self._clear_shimmer)
 
         self._flow_timer = QTimer(self)
         self._flow_timer.setInterval(45)
@@ -482,6 +532,41 @@ class AnimatedPaletteButton(QPushButton):
     def _on_hover_t(self, val: float) -> None:
         self._hover_t = float(val)
         self.update()
+
+    def _on_press_t(self, val: float) -> None:
+        self._press_t = float(val)
+        self.update()
+
+    def _on_shimmer_t(self, val: float) -> None:
+        self._shimmer_t = float(val)
+        self.update()
+
+    def _clear_shimmer(self) -> None:
+        self._shimmer_t = 0.0
+        self.update()
+
+    def mouseMoveEvent(self, event) -> None:
+        self._mouse_pos = event.position()
+        if self._hovered:
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_anim.stop()
+            self._press_anim.setStartValue(self._press_t)
+            self._press_anim.setEndValue(1.0)
+            self._press_anim.start()
+            self._shimmer_anim.stop()
+            self._shimmer_anim.start()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._press_anim.stop()
+        self._press_anim.setStartValue(self._press_t)
+        self._press_anim.setEndValue(0.0)
+        self._press_anim.start()
+        super().mouseReleaseEvent(event)
 
     def _tick_flow(self) -> None:
         if not self.isVisible() or not self.isEnabled():
@@ -514,6 +599,11 @@ class AnimatedPaletteButton(QPushButton):
 
         w = float(self.width())
         h = float(self.height())
+        if self._press_t > 0.01:
+            scale = 1.0 - 0.04 * self._press_t
+            p.translate(w / 2.0, h / 2.0)
+            p.scale(scale, scale)
+            p.translate(-w / 2.0, -h / 2.0)
         rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
         path = QPainterPath()
         path.addRoundedRect(rect, 8.0, 8.0)
@@ -534,10 +624,23 @@ class AnimatedPaletteButton(QPushButton):
             grad.setColorAt(t, QColor(r, g, b, min(210, alpha)))
         p.fillPath(path, grad)
 
-        # Crisp bottom 2.5px vivid spectrum accent ribbon inside the swatch
+        # Crisp bottom 2.5px vivid spectrum accent ribbon + cursor proximity sheen + click shimmer
         if enabled:
             p.save()
             p.setClipPath(path)
+            if self._hover_t > 0.05:
+                sheen = QRadialGradient(self._mouse_pos, max(w, h) * 0.55)
+                sheen.setColorAt(0.0, QColor(255, 255, 255, int(34 * self._hover_t)))
+                sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+                p.fillRect(rect, sheen)
+            if 0.0 < self._shimmer_t < 1.0:
+                sx = -w * 0.35 + self._shimmer_t * (w * 1.7)
+                sg = QLinearGradient(sx - 28.0, 0.0, sx + 28.0, 0.0)
+                sa = int(120 * (1.0 - self._shimmer_t))
+                sg.setColorAt(0.0, QColor(255, 255, 255, 0))
+                sg.setColorAt(0.5, QColor(255, 255, 255, sa))
+                sg.setColorAt(1.0, QColor(255, 255, 255, 0))
+                p.fillRect(rect, sg)
             bar_grad = QLinearGradient(0.0, 0.0, w, 0.0)
             for i in range(steps + 1):
                 t = i / float(steps)
@@ -838,11 +941,14 @@ class AnimatedToggleSwitch(QWidget):
 
         thumb_d = 14.0
         margin = 3.0
-        thumb_x = tx + margin + self._pos * (tw - thumb_d - margin * 2.0)
+        # Subtle elastic horizontal stretch mid-glide (peaks at pos=0.5)
+        stretch = 3.6 * math.sin(max(0.0, min(1.0, self._pos)) * math.pi)
+        thumb_w = thumb_d + stretch
+        thumb_x = tx + margin + self._pos * (tw - thumb_w - margin * 2.0)
         thumb_y = ty + margin
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(PRIMARY_FILL))
-        p.drawEllipse(QRectF(thumb_x, thumb_y, thumb_d, thumb_d))
+        p.drawRoundedRect(QRectF(thumb_x, thumb_y, thumb_w, thumb_d), thumb_d / 2.0, thumb_d / 2.0)
         p.end()
 
 
@@ -1262,6 +1368,7 @@ class ModeTileWidget(QFrame):
 
     clicked = Signal(str)
     favorite_toggled = Signal(str, bool)
+    star_burst_requested = Signal(object)
 
     def __init__(
         self,
@@ -1280,25 +1387,29 @@ class ModeTileWidget(QFrame):
         self._press_t = 0.0
         self._star_scale = 1.0
         self._preview_phase = 0.0
+        self._mouse_pos = QPointF(-100.0, -100.0)
+        self._nudge_vec = QPointF(0.0, 0.0)
+        self._nudge_t = 0.0
         self._live_zones: ZoneColors = ((59, 130, 246), (56, 189, 248), (139, 92, 246), (52, 211, 153))
 
         # Cursor-origin radial click ripple
         self._ripple_pos = QPointF(0.0, 0.0)
-        self._ripple_t = 0.0
+        self._ripple_t = 1.0
 
         self.setObjectName("ModeTile")
+        self.setMouseTracking(True)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(64)
 
         self._hover_anim = QVariantAnimation(self)
-        self._hover_anim.setDuration(150)
+        self._hover_anim.setDuration(160)
         self._hover_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._hover_anim.valueChanged.connect(self._on_hover_t)
 
         self._active_anim = QVariantAnimation(self)
-        self._active_anim.setDuration(190)
+        self._active_anim.setDuration(180)
         self._active_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._active_anim.valueChanged.connect(self._on_active_t)
 
@@ -1307,25 +1418,35 @@ class ModeTileWidget(QFrame):
         self._press_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._press_anim.valueChanged.connect(self._on_press_t)
 
+        self._nudge_anim = QVariantAnimation(self)
+        self._nudge_anim.setDuration(220)
+        self._nudge_anim.setStartValue(0.0)
+        self._nudge_anim.setKeyValueAt(0.32, 1.0)
+        self._nudge_anim.setEndValue(0.0)
+        self._nudge_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._nudge_anim.valueChanged.connect(self._on_nudge_t)
+
         self._ripple_anim = QVariantAnimation(self)
-        self._ripple_anim.setDuration(300)
+        self._ripple_anim.setDuration(420)
         self._ripple_anim.setStartValue(0.0)
         self._ripple_anim.setEndValue(1.0)
         self._ripple_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._ripple_anim.valueChanged.connect(self._on_ripple_t)
         self._ripple_anim.finished.connect(self._clear_ripple)
 
+        # Favorite star spring bounce: 1.0 -> 1.35 -> 0.92 -> 1.0 in 250ms
         self._star_anim = QVariantAnimation(self)
-        self._star_anim.setDuration(180)
-        self._star_anim.setStartValue(0.76)
-        self._star_anim.setKeyValueAt(0.55, 1.16)
+        self._star_anim.setDuration(250)
+        self._star_anim.setStartValue(1.0)
+        self._star_anim.setKeyValueAt(0.40, 1.35)
+        self._star_anim.setKeyValueAt(0.75, 0.92)
         self._star_anim.setEndValue(1.0)
         self._star_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._star_anim.valueChanged.connect(self._on_star_scale)
 
-        # Runs ONLY while hovered (0% CPU at rest!) to animate this card's live mode preview strip
+        # Runs while hovered or active (0% CPU for inactive idle cards!)
         self._hover_preview_timer = QTimer(self)
-        self._hover_preview_timer.setInterval(33)  # ~30 FPS silky hover preview
+        self._hover_preview_timer.setInterval(33)  # ~30 FPS silky ambient FX
         self._hover_preview_timer.timeout.connect(self._tick_hover_preview)
 
         self._main_lay = QVBoxLayout(self)
@@ -1340,7 +1461,7 @@ class ModeTileWidget(QFrame):
         top.addWidget(self.lbl_name)
         top.addStretch(1)
 
-        self._star_filled = make_star_icon(True, STAR_ACTIVE, 16)
+        self._star_filled = make_star_icon(True, "#F59E0B", 16)
         self._star_empty = make_star_icon(False, TEXT_MUTED, 16)
 
         self.btn_star = QPushButton()
@@ -1399,16 +1520,28 @@ class ModeTileWidget(QFrame):
         self._press_t = float(val)
         self.update()
 
+    def _on_nudge_t(self, val: float) -> None:
+        self._nudge_t = float(val)
+        self.update()
+
+    def trigger_nudge(self, dx: float, dy: float) -> None:
+        """Subtle 1-2px physical micro-nudge away from a clicked neighboring card."""
+        if not self.isVisible():
+            return
+        self._nudge_vec = QPointF(dx, dy)
+        self._nudge_anim.stop()
+        self._nudge_anim.start()
+
     def _on_ripple_t(self, val: float) -> None:
         self._ripple_t = float(val)
         self.update()
 
     def _clear_ripple(self) -> None:
-        self._ripple_t = 0.0
+        self._ripple_t = 1.0
         self.update()
 
     def _tick_hover_preview(self) -> None:
-        if not self._hovered or not self.isVisible():
+        if (not self._hovered and not self._active) or not self.isVisible():
             self._hover_preview_timer.stop()
             return
         self._preview_phase += 0.033
@@ -1429,6 +1562,8 @@ class ModeTileWidget(QFrame):
         self.btn_star.setIcon(self._star_filled if checked else self._star_empty)
         self._star_anim.stop()
         self._star_anim.start()
+        if checked:
+            self.star_burst_requested.emit(self.btn_star.geometry().center())
         self.favorite_toggled.emit(self.mode_id, checked)
 
     def set_favorite(self, fav: bool) -> None:
@@ -1442,6 +1577,10 @@ class ModeTileWidget(QFrame):
         if self._active == active:
             return
         self._active = active
+        if active and self.isVisible() and not self._hover_preview_timer.isActive():
+            self._hover_preview_timer.start()
+        elif not active and not self._hovered:
+            self._hover_preview_timer.stop()
         if self.isVisible():
             self._active_anim.stop()
             self._active_anim.setStartValue(self._active_t)
@@ -1451,19 +1590,26 @@ class ModeTileWidget(QFrame):
             self._active_t = 1.0 if active else 0.0
             self.update()
 
+    def mouseMoveEvent(self, event) -> None:
+        self._mouse_pos = event.position()
+        if self._hovered:
+            self.update()
+        super().mouseMoveEvent(event)
+
     def enterEvent(self, event) -> None:
         self._hovered = True
         self._hover_anim.stop()
         self._hover_anim.setStartValue(self._hover_t)
         self._hover_anim.setEndValue(1.0)
         self._hover_anim.start()
-        if not self._active:
+        if not self._hover_preview_timer.isActive():
             self._hover_preview_timer.start()
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:
         self._hovered = False
-        self._hover_preview_timer.stop()
+        if not self._active:
+            self._hover_preview_timer.stop()
         self._hover_anim.stop()
         self._hover_anim.setStartValue(self._hover_t)
         self._hover_anim.setEndValue(0.0)
@@ -1496,7 +1642,14 @@ class ModeTileWidget(QFrame):
 
         w = float(self.width())
         h = float(self.height())
-        inset = self._press_t * 1.2
+        if self._nudge_t > 0.005:
+            p.translate(self._nudge_vec.x() * self._nudge_t, self._nudge_vec.y() * self._nudge_t)
+        if self._press_t > 0.005:
+            scale = 1.0 - 0.02 * self._press_t
+            p.translate(w / 2.0, h / 2.0)
+            p.scale(scale, scale)
+            p.translate(-w / 2.0, -h / 2.0)
+        inset = self._press_t * 0.8
         rect = QRectF(0.5 + inset, 0.5 + inset, w - 1.0 - inset * 2.0, h - 1.0 - inset * 2.0)
         path = QPainterPath()
         path.addRoundedRect(rect, 8.0, 8.0)
@@ -1510,6 +1663,15 @@ class ModeTileWidget(QFrame):
         p.save()
         p.setClipPath(path)
 
+        # Cursor proximity specular sheen following pointer across card surface
+        if self._hover_t > 0.04:
+            sheen = QRadialGradient(self._mouse_pos, max(w, h) * 0.55)
+            sheen.setColorAt(0.0, QColor(238, 240, 244, int(24 * self._hover_t)))
+            sheen.setColorAt(1.0, QColor(238, 240, 244, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(sheen)
+            p.drawRect(rect)
+
         # Tactile click ripple expanding cleanly from exact cursor point
         if 0.0 < self._ripple_t < 1.0:
             max_r = max(w, h) * 0.72
@@ -1518,6 +1680,20 @@ class ModeTileWidget(QFrame):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(238, 240, 244, alpha))
             p.drawEllipse(self._ripple_pos, rad, rad)
+
+        # Per-mode unique ambient & click signature FX (all 20 modes, subtle & non-obstructive)
+        lr, lg, lb = self._live_zones[1]
+        sig_accent = QColor(lr, lg, lb) if (lr + lg + lb) > 45 else QColor(ACCENT)
+        paint_mode_signature_fx(
+            p=p,
+            rect=rect,
+            mode_id=self.mode_id,
+            phase=self._preview_phase,
+            click_t=self._ripple_t,
+            click_pos=self._ripple_pos,
+            accent=sig_accent,
+            intensity=max(self._active_t * 0.85, self._hover_t * 0.65),
+        )
 
         # Live miniature 4-zone RGB strip along bottom edge (real hardware output when active,
         # OR live animated procedural mode preview when hovering any card!)
