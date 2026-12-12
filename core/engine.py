@@ -39,6 +39,7 @@ DEFAULT_HARDWARE_FPS = 60.0   # Default target refresh rate (~16.7 ms/frame; con
 MIN_CHANNEL_DIFF = 2          # Skip HID report if max RGB channel delta < 2 (4 at < 30 FPS)
 PALETTE_CROSSFADE_SEC = 0.35  # Smooth blend duration when user switches Color Palette
 SLEEP_GAP_THRESHOLD_SEC = 1.0 # Tick gap > 1s indicates wake from Windows Sleep/Modern Standby
+HID_IDLE_KEEPALIVE_SEC = 3.5  # Prevent Windows USB D3 Selective Suspend while a mode is armed/idle
 
 # Discrete Speed Level (1..4) -> Animation speed multiplier (independent of HID refresh rate)
 SPEED_LEVEL_MULTIPLIERS: dict[int, float] = {
@@ -122,12 +123,14 @@ class RGBEngine:
         driver: ITEKeyboardDriver,
         target_fps: float = DEFAULT_HARDWARE_FPS,
         min_channel_diff: int = MIN_CHANNEL_DIFF,
+        idle_keepalive_sec: float = HID_IDLE_KEEPALIVE_SEC,
     ) -> None:
         self._driver = driver
         self._target_fps = max(10.0, min(60.0, float(target_fps)))
         self._frame_interval = 1.0 / self._target_fps
         self._driver.set_min_write_interval(self._frame_interval * 0.85)
         self._min_channel_diff = max(1, int(min_channel_diff))
+        self._idle_keepalive_sec = max(0.0, float(idle_keepalive_sec))
 
         self._lifecycle_lock = threading.Lock()
         self._state_lock = threading.Lock()
@@ -756,10 +759,19 @@ class RGBEngine:
                 threshold=diff_threshold,
             )
             was_connected = self._driver.is_connected
+            now_check = time.perf_counter()
+            keepalive_due = (
+                lights_on
+                and was_connected
+                and self._idle_keepalive_sec > 0.0
+                and self._last_hw_write_time > 0.0
+                and (now_check - self._last_hw_write_time) >= self._idle_keepalive_sec
+            )
 
             should_send = (
                 (not was_connected)
                 or color_changed
+                or keepalive_due
                 or (force_send and (self._last_sent_zones != scaled_physical or self._last_sent_zones is None))
             )
 
@@ -779,6 +791,7 @@ class RGBEngine:
                         brightness_level=brightness_level,
                         speed=speed_level,
                         auto_reconnect=True,
+                        force=keepalive_due,
                     )
                     self._last_hw_write_time = time.perf_counter()
                     if sent:

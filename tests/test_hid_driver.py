@@ -91,8 +91,8 @@ class TestHIDDriver(unittest.TestCase):
         created: list[_FakeHIDDevice] = []
 
         def fake_device_factory() -> _FakeHIDDevice:
-            # First handle fails with -1; reconnected handle also fails with -1
-            dev = _FakeHIDDevice([-1])
+            # First handle fails twice (initial + fast wake retry); reconnected handle also fails with -1
+            dev = _FakeHIDDevice([-1, -1])
             created.append(dev)
             return dev
 
@@ -111,6 +111,30 @@ class TestHIDDriver(unittest.TestCase):
             self.assertIsNotNone(driver.last_error)
             self.assertIn("negative length", driver.last_error.lower())
             self.assertTrue(all(d.closed for d in created))
+
+    def test_fast_d3_wake_retry_recovers_single_post_idle_failure(self) -> None:
+        fake_infos = [
+            {
+                "vendor_id": VENDOR_ID,
+                "product_id": 0xC993,
+                "usage_page": TARGET_USAGE_PAGE,
+                "usage": TARGET_USAGE,
+                "product_string": "ITE Device(8295)",
+                "path": b"\\\\?\\hid#fake",
+            }
+        ]
+        # First write fails once (simulating USB D3 Selective Suspend wake), second succeeds
+        dev = _FakeHIDDevice([-1, REPORT_LENGTH])
+        with patch.object(hid_driver.hid, "enumerate", return_value=fake_infos), patch.object(
+            hid_driver.hid, "device", return_value=dev
+        ):
+            driver = ITEKeyboardDriver(reconnect_cooldown=0.5, auto_connect=True, min_write_interval=0.0)
+            ok = driver.send_frame(((0, 200, 255),) * 4, brightness_level=4, speed=4)
+            self.assertTrue(ok)
+            self.assertTrue(driver.is_connected)
+            self.assertIsNone(driver.last_error)
+            self.assertFalse(dev.closed)
+            self.assertEqual(len(dev.sent_packets), 2)
 
     def test_enumerate_exception_surfaces_real_error(self) -> None:
         with patch.object(hid_driver.hid, "enumerate", side_effect=OSError("USB bus busy")):

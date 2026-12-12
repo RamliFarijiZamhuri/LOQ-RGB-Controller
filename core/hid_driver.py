@@ -309,13 +309,34 @@ class ITEKeyboardDriver:
                 raise OSError("HID send_feature_report returned negative length.")
             self._last_write_time = time.monotonic()
             self._last_packet = packet
+            self._last_error = None
             return True
         except Exception as exc:
+            idle_sec = (
+                (time.monotonic() - self._last_write_time)
+                if self._last_write_time > 0.0
+                else 999.0
+            )
+            # USB Selective Suspend (D3 -> D0) can fail the first Feature Report after idle.
+            # Retry once quickly on the same handle before tearing it down.
+            if idle_sec >= 2.0 and self._device is not None:
+                time.sleep(0.025)
+                try:
+                    written = self._device.send_feature_report(packet)
+                    if written >= 0:
+                        self._last_write_time = time.monotonic()
+                        self._last_packet = packet
+                        self._last_error = None
+                        logger.info("HID write succeeded on fast D3-wake retry.")
+                        return True
+                except Exception:
+                    pass
+
             logger.warning("HID write failed (%s); closing handle for reconnect.", exc)
             self._last_error = str(exc)
             self._disconnect_locked()
 
-            if auto_reconnect and self._connect_locked(force=False):
+            if auto_reconnect and self._connect_locked(force=(idle_sec >= 2.0)):
                 try:
                     assert self._device is not None
                     written = self._device.send_feature_report(packet)
@@ -337,6 +358,7 @@ class ITEKeyboardDriver:
         brightness_level: int = 4,
         speed: int = 4,
         auto_reconnect: bool = True,
+        force: bool = False,
     ) -> bool:
         """Send a 33-byte 4-zone RGB Feature Report over the persistent HID handle."""
         packet = self.build_feature_report(
@@ -345,7 +367,7 @@ class ITEKeyboardDriver:
             speed=speed,
         )
         with self._io_lock:
-            return self._write_packet_locked(packet, auto_reconnect=auto_reconnect)
+            return self._write_packet_locked(packet, auto_reconnect=auto_reconnect, force=force)
 
     def turn_off(self, auto_reconnect: bool = True) -> bool:
         """Send the true Hardware Off Feature Report (`byte[2]=0x00, byte[4]=0x00`)."""

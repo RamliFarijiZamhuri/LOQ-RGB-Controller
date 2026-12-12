@@ -20,6 +20,7 @@ class _MockDriver:
         self.turn_off_ok = turn_off_ok
         self.send_ok = send_ok
         self.sent_frames: list[tuple[ZoneColors, int, int]] = []
+        self.forced_writes = 0
         self.turn_off_calls = 0
         self.force_reconnect_calls = 0
         self.closed = False
@@ -40,11 +41,14 @@ class _MockDriver:
         brightness_level: int = 4,
         speed: int = 4,
         auto_reconnect: bool = True,
+        force: bool = False,
     ) -> bool:
         if not self.send_ok:
             self.is_connected = False
             self.last_error = "Simulated HID write failure"
             return False
+        if force:
+            self.forced_writes += 1
         self.sent_frames.append((tuple(zones), brightness_level, speed))  # type: ignore[arg-type]
         return True
 
@@ -242,6 +246,20 @@ class TestEngineLifecycle(unittest.TestCase):
             # At 15 FPS (~66.7ms/frame) over 0.28s, writes should be paced well below 60 FPS (<= 7)
             self.assertGreaterEqual(writes_15, 2)
             self.assertLessEqual(writes_15, 8)
+        finally:
+            engine.stop()
+
+    def test_idle_keepalive_refreshes_hid_while_armed(self) -> None:
+        driver = _MockDriver(connected=True)
+        # Short keepalive window for deterministic test (mirrors Ripple Type sitting pitch-black idle)
+        engine = RGBEngine(driver, target_fps=60.0, idle_keepalive_sec=0.06)  # type: ignore[arg-type]
+        idle_black = _TrackingMode("ripple_idle", (0, 0, 0), animated=True)
+        engine.register_modes([idle_black])
+        engine.set_mode("ripple_idle")
+        engine.start()
+        try:
+            time.sleep(0.22)
+            self.assertGreaterEqual(driver.forced_writes, 2)
         finally:
             engine.stop()
 
