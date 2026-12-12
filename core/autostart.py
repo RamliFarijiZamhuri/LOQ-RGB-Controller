@@ -1,14 +1,18 @@
 """
-Windows Startup (Run on Login) Registry helper for Lenovo LOQ 4-Zone RGB Controller.
+Windows Startup (Run on Login) helper for Lenovo LOQ 4-Zone RGB Controller.
 
-Registers/removes the application in `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`
-with the `--minimized` flag so it launches silently in the background on Windows restart
-without requiring Administrator privileges.
+Uses a per-user Windows Task Scheduler `ONLOGON` task (`/RL LIMITED`, no Administrator
+privileges required) to bypass Windows 11's ~10-second `HKCU\\...\\Run` Explorer startup
+delay so keyboard lighting activates within ~2-4 seconds of desktop login.
+
+Falls back cleanly to `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run` if
+Task Scheduler is unavailable or restricted by policy.
 """
 
 from __future__ import annotations
 
 import logging
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,11 +22,13 @@ logger = logging.getLogger(__name__)
 
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP_REG_NAME = "LOQ-RGB-Controller"
+TASK_NAME = "LOQ-RGB-Controller-AutoStart"
+_CREATE_NO_WINDOW = 0x08000000
 
 
 def get_startup_command() -> str:
     """
-    Build the exact command line written to HKCU\\...\\Run:
+    Build the exact command line registered for silent Windows startup:
     - Frozen (.exe): `"C:\\path\\to\\LOQ-RGB-Controller.exe" --minimized`
     - Dev (Python):  `"C:\\path\\to\\pythonw.exe" "C:\\path\\to\\main.py" --minimized`
     """
@@ -37,10 +43,51 @@ def get_startup_command() -> str:
     return f'"{runner}" "{main_script}" --minimized'
 
 
-def is_autostart_enabled(reg_name: str = APP_REG_NAME) -> bool:
-    """Return True if our startup entry currently exists in HKCU\\...\\Run."""
-    if sys.platform != "win32":
-        return False
+def _run_schtasks(args: list[str]) -> tuple[bool, str]:
+    """Run schtasks.exe silently without flashing a console window."""
+    try:
+        proc = subprocess.run(
+            ["schtasks.exe", *args],
+            capture_output=True,
+            text=True,
+            timeout=6.0,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+        output = (proc.stdout or proc.stderr or "").strip()
+        return proc.returncode == 0, output
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _is_task_enabled(task_name: str = TASK_NAME) -> bool:
+    ok, _ = _run_schtasks(["/Query", "/TN", task_name])
+    return ok
+
+
+def _set_task(enabled: bool, cmd: str = "", task_name: str = TASK_NAME) -> tuple[bool, str]:
+    if enabled:
+        return _run_schtasks(
+            [
+                "/Create",
+                "/F",
+                "/SC",
+                "ONLOGON",
+                "/RL",
+                "LIMITED",
+                "/TN",
+                task_name,
+                "/TR",
+                cmd,
+            ]
+        )
+    ok, out = _run_schtasks(["/Delete", "/F", "/TN", task_name])
+    # Deleting a non-existent task is not an error
+    if not ok and ("cannot find" in out.lower() or "tidak dapat menemukan" in out.lower()):
+        return True, "Not present"
+    return ok, out
+
+
+def _is_registry_enabled(reg_name: str = APP_REG_NAME) -> bool:
     import winreg
 
     try:
@@ -54,14 +101,7 @@ def is_autostart_enabled(reg_name: str = APP_REG_NAME) -> bool:
         return False
 
 
-def set_autostart(enabled: bool, reg_name: str = APP_REG_NAME) -> tuple[bool, str]:
-    """
-    Enable or disable silent Windows auto-start in HKCU\\...\\Run.
-    Returns (success, detail_message).
-    """
-    if sys.platform != "win32":
-        return False, "Auto-start is only supported on Windows."
-
+def _set_registry(enabled: bool, cmd: str = "", reg_name: str = APP_REG_NAME) -> tuple[bool, str]:
     import winreg
 
     try:
@@ -72,17 +112,56 @@ def set_autostart(enabled: bool, reg_name: str = APP_REG_NAME) -> tuple[bool, st
             winreg.KEY_SET_VALUE | winreg.KEY_READ,
         ) as key:
             if enabled:
-                cmd = get_startup_command()
                 winreg.SetValueEx(key, reg_name, 0, winreg.REG_SZ, cmd)
-                logger.info("Enabled Start with Windows: %s", cmd)
                 return True, cmd
-            else:
-                try:
-                    winreg.DeleteValue(key, reg_name)
-                    logger.info("Disabled Start with Windows (%s).", reg_name)
-                except FileNotFoundError:
-                    pass
-                return True, "Disabled"
+            try:
+                winreg.DeleteValue(key, reg_name)
+            except FileNotFoundError:
+                pass
+            return True, "Disabled"
     except OSError as exc:
-        logger.error("Failed to update Start with Windows registry: %s", exc)
         return False, str(exc)
+
+
+def is_autostart_enabled(reg_name: str = APP_REG_NAME) -> bool:
+    """Return True if startup is enabled via Task Scheduler or HKCU\\...\\Run."""
+    if sys.platform != "win32":
+        return False
+    return _is_task_enabled(TASK_NAME) or _is_registry_enabled(reg_name)
+
+
+def set_autostart(enabled: bool, reg_name: str = APP_REG_NAME) -> tuple[bool, str]:
+    """
+    Enable or disable fast silent Windows auto-start.
+    Prefers per-user Task Scheduler (`ONLOGON`, zero 10s Explorer delay), with
+    automatic fallback to `HKCU\\...\\Run` if Task Scheduler is unavailable.
+    Returns (success, detail_message).
+    """
+    if sys.platform != "win32":
+        return False, "Auto-start is only supported on Windows."
+
+    if enabled:
+        cmd = get_startup_command()
+        task_ok, task_out = _set_task(True, cmd=cmd, task_name=TASK_NAME)
+        if task_ok:
+            # Remove legacy HKCU\...\Run entry so Windows never launches twice
+            _set_registry(False, reg_name=reg_name)
+            logger.info("Enabled fast Start with Windows (Task Scheduler ONLOGON): %s", cmd)
+            return True, cmd
+
+        logger.warning("Task Scheduler ONLOGON setup failed (%s); falling back to HKCU Run.", task_out)
+        reg_ok, reg_out = _set_registry(True, cmd=cmd, reg_name=reg_name)
+        if reg_ok:
+            logger.info("Enabled Start with Windows (HKCU Run fallback): %s", cmd)
+            return True, cmd
+        logger.error("Failed to enable Start with Windows: %s", reg_out)
+        return False, reg_out
+
+    task_ok, task_out = _set_task(False, task_name=TASK_NAME)
+    reg_ok, reg_out = _set_registry(False, reg_name=reg_name)
+    if task_ok or reg_ok:
+        logger.info("Disabled Start with Windows.")
+        return True, "Disabled"
+    err = reg_out or task_out
+    logger.error("Failed to disable Start with Windows: %s", err)
+    return False, err

@@ -233,6 +233,39 @@ class MainWindow(QMainWindow):
         self.engine.set_smoothness(int(self.config.get("smoothness", 55)))
         self.engine.set_palette(str(self.config.get("palette", "Cyberpunk")))
 
+        self._active_profile: str = str(self.config.get("active_profile", "profile_1"))
+        if self._active_profile not in (*PROFILE_IDS, "off"):
+            self._active_profile = "profile_1"
+
+        # Resolve initial mode / profile / Off state EARLY and start the HID engine
+        # BEFORE building Qt widgets so keyboard LEDs illuminate immediately on boot!
+        saved_active_mode = str(self.config.get("active_mode", "ripple_type"))
+        saved_was_off = (saved_active_mode.lower() == "off") or (self._active_profile == "off")
+        if initial_power_override == "off":
+            start_off = True
+        elif initial_power_override == "on":
+            start_off = False
+        elif initial_power_override == "toggle":
+            start_off = not saved_was_off
+        elif initial_mode_override is not None or initial_profile_override is not None:
+            start_off = False
+        else:
+            start_off = saved_was_off
+
+        if initial_mode_override:
+            initial_mode_id = initial_mode_override
+        elif start_off:
+            initial_mode_id = str(self.config.get("last_active_mode", "ripple_type"))
+        else:
+            initial_mode_id = saved_active_mode
+
+        if self.engine.get_mode(initial_mode_id) is None and self.modes:
+            initial_mode_id = self.modes[0].mode_id
+
+        if not start_off and initial_mode_id:
+            self.engine.set_mode(initial_mode_id)
+        self.engine.start()
+
         # Wire thread-safe engine callbacks -> Qt signals
         self.bridge.frame_updated.connect(self._on_frame_updated)
         self.bridge.virtual_frame_updated.connect(self._on_virtual_frame_updated)
@@ -255,11 +288,11 @@ class MainWindow(QMainWindow):
         self._palette_buttons: dict[str, QPushButton] = {}
         self._zone_swatch_buttons: list[QPushButton] = []
 
-        self._active_profile: str = str(self.config.get("active_profile", "profile_1"))
-        if self._active_profile not in (*PROFILE_IDS, "off"):
-            self._active_profile = "profile_1"
-
         self._build_ui()
+        # Sync header connection badge now that UI exists
+        self._emit_connection_signal(
+            self.driver.is_connected, self.driver.device_info, self.driver.last_error
+        )
 
         # Wire global keyboard shortcuts & single-instance socket IPC
         self.hotkey_bridge.cycle_mode_requested.connect(self._on_hotkey_cycle_mode)
@@ -287,32 +320,7 @@ class MainWindow(QMainWindow):
                 ", ".join(self.hotkeys.failed_hotkeys),
             )
 
-        # Resolve initial mode / profile / Off state cleanly (supporting CLI overrides)
-        saved_active_mode = str(self.config.get("active_mode", "ripple_type"))
-        saved_was_off = (saved_active_mode.lower() == "off") or (self._active_profile == "off")
-        if initial_power_override == "off":
-            start_off = True
-        elif initial_power_override == "on":
-            start_off = False
-        elif initial_power_override == "toggle":
-            start_off = not saved_was_off
-        elif initial_mode_override is not None or initial_profile_override is not None:
-            start_off = False
-        else:
-            start_off = saved_was_off
-
-        if initial_mode_override:
-            initial_mode_id = initial_mode_override
-        elif start_off:
-            initial_mode_id = str(self.config.get("last_active_mode", "ripple_type"))
-        else:
-            initial_mode_id = saved_active_mode
-
-        if self.engine.get_mode(initial_mode_id) is None and self.modes:
-            initial_mode_id = self.modes[0].mode_id
-
         self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
-        self.engine.start()
 
         if start_off:
             self._set_power_state(False, persist=bool(initial_power_override))
