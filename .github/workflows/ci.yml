@@ -8,8 +8,38 @@ on:
   workflow_dispatch:
 
 jobs:
-  test-and-build:
-    name: Windows Test & PyInstaller Verification
+  test:
+    name: Unit Tests (Python ${{ matrix.python-version }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Syntax and bytecode compilation check
+        run: python -m compileall -q core modes ui main.py test_hardware.py tests
+
+      - name: Run automated unit tests (HID mocked)
+        run: python -m unittest discover -s tests -v
+
+  build-windows:
+    name: PyInstaller & Inno Setup Verification
+    needs: test
     runs-on: windows-latest
 
     steps:
@@ -22,16 +52,10 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
-
-      - name: Syntax and bytecode compilation check
-        run: python -m compileall -q core modes ui main.py test_hardware.py tests
-
-      - name: Run automated unit tests (HID mocked)
-        run: python -m unittest discover -s tests -v
 
       - name: Build Windows --onedir bundle (build.spec)
         run: python -m PyInstaller --clean --noconfirm build.spec
@@ -39,4 +63,14 @@ jobs:
       - name: Verify bundled assets, fonts, and all 20 built-in modes
         shell: pwsh
         run: |
-          python -c "import pathlib, re, sys; dist=pathlib.Path('dist/LOQ-RGB-Controller'); internal=dist/'_internal'; exe=dist/'LOQ-RGB-Controller.exe'; assert exe.is_file(), 'Missing .exe'; assert (internal/'assets'/'app_icon.ico').is_file(), 'Missing icon'; fonts=list((internal/'assets'/'fonts').glob('*.ttf')); assert len(fonts) >= 2, f'Missing fonts: {fonts}'; toc=pathlib.Path('build/build/PYZ-00.toc').read_text(encoding='utf-8'); bundled=set(re.findall('modes[.]([a-z0-9_]+)', toc)); expected={p.stem for p in pathlib.Path('modes').glob('*.py') if not p.name.startswith('_') and p.stem not in ('base','loader')}; missing=sorted(expected - bundled); assert not missing, f'Missing modes in bundle: {missing}'; print(f'Verified bundle OK: {len(expected)} modes, {len(fonts)} fonts')"
+          python -c "import pathlib, re; dist=pathlib.Path('dist/LOQ-RGB-Controller'); internal=dist/'_internal'; exe=dist/'LOQ-RGB-Controller.exe'; assert exe.is_file(), 'Missing .exe'; assert (internal/'assets'/'app_icon.ico').is_file(), 'Missing icon'; fonts=list((internal/'assets'/'fonts').glob('*.ttf')); assert len(fonts) >= 2, f'Missing fonts: {fonts}'; toc=pathlib.Path('build/build/PYZ-00.toc').read_text(encoding='utf-8'); bundled=set(re.findall('modes[.]([a-z0-9_]+)', toc)); expected={p.stem for p in pathlib.Path('modes').glob('*.py') if not p.name.startswith('_') and p.stem not in ('base','loader')}; missing=sorted(expected - bundled); assert not missing, f'Missing modes in bundle: {missing}'; print(f'Verified bundle OK: {len(expected)} modes, {len(fonts)} fonts')"
+
+      - name: Build and verify Windows Installer (Inno Setup 6)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
+          & $iscc /DMyAppVersion=1.2.1 installer\LOQ-RGB-Setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Get-Item "dist\LOQ-RGB-Controller-v1.2.1-Setup.exe"
+          Write-Host "Verified installer OK: $($setup.Name) ($([math]::Round($setup.Length/1MB,2)) MB)"

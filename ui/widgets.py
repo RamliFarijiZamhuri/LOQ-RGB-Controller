@@ -1,5 +1,5 @@
 """
-LOQ RGB Controller v1.2.0 — Tactile Hardware-Native Widgets (unslop-crafted):
+LOQ RGB Controller v1.2.1 — Tactile Hardware-Native Widgets (unslop-crafted):
 - AppHeaderWidget: Quiet 56px Storm Grey top bar with a flat 4-zone hardware mark, solid
   wordmark, live connection status dot + plain text, crisp refresh button, quiet mono version,
   and a clean 1px hairline divider (zero blobs, zero neon rails, zero looping sparks).
@@ -347,7 +347,7 @@ class AppHeaderWidget(QWidget):
 
     reconnect_clicked = Signal()
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.0", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.1", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version

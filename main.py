@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.2.0 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.2.1 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -88,7 +88,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.2.0"
+APP_VERSION = "v1.2.1"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)

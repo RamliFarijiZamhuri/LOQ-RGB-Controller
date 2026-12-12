@@ -1,1 +1,1 @@
-"""LOQ RGB Controller v1.2.0 minimalist UI theme and animated widgets."""
+"""LOQ RGB Controller v1.2.1 minimalist UI theme and animated widgets."""

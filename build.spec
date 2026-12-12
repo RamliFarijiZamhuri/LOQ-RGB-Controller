@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 r"""
-PyInstaller --onedir --windowed build specification for LOQ 4-Zone RGB Controller v1.2.0.
+PyInstaller --onedir --windowed build specification for LOQ 4-Zone RGB Controller v1.2.1.
 
 Build command:
     .\.venv\Scripts\python.exe -m PyInstaller --noconfirm build.spec

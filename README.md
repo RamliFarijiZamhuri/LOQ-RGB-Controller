@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.2.0-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.2.1-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -27,7 +27,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 | Seri Laptop | Status | Keterangan |
 | :--- | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik dengan controller `ITE Device(8295)` (`VID 0x048D / PID 0xC993`), target refresh rate 15–60 FPS. |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik (Windows 11 Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`): throughput 60 FPS `120/120` paket (`avg 0.89 ms`, `p95 1.26 ms`, `0 error`), idle keep-alive + wake (`15.14 ms`), reconnect (`32.89 ms`), dan soak test 20 menit (`0.05% CPU`, `88 MB RAM`). |
 | **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok bila memakai chip ITE 4-Zone (`VID 0x048D`, `0xFF89/0x00CC`) dengan protokol `0xCC 0x16`; PID dideteksi otomatis. |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
@@ -43,7 +43,13 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.2.0
+## Apa yang Baru di v1.2.1
+
+- **Windows Installer (`Setup.exe`, Per-User Tanpa Admin)** — Menambahkan [installer/LOQ-RGB-Setup.iss](installer/LOQ-RGB-Setup.iss) (Inno Setup 6) yang memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, menjaga `config.json`, membuat shortcut Start Menu + uninstaller Windows, serta ikut dibangun otomatis di GitHub Actions Release.
+- **Matriks CI Python `3.10` & `3.12` + Verifikasi Installer** — Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) kini menguji versi minimum Python `3.10` sekaligus `3.12`, plus memverifikasi kompilasi installer Inno Setup di `windows-latest`.
+- **Validasi Hardware Fisik & Klarifikasi Dokumentasi** — Menambahkan hasil pengukuran fisik aktual pada Lenovo LOQ 15IRX9 (`Windows 11 Build 26300`), peringatan keamanan plugin Python eksternal, serta pemisahan jelas antara **target refresh rate (`15–60 FPS`)** dan **laju pengiriman HID efektif**.
+
+### Ringkasan v1.2.0
 
 - **Kontrol CLI Harian via IPC Lokal** — Kini mendukung `--cmd on`, `--cmd off`, `--cmd toggle`, `--profile profile_1..4`, dan `--mode <mode_id>` yang langsung diteruskan ke instance background aktif lewat socket lokal `127.0.0.1:49152`.
 - **Hardening Keandalan HID, Engine, Config, & Plugin** — Kegagalan perintah HID (`send_feature_report` / `turn_off`), error `render()` mode, dan kegagalan registrasi hotkey kini terlihat jelas di log/status; file `config.json` korup otomatis di-backup (`config.json.corrupt.bak`) dan field rusak divalidasi per-field tanpa menghapus profil/favorit pengguna; plugin eksternal rusak, duplikat, atau `mode_id` reserved (`off`) diisolasi bersih.
@@ -63,7 +69,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 ## Fitur Utama
 
 - **Auto-Detect Hardware ITE (`VID 0x048D`)** — Tidak me-hardcode PID; otomatis memindai interface HID dengan `usage_page == 0xFF89` dan `usage == 0x00CC` serta membedakannya dari chip ITE lain.
-- **Virtual 24-Zone Canvas → 4 Zona Fisik** — Engine merender animasi pada kanvas virtual 24 zona lalu men-downsample rata-rata tiap 6 zona menjadi 1 zona fisik, ditambah layer **Exponential Smoothing (Lerp)** agar gradasi terasa halus hingga **60 FPS** (`15 / 30 / 45 / 60 FPS` bisa diubah live).
+- **Virtual 24-Zone Canvas → 4 Zona Fisik** — Engine merender animasi pada kanvas virtual 24 zona lalu men-downsample rata-rata tiap 6 zona menjadi 1 zona fisik, ditambah layer **Exponential Smoothing (Lerp)** dengan **target refresh rate `15 / 30 / 45 / 60 FPS`** yang bisa diubah live. *Catatan:* angka FPS tersebut adalah target loop render; laju pengiriman paket USB HID efektif ke hardware bisa lebih rendah karena **frame-diffing** melewati frame dengan perubahan channel kecil/identik agar MCU tidak dibanjiri paket berulang.
 - **20 Mode Plugin Modular (Strategy Pattern)** — Mendukung pemuatan plugin otomatis dari `modes/` maupun folder eksternal `plugins/` di sebelah `.exe`.
 - **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type** dan **WPM Heatmap** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu efek ketikan.
 - **Global Shortcuts Native Windows (`RegisterHotKey`)** — Berjalan pada thread message-loop `GetMessageW` khusus dengan `MOD_NOREPEAT`, tetap aktif saat diminimize ke background dan mendukung ketukan cepat beruntun tanpa macet.
@@ -122,6 +128,8 @@ loq-rgb-controller/
 ├── main.py                     # Entry point, PySide6 GUI responsif, silent background & power events
 ├── build.spec                  # Konfigurasi PyInstaller --onedir (fast-startup, direkomendasikan)
 ├── build_exe.spec              # Konfigurasi PyInstaller --onefile portable .exe (tanpa WebEngine)
+├── installer/
+│   └── LOQ-RGB-Setup.iss       # Script Inno Setup 6 untuk Windows Installer per-user (Setup.exe)
 ├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
 ├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
 ├── assets/
@@ -248,7 +256,13 @@ Hasil build tersedia di `dist\LOQ-RGB-Controller\` (`LOQ-RGB-Controller.exe` + `
 ```
 Hasil build tersedia di `dist\LOQ-RGB-Controller.exe`.
 
-> **Tips Pemakaian Harian:** Salin isi `dist\LOQ-RGB-Controller\` ke folder permanen di drive `C:` (misalnya `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\`), jalankan `LOQ-RGB-Controller.exe` sekali, lalu aktifkan toggle **`Start with Windows`**.
+3. **Windows Installer (`Setup.exe` — Per-User, Tanpa Hak Admin)** via [`installer/LOQ-RGB-Setup.iss`](installer/LOQ-RGB-Setup.iss) (membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php) setelah menjalankan `build.spec`):
+```powershell
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.2.1 installer\LOQ-RGB-Setup.iss
+```
+Hasil installer tersedia di `dist\LOQ-RGB-Controller-v1.2.1-Setup.exe`. Installer memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, membuat shortcut Start Menu + entri Uninstall Windows, dan mempertahankan `config.json`.
+
+> **Catatan Windows SmartScreen:** Karena installer maupun `.exe` belum memiliki *code-signing certificate* berbayar, Windows SmartScreen dapat menampilkan peringatan saat pertama dijalankan. Verifikasi integritas file menggunakan `SHA256SUMS.txt` di halaman GitHub Release atau bangun sendiri dari source code.
 
 ---
 
@@ -260,12 +274,15 @@ Jalankan seluruh unit test (HID di-mock, tidak memerlukan keyboard fisik terpasa
 ```
 
 Workflow GitHub Actions tersedia di `.github/workflows/`:
-- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall`, unit test, dan verifikasi build PyInstaller Windows (`build.spec`) termasuk pengecekan aset, font, dan 20 mode bawaan.
-- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test, membangun paket `--onedir` (`.zip`) dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` ke GitHub Release.
+- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall` dan unit test pada matriks **Python `3.10` dan `3.12`**, lalu membangun & memverifikasi bundle PyInstaller (`build.spec`, aset, font, 20 mode) serta kompilasi installer Inno Setup (`LOQ-RGB-Setup.iss`) di `windows-latest`.
+- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`, membangun **Windows Installer (`Setup.exe`)**, paket `--onedir` (`.zip`), dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` ke GitHub Release.
 
 ---
 
 ## Membuat Plugin Mode Kustom
+
+> [!CAUTION]
+> **Peringatan Keamanan Plugin Eksternal:** File `.py` di folder `plugins/` dimuat dan **dieksekusi sebagai kode Python penuh** dengan hak akses akun Windows Anda (tanpa sandbox). **Hanya pasang plugin eksternal dari sumber yang Anda percaya** dan tinjau isi kodenya sebelum meletakkannya di folder `plugins/`.
 
 Anda dapat menambahkan mode baru **tanpa perlu mengubah core engine atau me-rebuild `.exe`**:
 1. Buat folder `plugins\` di sebelah `LOQ-RGB-Controller.exe` (atau taruh file `.py` baru di folder `modes/` saat development).
