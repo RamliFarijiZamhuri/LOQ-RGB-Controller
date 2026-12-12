@@ -1,11 +1,11 @@
 """
-LOQ 4-Zone RGB Controller v1.1.0 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.2.0 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
 - Profiles 1–4 + Off & Favorites persisted in config.json
 - Virtual 24-Zone Canvas downsampling + 60 FPS smooth animations
-- Internal-Keyboard-Only Global Shortcuts & Ripple Type (Win32 Raw Input)
+- Win32 Native `RegisterHotKey` Global Shortcuts & Internal-Keyboard-Only Ripple/WPM (Win32 Raw Input)
 - Full silent background (--minimized), Socket IPC re-launch, & Sleep/Wake recovery
 """
 
@@ -88,7 +88,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.1.0"
+APP_VERSION = "v1.2.0"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -180,6 +180,7 @@ class HotkeyBridge(QObject):
     cycle_mode_requested = Signal()
     brightness_step_requested = Signal(int)     # +1 or -1
     restore_requested = Signal()                # Bring window to front on re-launch
+    ipc_command_requested = Signal(str)         # CLI IPC command (ON/OFF/TOGGLE/PROFILE/MODE)
 
 
 class MainWindow(QMainWindow):
@@ -190,6 +191,8 @@ class MainWindow(QMainWindow):
         app_icon: QIcon,
         fonts: LoadedFonts,
         initial_mode_override: str | None = None,
+        initial_profile_override: str | None = None,
+        initial_power_override: str | None = None,
         instance_guard: SingleInstanceGuard | None = None,
     ) -> None:
         super().__init__()
@@ -214,7 +217,10 @@ class MainWindow(QMainWindow):
         self.bridge = EngineBridge()
         self.hotkey_bridge = HotkeyBridge()
 
-        self.modes: list[BaseMode] = discover_modes()
+        plugin_errors: list[str] = []
+        self.modes: list[BaseMode] = discover_modes(errors=plugin_errors)
+        if plugin_errors:
+            logger.warning("Plugin discovery reported %d issue(s).", len(plugin_errors))
         self.engine.register_modes(self.modes)
 
         # Apply saved settings to modes & engine before starting
@@ -255,24 +261,46 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
 
-        # Wire global internal-only keyboard shortcuts & single-instance socket IPC
+        # Wire global keyboard shortcuts & single-instance socket IPC
         self.hotkey_bridge.cycle_mode_requested.connect(self._on_hotkey_cycle_mode)
         self.hotkey_bridge.brightness_step_requested.connect(self._on_hotkey_brightness_step)
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
+        self.hotkey_bridge.ipc_command_requested.connect(self._on_ipc_command)
         if self._instance_guard is not None:
             self._instance_guard.set_show_callback(lambda: self.hotkey_bridge.restore_requested.emit())
+            self._instance_guard.set_command_callback(
+                lambda cmd: self.hotkey_bridge.ipc_command_requested.emit(cmd)
+            )
         self.hotkeys = GlobalHotkeyManager(
             on_cycle_mode=lambda: self.hotkey_bridge.cycle_mode_requested.emit(),
             on_brightness_up=lambda: self.hotkey_bridge.brightness_step_requested.emit(1),
             on_brightness_down=lambda: self.hotkey_bridge.brightness_step_requested.emit(-1),
         )
-        self.hotkeys.start()
+        if not self.hotkeys.start():
+            logger.warning(
+                "Global hotkeys failed to register: %s",
+                ", ".join(self.hotkeys.failed_hotkeys) or "unknown error",
+            )
+        elif self.hotkeys.failed_hotkeys:
+            logger.warning(
+                "Some global hotkeys failed to register: %s",
+                ", ".join(self.hotkeys.failed_hotkeys),
+            )
 
-        # Resolve initial mode / Off state cleanly
+        # Resolve initial mode / profile / Off state cleanly (supporting CLI overrides)
         saved_active_mode = str(self.config.get("active_mode", "ripple_type"))
-        start_off = (initial_mode_override is None) and (
-            saved_active_mode.lower() == "off" or self._active_profile == "off"
-        )
+        saved_was_off = (saved_active_mode.lower() == "off") or (self._active_profile == "off")
+        if initial_power_override == "off":
+            start_off = True
+        elif initial_power_override == "on":
+            start_off = False
+        elif initial_power_override == "toggle":
+            start_off = not saved_was_off
+        elif initial_mode_override is not None or initial_profile_override is not None:
+            start_off = False
+        else:
+            start_off = saved_was_off
+
         if initial_mode_override:
             initial_mode_id = initial_mode_override
         elif start_off:
@@ -283,15 +311,19 @@ class MainWindow(QMainWindow):
         if self.engine.get_mode(initial_mode_id) is None and self.modes:
             initial_mode_id = self.modes[0].mode_id
 
-        self._select_mode(initial_mode_id, persist=False)
+        self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
         self.engine.start()
 
         if start_off:
-            self._set_power_state(False, persist=False)
+            self._set_power_state(False, persist=bool(initial_power_override))
+        elif initial_profile_override in PROFILE_IDS:
+            self._on_profile_tab_clicked(initial_profile_override)
         else:
             prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
             self._active_profile = prof
             self.profile_bar.set_selected_key(prof, animate=False)
+            if initial_power_override in ("on", "toggle"):
+                self._set_power_state(True, persist=True)
 
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
@@ -1256,12 +1288,41 @@ class MainWindow(QMainWindow):
             self._set_power_state(False, persist=True)
 
     def _on_hotkey_brightness_step(self, delta: int) -> None:
-        """Ctrl+Alt+Up / Down (Internal Keyboard Only): Brightness 1..4."""
+        """Ctrl+Alt+Up / Down (Win32 RegisterHotKey): Brightness 1..4."""
         self.keycap_bar.flash_brightness(delta)
         current = int(self.config.get("brightness", 4))
         target = max(1, min(4, current + int(delta)))
         if target != current:
             self._on_brightness_changed(target)
+
+    def _on_ipc_command(self, command: str) -> None:
+        """Handle lightweight CLI IPC commands (ON, OFF, TOGGLE, PROFILE:<id>, MODE:<id>)."""
+        cmd = command.strip()
+        upper = cmd.upper()
+        if upper == "SHOW":
+            self._restore_from_background()
+        elif upper == "ON":
+            self._set_power_state(True, persist=True)
+        elif upper == "OFF":
+            self._set_power_state(False, persist=True)
+        elif upper == "TOGGLE":
+            self._set_power_state(not self.engine.lights_enabled, persist=True)
+        elif upper.startswith("PROFILE:"):
+            pid = cmd.split(":", 1)[1].strip().lower()
+            if pid in PROFILE_IDS:
+                self._on_profile_tab_clicked(pid)
+            elif pid == "off":
+                self._set_power_state(False, persist=True)
+            else:
+                logger.warning("Ignoring unknown IPC profile '%s'.", pid)
+        elif upper.startswith("MODE:"):
+            mid = cmd.split(":", 1)[1].strip()
+            if self.engine.get_mode(mid) is not None:
+                self._select_mode(mid, persist=True)
+            else:
+                logger.warning("Ignoring unknown IPC mode '%s'.", mid)
+        else:
+            logger.warning("Ignoring unsupported IPC command: %r", command)
 
     @staticmethod
     def _format_speed_short(level: int) -> str:
@@ -1478,7 +1539,10 @@ class MainWindow(QMainWindow):
         self.header.set_connection_state(connected, label, error)
 
     def _on_status_changed(self, status_text: str) -> None:
-        if status_text and self.engine.lights_enabled:
+        is_error_msg = bool(status_text) and (
+            status_text.startswith("Mode error") or "failed" in status_text.lower()
+        )
+        if status_text and (self.engine.lights_enabled or is_error_msg):
             self.lbl_status_banner.setText(status_text)
             self.lbl_status_banner.setVisible(True)
         else:
@@ -1508,9 +1572,19 @@ class MainWindow(QMainWindow):
         if hasattr(self, "hotkeys") and self.hotkeys is not None:
             self.hotkeys.stop()
         self.config.save()
-        if self.engine.is_running or self.driver.is_connected:
-            self.engine.stop(turn_off=bool(self.config.get("turn_off_on_exit", False)))
+        self.engine.stop(turn_off=bool(self.config.get("turn_off_on_exit", False)))
         get_internal_keyboard_monitor().stop()
+
+
+def _resolve_ipc_command_from_args(args: argparse.Namespace) -> str:
+    """Map CLI arguments to the IPC command forwarded when an instance is already running."""
+    if args.cmd:
+        return str(args.cmd).upper()
+    if args.profile:
+        return f"PROFILE:{args.profile}"
+    if args.mode:
+        return f"MODE:{args.mode}"
+    return "SHOW"
 
 
 def main() -> int:
@@ -1519,7 +1593,19 @@ def main() -> int:
         "--mode",
         type=str,
         default=None,
-        help="Optional initial lighting mode ID (e.g., static, smooth_wave).",
+        help="Set lighting mode ID (e.g., static, smooth_wave, breathing_glow).",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=PROFILE_IDS,
+        default=None,
+        help="Switch to a saved profile (profile_1 .. profile_4).",
+    )
+    parser.add_argument(
+        "--cmd",
+        choices=("on", "off", "toggle", "show"),
+        default=None,
+        help="Control lighting state via CLI (forwarded to running instance via local IPC).",
     )
     parser.add_argument(
         "--minimized",
@@ -1528,10 +1614,11 @@ def main() -> int:
     )
     args, qt_args = parser.parse_known_args()
 
-    # Single-instance guard: if already running, send SHOW to 127.0.0.1:49152 and exit immediately
+    # Single-instance guard: if already running, forward CLI command (or SHOW) via 127.0.0.1:49152
+    ipc_cmd = _resolve_ipc_command_from_args(args)
     instance_guard = SingleInstanceGuard()
-    if not instance_guard.acquire():
-        logger.info("Existing instance running in background — sent SHOW command and exiting.")
+    if not instance_guard.acquire(initial_command=ipc_cmd):
+        logger.info("Existing instance running in background — sent %s command and exiting.", ipc_cmd)
         return 0
 
     app = QApplication([sys.argv[0], *qt_args])
@@ -1544,10 +1631,13 @@ def main() -> int:
     app_icon = load_app_icon()
     app.setWindowIcon(app_icon)
 
+    power_override = args.cmd if args.cmd in ("on", "off", "toggle") else None
     window = MainWindow(
         app_icon=app_icon,
         fonts=fonts,
         initial_mode_override=args.mode,
+        initial_profile_override=args.profile,
+        initial_power_override=power_override,
         instance_guard=instance_guard,
     )
     app.aboutToQuit.connect(window.shutdown_cleanly)
@@ -1557,10 +1647,11 @@ def main() -> int:
     sig_timer.start(250)
     sig_timer.timeout.connect(lambda: None)
 
-    if not args.minimized:
+    start_hidden = args.minimized or (args.cmd in ("on", "off", "toggle"))
+    if not start_hidden:
         window.show()
     else:
-        logger.info("Started silently in background (--minimized). Re-launch app to show GUI.")
+        logger.info("Started silently in background. Re-launch app to show GUI.")
 
     return app.exec()
 

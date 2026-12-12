@@ -29,17 +29,40 @@ IPC_PORT = 49152
 ERROR_ALREADY_EXISTS = 183
 
 
+SUPPORTED_IPC_VERBS = {"SHOW", "ON", "OFF", "TOGGLE", "PROFILE", "MODE"}
+
+
+def parse_ipc_command(raw: str) -> tuple[str, str] | None:
+    """Parse an incoming IPC line into (VERB, ARG) or return None if invalid."""
+    text = raw.strip()
+    if not text:
+        return None
+    if ":" in text:
+        verb, arg = text.split(":", 1)
+        verb = verb.strip().upper()
+        arg = arg.strip()
+        if verb in ("PROFILE", "MODE") and arg:
+            return verb, arg
+        return None
+    verb = text.upper()
+    if verb in ("SHOW", "ON", "OFF", "TOGGLE"):
+        return verb, ""
+    return None
+
+
 class SingleInstanceGuard:
-    """Ensures a single background instance and wakes its GUI on secondary launches."""
+    """Ensures a single background instance and routes IPC commands on secondary launches."""
 
     def __init__(
         self,
         on_show_requested: Callable[[], None] | None = None,
+        on_command_requested: Callable[[str], None] | None = None,
         mutex_name: str = MUTEX_NAME,
         host: str = IPC_HOST,
         port: int = IPC_PORT,
     ) -> None:
         self._on_show_requested = on_show_requested
+        self._on_command_requested = on_command_requested
         self._mutex_name = mutex_name
         self._host = host
         self._port = int(port)
@@ -53,16 +76,30 @@ class SingleInstanceGuard:
     def set_show_callback(self, callback: Callable[[], None]) -> None:
         self._on_show_requested = callback
 
-    def notify_existing_instance(self) -> bool:
-        """Connect to the primary instance on 127.0.0.1:port and send SHOW."""
+    def set_command_callback(self, callback: Callable[[str], None]) -> None:
+        self._on_command_requested = callback
+
+    def send_command(self, command: str = "SHOW") -> bool:
+        """Connect to the primary instance on 127.0.0.1:port and send a single IPC command."""
+        parsed = parse_ipc_command(command)
+        if parsed is None:
+            logger.warning("Refusing to send invalid IPC command: %r", command)
+            return False
+        payload = f"{parsed[0]}:{parsed[1]}\n" if parsed[1] else f"{parsed[0]}\n"
         try:
             with socket.create_connection((self._host, self._port), timeout=0.6) as sock:
-                sock.sendall(b"SHOW\n")
-            logger.info("Sent SHOW command to existing instance on %s:%d.", self._host, self._port)
-            return True
+                sock.settimeout(0.6)
+                sock.sendall(payload.encode("utf-8"))
+                reply = sock.recv(32).decode("utf-8", errors="ignore").strip().upper()
+            logger.info("Sent %s command to existing instance on %s:%d (reply=%s).", payload.strip(), self._host, self._port, reply or "none")
+            return reply in ("", "OK")
         except OSError as exc:
-            logger.debug("Could not reach existing instance socket (%s:%d): %s", self._host, self._port, exc)
+            logger.warning("Could not reach existing instance socket (%s:%d): %s", self._host, self._port, exc)
             return False
+
+    def notify_existing_instance(self, command: str = "SHOW") -> bool:
+        """Backward-compatible wrapper around `send_command`."""
+        return self.send_command(command)
 
     def _acquire_os_mutex(self) -> bool:
         """Acquire Windows Named Mutex. Returns False if ERROR_ALREADY_EXISTS."""
@@ -97,14 +134,14 @@ class SingleInstanceGuard:
             finally:
                 self._mutex_handle = None
 
-    def acquire(self) -> bool:
+    def acquire(self, initial_command: str = "SHOW") -> bool:
         """
         Try to become the primary instance and bind the local IPC socket.
         Returns True if primary; returns False if another instance is already running
-        (after signaling it with `"SHOW"`).
+        (after signaling it with `initial_command`, defaulting to `"SHOW"`).
         """
         if not self._acquire_os_mutex():
-            self.notify_existing_instance()
+            self.send_command(initial_command)
             return False
 
         # Bind lightweight local-only IPC socket on 127.0.0.1:49152
@@ -149,12 +186,19 @@ class SingleInstanceGuard:
 
             try:
                 conn.settimeout(0.5)
-                data = conn.recv(64)
-                cmd = data.decode("utf-8", errors="ignore").strip().upper()
-                if cmd == "SHOW" and not self._stop_event.is_set():
-                    cb = self._on_show_requested
-                    if cb is not None:
-                        cb()
+                data = conn.recv(128)
+                raw = data.decode("utf-8", errors="ignore")
+                parsed = parse_ipc_command(raw)
+                if parsed is None:
+                    conn.sendall(b"ERR\n")
+                elif not self._stop_event.is_set():
+                    verb, arg = parsed
+                    normalized = f"{verb}:{arg}" if arg else verb
+                    if verb == "SHOW" and self._on_show_requested is not None:
+                        self._on_show_requested()
+                    elif self._on_command_requested is not None:
+                        self._on_command_requested(normalized)
+                    conn.sendall(b"OK\n")
             except Exception as exc:
                 logger.debug("IPC client handling error: %s", exc)
             finally:

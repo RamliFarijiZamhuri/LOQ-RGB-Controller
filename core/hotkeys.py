@@ -70,6 +70,7 @@ class GlobalHotkeyManager:
         self._thread_id: int = 0
         self._running: bool = False
         self._registered_ids: set[int] = set()
+        self._failed_hotkeys: list[str] = []
         self._ready_event = threading.Event()
         self._last_fire: dict[int, float] = {}
 
@@ -78,6 +79,16 @@ class GlobalHotkeyManager:
         with self._lock:
             return self._running and self._thread is not None and self._thread.is_alive()
 
+    @property
+    def registered_ids(self) -> set[int]:
+        with self._lock:
+            return set(self._registered_ids)
+
+    @property
+    def failed_hotkeys(self) -> list[str]:
+        with self._lock:
+            return list(self._failed_hotkeys)
+
     def start(self) -> bool:
         if sys.platform != "win32":
             logger.warning("Win32 RegisterHotKey is only supported on Windows.")
@@ -85,10 +96,11 @@ class GlobalHotkeyManager:
 
         with self._lock:
             if self._running and self._thread is not None and self._thread.is_alive():
-                return True
+                return bool(self._registered_ids)
             self._running = True
             self._ready_event.clear()
             self._registered_ids.clear()
+            self._failed_hotkeys.clear()
             self._last_fire.clear()
 
             thread = threading.Thread(
@@ -100,7 +112,7 @@ class GlobalHotkeyManager:
             thread.start()
 
         self._ready_event.wait(timeout=2.0)
-        return self.is_running
+        return self.is_running and bool(self.registered_ids)
 
     def stop(self) -> None:
         with self._lock:
@@ -183,6 +195,7 @@ class GlobalHotkeyManager:
         )
 
         registered: list[int] = []
+        failed: list[str] = []
         try:
             for hk_id, vk, label in hotkey_defs:
                 ok = user32.RegisterHotKey(None, hk_id, HOTKEY_MODIFIERS, vk)
@@ -190,10 +203,17 @@ class GlobalHotkeyManager:
                     registered.append(hk_id)
                 else:
                     err = ctypes.get_last_error()
+                    failed.append(f"{label} (err={err})")
                     logger.warning("RegisterHotKey failed for %s (ID=%d, err=%d).", label, hk_id, err)
 
             with self._lock:
                 self._registered_ids = set(registered)
+                self._failed_hotkeys = failed
+
+            if not registered:
+                logger.error("No Win32 global hotkeys could be registered (%s); stopping hotkey thread.", ", ".join(failed))
+                self._ready_event.set()
+                return
 
             logger.info(
                 "Win32 RegisterHotKey active (IDs=%s): Ctrl+Alt+Space (Cycle/Off), "

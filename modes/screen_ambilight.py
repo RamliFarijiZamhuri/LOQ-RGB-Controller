@@ -144,7 +144,7 @@ class ScreenAmbilightMode(BaseMode):
 
     def render(self, ctx: RenderContext) -> list[RGB]:
         # Capture cadence scales gently with Speed slider: ~6 Hz (slow/light) .. ~14 Hz (snappy)
-        # Engine's 25 FPS exponential smoother interpolates between captures effortlessly!
+        # Engine's configurable 15–60 FPS exponential smoother interpolates between captures effortlessly.
         capture_hz = 5.5 + ctx.speed * 3.0
         interval = 1.0 / max(4.0, min(15.0, capture_hz))
 

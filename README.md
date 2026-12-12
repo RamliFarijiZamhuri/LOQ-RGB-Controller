@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.1.0-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.2.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -23,14 +23,14 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
 
-### Didukung / Kompatibel (Khusus Lenovo 4-Zone RGB ITE)
+### Status Kompatibilitas (Khusus Lenovo 4-Zone RGB ITE)
 
 | Seri Laptop | Status | Keterangan |
 | :--- | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Teruji Langsung | Terverifikasi 60 FPS pada `ITE Device(8295)` (`VID 0x048D / PID 0xC993`). |
-| **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Kompatibel (Auto-Detect) | Menggunakan chip ITE 4-Zone (`VID 0x048D`) dengan protokol `0xCC 0x16` yang sama; PID terdeteksi otomatis. |
-| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Kompatibel (Auto-Detect) | Cocok selama menggunakan controller ITE 4-Zone standar Lenovo (`VID 0x048D`, `Usage Page 0xFF89`, `Usage 0x00CC`). |
-| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Kompatibel (Auto-Detect) | Cocok pada varian RGB 4-Zone yang menggunakan chip ITE (`VID 0x048D`). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik dengan controller `ITE Device(8295)` (`VID 0x048D / PID 0xC993`), target refresh rate 15–60 FPS. |
+| **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok bila memakai chip ITE 4-Zone (`VID 0x048D`, `0xFF89/0x00CC`) dengan protokol `0xCC 0x16`; PID dideteksi otomatis. |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
 
 ### TIDAK Didukung
 
@@ -39,11 +39,18 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 - **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
 
 > [!TIP]
-> **Cara Cek Cepat di Laptop Lenovo Anda:** Buka aplikasi (atau jalankan `.\.venv\Scripts\python.exe test_hardware.py`). Jika indikator di pojok kanan atas langsung menyala hijau (**`ITE 8295`**), berarti laptop Anda **100% kompatibel**!
+> **Cara Cek Cepat di Laptop Lenovo Anda:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` atau buka aplikasi. Jika indikator di pojok kanan atas menyala hijau dengan label controller ITE terdeteksi dan 4 zona lampu merespons, berarti protokol 4-Zone laptop Anda cocok.
 
 ---
 
-## Apa yang Baru di v1.1.0
+## Apa yang Baru di v1.2.0
+
+- **Kontrol CLI Harian via IPC Lokal** — Kini mendukung `--cmd on`, `--cmd off`, `--cmd toggle`, `--profile profile_1..4`, dan `--mode <mode_id>` yang langsung diteruskan ke instance background aktif lewat socket lokal `127.0.0.1:49152`.
+- **Hardening Keandalan HID, Engine, Config, & Plugin** — Kegagalan perintah HID (`send_feature_report` / `turn_off`), error `render()` mode, dan kegagalan registrasi hotkey kini terlihat jelas di log/status; file `config.json` korup otomatis di-backup (`config.json.corrupt.bak`) dan field rusak divalidasi per-field tanpa menghapus profil/favorit pengguna; plugin eksternal rusak, duplikat, atau `mode_id` reserved (`off`) diisolasi bersih.
+- **Automated Unit Tests & GitHub Actions CI/Release** — 20 unit test otomatis (`unittest`, HID di-mock) serta workflow `.github/workflows/ci.yml` dan `.github/workflows/release.yml` (build otomatis `--onedir` `.zip` + `--onefile` `.exe` + `SHA256SUMS.txt`).
+- **Indikator Controller Dinamis & Dokumentasi Akurat** — Badge status header kini menampilkan model/PID ITE yang terdeteksi secara aktual, dan tabel kompatibilitas membedakan tegas perangkat **Teruji Langsung** dari **Diperkirakan Kompatibel *(Belum Diuji Fisik)***.
+
+### Ringkasan v1.1.0
 
 - **20 Mode Pencahayaan Bawaan (12 Mode Baru)** — Ditambahkan **Breathing Glow** (kurva sinus + gamma correction `2.2`), **WPM Heatmap**, **Campfire**, **Lightning Storm**, **Heartbeat**, **Matrix Pulse**, **Starlight**, **Police Strobe**, **Glitch Cyber**, **Party Burst**, **Meteor Shower**, dan **Dual Clash**.
 - **Desain Storm Grey Matte & Animasi Interaktif** — Antarmuka PySide6 bertema sasis matte **Lenovo LOQ Storm Grey** dengan dek `Live preview` miniatur keyboard LOQ 15IRX9, pratinjau animasi RGB langsung saat hover di tiap kartu mode, *click ripple*, *flowing palette swatches*, angka metrik *tweened*, kontrol *sliding segmented*, dan **keycap fisik interaktif** yang ikut tertekan saat shortcut dipicu.
@@ -205,32 +212,56 @@ Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespo
 .\.venv\Scripts\python.exe test_hardware.py
 ```
 
-### 3. Jalankan Aplikasi GUI
+### 3. Jalankan Aplikasi GUI & Kontrol CLI (IPC)
 ```powershell
-# Normal (menampilkan jendela GUI)
+# Normal (menampilkan jendela GUI, atau memunculkan jendela yang sudah berjalan)
 .\.venv\Scripts\python.exe main.py
 
 # Mode senyap penuh di background (tanpa taskbar / system tray)
 .\.venv\Scripts\python.exe main.py --minimized
 
-# Langsung membuka mode tertentu
+# Kontrol cepat lewat CLI (otomatis diteruskan ke instance yang sedang berjalan via IPC lokal)
+.\.venv\Scripts\python.exe main.py --cmd on
+.\.venv\Scripts\python.exe main.py --cmd off
+.\.venv\Scripts\python.exe main.py --cmd toggle
+.\.venv\Scripts\python.exe main.py --profile profile_2
 .\.venv\Scripts\python.exe main.py --mode breathing_glow
 ```
+Perintah CLI yang sama juga berfungsi langsung pada `LOQ-RGB-Controller.exe` (mis. `LOQ-RGB-Controller.exe --cmd toggle`).
 
 ---
 
-## Build Standalone `.exe` (PyInstaller)
+## Build Executable Windows (PyInstaller)
 
-File [build_exe.spec](build_exe.spec) sudah menyertakan folder `assets/` (ikon + font lokal) dan mengecualikan modul Qt berat (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, dll.) sehingga menghasilkan 1 file `.exe` ringan:
+Tersedia dua konfigurasi PyInstaller yang keduanya menyertakan folder `assets/` (ikon + font lokal `Montserrat`), seluruh 20 mode bawaan (`collect_submodules("modes")`), dan mengecualikan modul Qt berat (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, dll.):
 
+1. **Fast Startup (`--onedir`, direkomendasikan untuk pemakaian harian)** via [`build.spec`](build.spec):
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
-.\.venv\Scripts\pyinstaller.exe --clean --noconfirm build_exe.spec
+.\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm build.spec
 ```
+Hasil build tersedia di `dist\LOQ-RGB-Controller\` (`LOQ-RGB-Controller.exe` + `_internal\`).
 
+2. **Portable Single-File (`--onefile`)** via [`build_exe.spec`](build_exe.spec):
+```powershell
+.\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm build_exe.spec
+```
 Hasil build tersedia di `dist\LOQ-RGB-Controller.exe`.
 
-> **Tips Pemakaian Harian:** Salin `dist\LOQ-RGB-Controller.exe` ke folder permanen di drive `C:` (misalnya `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\`), jalankan sekali, lalu aktifkan toggle **`Start with Windows`**.
+> **Tips Pemakaian Harian:** Salin isi `dist\LOQ-RGB-Controller\` ke folder permanen di drive `C:` (misalnya `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\`), jalankan `LOQ-RGB-Controller.exe` sekali, lalu aktifkan toggle **`Start with Windows`**.
+
+---
+
+## Automated Tests & CI
+
+Jalankan seluruh unit test (HID di-mock, tidak memerlukan keyboard fisik terpasang):
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Workflow GitHub Actions tersedia di `.github/workflows/`:
+- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall`, unit test, dan verifikasi build PyInstaller Windows (`build.spec`) termasuk pengecekan aset, font, dan 20 mode bawaan.
+- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test, membangun paket `--onedir` (`.zip`) dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` ke GitHub Release.
 
 ---
 

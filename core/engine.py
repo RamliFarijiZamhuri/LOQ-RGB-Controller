@@ -35,8 +35,8 @@ from modes.base import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_HARDWARE_FPS = 60.0   # 60 FPS (~16.7 ms) — verified 0.92 ms avg / 0 errors on ITE 8295
-MIN_CHANNEL_DIFF = 2          # Skip HID report if max RGB channel delta < 2 (creamy 60 FPS gradients)
+DEFAULT_HARDWARE_FPS = 60.0   # Default target refresh rate (~16.7 ms/frame; configurable 15–60 FPS)
+MIN_CHANNEL_DIFF = 2          # Skip HID report if max RGB channel delta < 2 (4 at < 30 FPS)
 PALETTE_CROSSFADE_SEC = 0.35  # Smooth blend duration when user switches Color Palette
 SLEEP_GAP_THRESHOLD_SEC = 1.0 # Tick gap > 1s indicates wake from Windows Sleep/Modern Standby
 
@@ -162,6 +162,7 @@ class RGBEngine:
         self._last_preview_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._last_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
         self._last_connected_state: bool | None = None
+        self._last_notified_error: str | None = None
         self._last_status_text: str = ""
 
         self._on_frame: FrameCallback | None = None
@@ -260,7 +261,7 @@ class RGBEngine:
 
             self._stop_worker_locked()
 
-            if old_mode is not None and (old_mode is not next_mode or not was_lights_on):
+            if old_mode is not None and was_lights_on:
                 try:
                     old_mode.on_deactivate()
                 except Exception as exc:
@@ -298,8 +299,9 @@ class RGBEngine:
 
             with self._state_lock:
                 mode = self._active_mode
+                lights_on = self._lights_enabled
 
-            if mode is not None:
+            if mode is not None and lights_on:
                 self._spawn_worker_locked(mode)
             logger.info(
                 "RGBEngine started at %.1f FPS (%.0f ms/frame) | Speed=%d/4, Brightness=%d/4.",
@@ -316,9 +318,10 @@ class RGBEngine:
 
             with self._state_lock:
                 active = self._active_mode
+                was_lights_on = self._lights_enabled
                 self._active_mode = None
 
-            if active is not None:
+            if active is not None and was_lights_on:
                 try:
                     active.on_deactivate()
                 except Exception as exc:
@@ -326,9 +329,13 @@ class RGBEngine:
 
             if turn_off and self._driver.is_connected:
                 try:
-                    self._driver.turn_off()
+                    if not self._driver.turn_off(auto_reconnect=False):
+                        logger.warning(
+                            "Failed to turn off LEDs on shutdown: %s",
+                            self._driver.last_error or "HID write failed",
+                        )
                 except Exception as exc:
-                    logger.debug("Failed to turn off LEDs on shutdown: %s", exc)
+                    logger.warning("Failed to turn off LEDs on shutdown: %s", exc)
 
             self._driver.close()
             logger.info("RGBEngine stopped cleanly.")
@@ -416,15 +423,26 @@ class RGBEngine:
                 # Send true Hardware Off report (byte[2]=0x00, byte[4]=0x00, RGB=0)
                 black_phys: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
                 black_virt = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
-                self._driver.turn_off(auto_reconnect=True)
+                turned_off = self._driver.turn_off(auto_reconnect=True)
                 self._last_hw_write_time = time.perf_counter()
 
+                if turned_off:
+                    status_msg = "LEDs Off (Engine Paused)"
+                    logger.info("Engine paused — LEDs turned OFF (0, 0, 0).")
+                else:
+                    err_detail = self._driver.last_error or "HID write failed"
+                    status_msg = f"LEDs Off failed ({err_detail})"
+                    logger.warning("Engine paused, but HID Hardware Off failed: %s", err_detail)
+
                 with self._state_lock:
-                    self._last_sent_zones = black_phys
+                    self._last_sent_zones = black_phys if turned_off else None
+                    self._last_sent_speed = None
                     self._last_preview_zones = black_phys
                     self._last_virtual_zones = black_virt
                     self._smooth_initialized = False
-                    self._last_status_text = "LEDs Off (Engine Paused)"
+                    self._last_status_text = status_msg
+
+                self._notify_connection(force=not turned_off)
 
                 if on_frame is not None:
                     try:
@@ -438,11 +456,9 @@ class RGBEngine:
                         pass
                 if on_status is not None:
                     try:
-                        on_status("LEDs Off (Engine Paused)")
+                        on_status(status_msg)
                     except Exception:
                         pass
-
-                logger.info("Engine paused — LEDs turned OFF (0, 0, 0).")
             else:
                 # Resume active mode cleanly
                 if active is not None:
@@ -451,6 +467,8 @@ class RGBEngine:
                     except Exception as exc:
                         logger.error("Error reactivating mode on Resume: %s", exc)
                     with self._state_lock:
+                        self._last_sent_zones = None
+                        self._last_sent_speed = None
                         self._force_send = True
                         self._last_status_text = ""
                     if self._running:
@@ -479,21 +497,30 @@ class RGBEngine:
         Forces HID reconnect, clears frame-diffing cache, and re-applies the current
         lighting state (or re-sends Hardware Off if lights are turned Off).
         """
-        logger.info("System resume detected — reconnecting ITE HID handle & refreshing state.")
-        connected = self._driver.force_reconnect()
-        with self._state_lock:
-            lights_on = self._lights_enabled
-            self._last_sent_zones = None
-            self._last_sent_speed = None
-            self._force_send = True
-            self._wake_event.set()
-
-        if not lights_on and connected:
-            self._driver.turn_off(auto_reconnect=True)
+        with self._lifecycle_lock:
+            if not self._running:
+                return
+            logger.info("System resume detected — reconnecting ITE HID handle & refreshing state.")
+            connected = self._driver.force_reconnect()
             with self._state_lock:
-                self._last_sent_zones = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
+                lights_on = self._lights_enabled
+                self._last_sent_zones = None
+                self._last_sent_speed = None
+                self._force_send = True
+                self._wake_event.set()
 
-        self._notify_connection(force=True)
+            if not lights_on and connected:
+                turned_off = self._driver.turn_off(auto_reconnect=True)
+                if turned_off:
+                    with self._state_lock:
+                        self._last_sent_zones = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
+                else:
+                    logger.warning(
+                        "System resume Hardware Off write failed: %s",
+                        self._driver.last_error or "HID write failed",
+                    )
+
+            self._notify_connection(force=True)
 
     # -------------------------------------------------------- Math & Smoothing
 
@@ -567,13 +594,15 @@ class RGBEngine:
 
     def _notify_connection(self, force: bool = False) -> None:
         connected = self._driver.is_connected
-        if not force and connected == self._last_connected_state:
+        err = self._driver.last_error
+        if not force and connected == self._last_connected_state and err == self._last_notified_error:
             return
         self._last_connected_state = connected
+        self._last_notified_error = err
         cb = self._on_connection_changed
         if cb is not None:
             try:
-                cb(connected, self._driver.device_info, self._driver.last_error)
+                cb(connected, self._driver.device_info, err)
             except Exception as exc:
                 logger.debug("Connection callback error: %s", exc)
 
@@ -583,6 +612,8 @@ class RGBEngine:
         mode_start = time.perf_counter()
         prev_time = mode_start
         next_tick = mode_start
+        last_render_err_msg: str | None = None
+        last_render_err_log_time: float = 0.0
 
         while not stop_event.is_set():
             frame_start = time.perf_counter()
@@ -634,6 +665,7 @@ class RGBEngine:
                 palette_colors=get_palette(palette_name),
             )
 
+            render_error_text: str | None = None
             if lights_on:
                 try:
                     raw_output = mode.render(ctx)
@@ -648,18 +680,31 @@ class RGBEngine:
                         unscaled_virtual = upsample_4_to_24(unscaled_physical)
                     else:
                         raise ValueError(f"Mode render() must return 4 or 24 RGB tuples, got {n_zones}.")
+                    if last_render_err_msg is not None:
+                        logger.info("Mode '%s' render recovered.", mode.mode_id)
+                        last_render_err_msg = None
                 except Exception as exc:
-                    logger.error("Mode '%s' render failed: %s", mode.mode_id, exc)
+                    err_str = f"{type(exc).__name__}: {exc}"
+                    now_err = time.perf_counter()
+                    if err_str != last_render_err_msg or (now_err - last_render_err_log_time) >= 5.0:
+                        logger.error("Mode '%s' render failed: %s", mode.mode_id, err_str)
+                        last_render_err_msg = err_str
+                        last_render_err_log_time = now_err
+                    render_error_text = f"Mode error ({mode.name}): {exc}"
                     unscaled_physical = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
                     unscaled_virtual = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
             else:
                 unscaled_physical = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
                 unscaled_virtual = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
 
-            try:
-                status_text = mode.get_status_text()
-            except Exception:
-                status_text = ""
+            if render_error_text is not None:
+                status_text = render_error_text
+            else:
+                try:
+                    status_text = mode.get_status_text()
+                except Exception as exc:
+                    logger.debug("Mode '%s' get_status_text failed: %s", mode.mode_id, exc)
+                    status_text = ""
             if status_text != self._last_status_text:
                 self._last_status_text = status_text
                 if on_status is not None:

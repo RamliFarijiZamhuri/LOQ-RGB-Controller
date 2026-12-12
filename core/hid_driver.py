@@ -4,8 +4,8 @@ Thread-safe persistent USB HID driver for Lenovo LOQ / Legion 4-Zone ITE RGB key
 Design guarantees:
 - Opens the HID device handle ONCE at initialization (never open/close per frame).
 - Serializes all HID I/O with a strict `threading.Lock()` so concurrent reports never collide.
-- Enforces driver-level minimum write spacing (~85 ms) and duplicate packet suppression
-  so the ITE 8295 MCU is never flooded during rapid hotkey/slider/mode transitions.
+- Enforces driver-level minimum write spacing (synced dynamically to engine FPS, default ~14 ms at 60 FPS)
+  and duplicate packet suppression so the ITE MCU is never flooded during rapid hotkey/slider/mode transitions.
 - Exact 33-byte Feature Report layout:
     Active (lit):
       byte[0]     = 0xCC (Report ID)
@@ -130,11 +130,7 @@ class ITEKeyboardDriver:
     def discover_devices() -> list[DeviceInfo]:
         """Enumerate all matching ITE 4-zone RGB HID interfaces (never hardcodes PID)."""
         matches: list[DeviceInfo] = []
-        try:
-            devices = hid.enumerate(VENDOR_ID, 0)
-        except Exception as exc:
-            logger.error("HID enumeration failed: %s", exc)
-            return matches
+        devices = hid.enumerate(VENDOR_ID, 0)
 
         for info in devices:
             if (
@@ -225,7 +221,13 @@ class ITEKeyboardDriver:
             return False
         self._last_connect_attempt = now
 
-        candidates = self.discover_devices()
+        try:
+            candidates = self.discover_devices()
+        except Exception as exc:
+            self._last_error = f"HID enumeration failed: {exc}"
+            logger.error("HID enumeration failed: %s", exc)
+            return False
+
         if not candidates:
             self._last_error = (
                 f"Device not found (VID 0x{VENDOR_ID:04X}, "
@@ -317,10 +319,12 @@ class ITEKeyboardDriver:
                 try:
                     assert self._device is not None
                     written = self._device.send_feature_report(packet)
-                    if written >= 0:
-                        self._last_write_time = time.monotonic()
-                        self._last_packet = packet
-                        return True
+                    if written < 0:
+                        raise OSError("HID retry send_feature_report returned negative length.")
+                    self._last_write_time = time.monotonic()
+                    self._last_packet = packet
+                    self._last_error = None
+                    return True
                 except Exception as retry_exc:
                     logger.warning("HID retry failed: %s", retry_exc)
                     self._last_error = str(retry_exc)

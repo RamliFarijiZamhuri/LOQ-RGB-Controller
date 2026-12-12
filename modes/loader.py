@@ -11,11 +11,14 @@ Designed to work identically in:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import inspect
 import logging
+import sys
 import types
 from pathlib import Path
+from typing import Sequence
 
 from core.paths import get_modes_search_dirs
 from modes.base import BaseMode
@@ -23,6 +26,7 @@ from modes.base import BaseMode
 logger = logging.getLogger(__name__)
 
 SKIP_FILENAMES = {"__init__.py", "base.py", "loader.py"}
+RESERVED_MODE_IDS = {"off"}
 
 
 def _extract_mode_classes(module: types.ModuleType) -> list[type[BaseMode]]:
@@ -39,29 +43,46 @@ def _extract_mode_classes(module: types.ModuleType) -> list[type[BaseMode]]:
     return found
 
 
-def _load_module_from_file(py_file: Path) -> types.ModuleType | None:
-    """Safely import a standalone Python plugin file from disk."""
-    mod_name = f"loq_plugin_{py_file.stem}"
+def _load_module_from_file(py_file: Path, errors: list[str] | None = None) -> types.ModuleType | None:
+    """Safely import a standalone Python plugin file from disk with unique module name."""
+    path_hash = hashlib.sha1(str(py_file.resolve()).encode("utf-8", errors="replace")).hexdigest()[:10]
+    mod_name = f"loq_plugin_{py_file.stem}_{path_hash}"
     try:
         spec = importlib.util.spec_from_file_location(mod_name, str(py_file))
         if spec is None or spec.loader is None:
-            logger.warning("Cannot build import spec for plugin: %s", py_file)
+            msg = f"Cannot build import spec for plugin: {py_file}"
+            logger.warning(msg)
+            if errors is not None:
+                errors.append(msg)
             return None
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        sys.modules[mod_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop(mod_name, None)
+            raise
         return module
     except Exception as exc:
-        logger.error("Failed to load plugin '%s': %s", py_file, exc)
+        msg = f"Failed to load plugin '{py_file}': {type(exc).__name__}: {exc}"
+        logger.error(msg)
+        if errors is not None:
+            errors.append(msg)
         return None
 
 
-def discover_modes() -> list[BaseMode]:
+def discover_modes(
+    search_dirs: Sequence[Path] | None = None,
+    errors: list[str] | None = None,
+) -> list[BaseMode]:
     """
     Discover, instantiate, deduplicate, and sort all available RGB mode plugins.
+    Broken, reserved, or duplicate external plugins are logged clearly and skipped
+    without crashing the application.
     """
     from modes import BUILTIN_MODE_MODULES
 
-    discovered_classes: dict[str, type[BaseMode]] = {}
+    discovered_classes: dict[str, tuple[type[BaseMode], str]] = {}
     builtin_stems: set[str] = set()
 
     # 1. Load built-in compiled modes (guaranteed to work in PyInstaller frozen builds)
@@ -69,11 +90,14 @@ def discover_modes() -> list[BaseMode]:
         stem = mod.__name__.rsplit(".", 1)[-1]
         builtin_stems.add(stem)
         for cls in _extract_mode_classes(mod):
-            mode_id = cls.mode_id or cls.__name__.lower()
-            discovered_classes[mode_id] = cls
+            mode_id = (cls.mode_id or cls.__name__.lower()).strip()
+            discovered_classes[mode_id] = (cls, f"built-in:{mod.__name__}")
 
     # 2. Dynamically scan `modes/` (dev or bundled via --add-data) and external `plugins/`
-    for search_dir in get_modes_search_dirs():
+    dirs_to_scan = list(search_dirs) if search_dirs is not None else get_modes_search_dirs()
+    for search_dir in dirs_to_scan:
+        if not search_dir.is_dir():
+            continue
         is_builtin_modes_dir = search_dir.name == "modes"
         for py_file in sorted(search_dir.glob("*.py")):
             if py_file.name in SKIP_FILENAMES or py_file.name.startswith("_"):
@@ -82,31 +106,51 @@ def discover_modes() -> list[BaseMode]:
             if is_builtin_modes_dir and py_file.stem in builtin_stems:
                 continue
 
-            ext_mod = _load_module_from_file(py_file)
+            ext_mod = _load_module_from_file(py_file, errors=errors)
             if ext_mod is None:
                 continue
 
-            for cls in _extract_mode_classes(ext_mod):
-                mode_id = cls.mode_id or cls.__name__.lower()
-                if mode_id in discovered_classes:
-                    logger.info(
-                        "Skipping duplicate plugin mode_id '%s' from %s.",
-                        mode_id,
-                        py_file,
-                    )
+            extracted = _extract_mode_classes(ext_mod)
+            if not extracted:
+                msg = f"Plugin '{py_file}' defines no concrete BaseMode subclass; skipped."
+                logger.warning(msg)
+                if errors is not None:
+                    errors.append(msg)
+                continue
+
+            for cls in extracted:
+                mode_id = (cls.mode_id or cls.__name__.lower()).strip()
+                if not mode_id or mode_id.lower() in RESERVED_MODE_IDS:
+                    msg = f"Skipping plugin '{py_file}' with invalid/reserved mode_id '{mode_id}'."
+                    logger.warning(msg)
+                    if errors is not None:
+                        errors.append(msg)
                     continue
-                discovered_classes[mode_id] = cls
+                if mode_id in discovered_classes:
+                    existing_src = discovered_classes[mode_id][1]
+                    msg = (
+                        f"Skipping duplicate plugin mode_id '{mode_id}' from '{py_file}' "
+                        f"(already registered by {existing_src})."
+                    )
+                    logger.warning(msg)
+                    if errors is not None:
+                        errors.append(msg)
+                    continue
+                discovered_classes[mode_id] = (cls, str(py_file))
                 logger.info("Loaded dynamic mode plugin '%s' from %s", mode_id, py_file)
 
     instances: list[BaseMode] = []
-    for mode_id, cls in discovered_classes.items():
+    for mode_id, (cls, source) in discovered_classes.items():
         try:
             inst = cls()
-            if not inst.mode_id:
+            if not inst.mode_id or not inst.mode_id.strip():
                 inst.mode_id = mode_id
             instances.append(inst)
         except Exception as exc:
-            logger.error("Failed to instantiate mode '%s': %s", mode_id, exc)
+            msg = f"Failed to instantiate mode '{mode_id}' ({source}): {type(exc).__name__}: {exc}"
+            logger.error(msg)
+            if errors is not None:
+                errors.append(msg)
 
     instances.sort(key=lambda m: (m.sort_order, m.name.lower()))
     return instances

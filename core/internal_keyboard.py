@@ -365,6 +365,8 @@ class InternalKeyboardMonitor:
         atom = user32.RegisterClassExW(ctypes.byref(wc))
         if not atom:
             logger.error("RegisterClassExW failed (err=%s).", ctypes.get_last_error())
+            with self._lock:
+                self._running = False
             self._ready_event.set()
             return
 
@@ -376,6 +378,8 @@ class InternalKeyboardMonitor:
         if not hwnd:
             logger.error("CreateWindowExW failed (err=%s).", ctypes.get_last_error())
             user32.UnregisterClassW(class_name, hinstance)
+            with self._lock:
+                self._running = False
             self._ready_event.set()
             return
 
@@ -388,6 +392,9 @@ class InternalKeyboardMonitor:
             logger.error("RegisterRawInputDevices failed (err=%s).", ctypes.get_last_error())
             user32.DestroyWindow(hwnd)
             user32.UnregisterClassW(class_name, hinstance)
+            with self._lock:
+                self._running = False
+                self._hwnd = None
             self._ready_event.set()
             return
 

@@ -1,5 +1,5 @@
 """
-LOQ RGB Controller v1.1.0 — Tactile Hardware-Native Widgets (unslop-crafted):
+LOQ RGB Controller v1.2.0 — Tactile Hardware-Native Widgets (unslop-crafted):
 - AppHeaderWidget: Quiet 56px Storm Grey top bar with a flat 4-zone hardware mark, solid
   wordmark, live connection status dot + plain text, crisp refresh button, quiet mono version,
   and a clean 1px hairline divider (zero blobs, zero neon rails, zero looping sparks).
@@ -269,10 +269,26 @@ class LiveStatusIndicator(QWidget):
         self._phase = (self._phase + 0.14) % math.tau
         self.update()
 
+    @staticmethod
+    def _short_device_text(label: str) -> str:
+        """Extract a concise hardware badge label without falsely hardcoding one ITE model."""
+        if not label:
+            return "ITE HID"
+        if "8295" in label:
+            return "ITE 8295"
+        import re
+        m = re.search(r"ITE[^()]*\((\w+)\)", label, re.IGNORECASE)
+        if m:
+            return f"ITE {m.group(1)}"
+        m_pid = re.search(r"PID:(0x[0-9A-Fa-f]+)", label)
+        if m_pid:
+            return f"ITE {m_pid.group(1)}"
+        return "ITE HID"
+
     def set_state(self, connected: bool, label: str, error: str) -> None:
         self._connected = bool(connected)
         if connected:
-            self._text = "ITE 8295"
+            self._text = self._short_device_text(label)
             self._dot_color = QColor(SEMANTIC_OK)
             self.setToolTip(f"Connected: {label}")
             self._search_timer.stop()
@@ -331,7 +347,7 @@ class AppHeaderWidget(QWidget):
 
     reconnect_clicked = Signal()
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.1.0", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.0", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version

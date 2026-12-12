@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
+from core.palettes import PALETTES
 from core.paths import get_config_file
 
 logger = logging.getLogger(__name__)
@@ -100,97 +103,253 @@ def _sanitize_mode_id(mode_id: Any, fallback: str = "breathing_glow") -> tuple[s
     return raw, False
 
 
+def _safe_int(value: Any, default: int, low: int, high: int) -> tuple[int, bool]:
+    """Coerce numeric value safely into [low, high] without throwing on corrupt types."""
+    if isinstance(value, bool):
+        return default, True
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default, True
+    clamped = max(low, min(high, parsed))
+    return clamped, (clamped != value)
+
+
+def _safe_rgb(value: Any, default: list[int]) -> tuple[list[int], bool]:
+    """Validate a 3-channel RGB list/tuple safely."""
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        return list(default), True
+    out: list[int] = []
+    changed = False
+    for idx, ch in enumerate(value):
+        coerced, ch_changed = _safe_int(ch, default[idx], 0, 255)
+        out.append(coerced)
+        if ch_changed:
+            changed = True
+    return out, changed
+
+
+def _safe_static_colors(value: Any, default: list[list[int]]) -> tuple[list[list[int]], bool]:
+    """Validate 4-zone static RGB color list without losing valid entries."""
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return deepcopy(default), True
+    out: list[list[int]] = []
+    changed = False
+    for idx, zone in enumerate(value):
+        rgb, z_changed = _safe_rgb(zone, default[idx])
+        out.append(rgb)
+        if z_changed:
+            changed = True
+    return out, changed
+
+
+def _safe_palette(value: Any, default: str = "Cyberpunk") -> tuple[str, bool]:
+    """Ensure palette name exists in PALETTES."""
+    if isinstance(value, str) and value in PALETTES:
+        return value, False
+    return default, True
+
+
 class ConfigManager:
     """Loads and saves application settings to %APPDATA%/LOQ-RGB-Controller/config.json."""
 
-    def __init__(self) -> None:
-        self._path = get_config_file()
+    def __init__(self, config_path: Path | None = None) -> None:
+        self._path = Path(config_path) if config_path is not None else get_config_file()
         self._data: dict[str, Any] = deepcopy(DEFAULT_CONFIG)
+        self._load_error: str | None = None
         self.load()
 
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    @property
+    def load_error(self) -> str | None:
+        return self._load_error
+
+    def _backup_corrupt_file(self) -> Path | None:
+        """Preserve unreadable/corrupt config.json so user data is never silently destroyed."""
+        if not self._path.exists():
+            return None
+        backup = self._path.with_suffix(".json.corrupt.bak")
+        try:
+            shutil.copy2(self._path, backup)
+            logger.warning("Backed up corrupted config file to %s", backup)
+            return backup
+        except OSError as exc:
+            logger.error("Failed to back up corrupted config file %s: %s", self._path, exc)
+            return None
+
     def load(self) -> dict[str, Any]:
+        self._load_error = None
         if not self._path.exists():
             return self._data
         try:
             with self._path.open("r", encoding="utf-8") as fh:
                 loaded = json.load(fh)
-            if isinstance(loaded, dict):
-                self._data = deepcopy(DEFAULT_CONFIG)
-                self._data.update(loaded)
-                migrated = False
-
-                for key in ("active_mode", "last_active_mode"):
-                    clean_id, changed = _sanitize_mode_id(self._data.get(key), fallback="smooth_wave")
-                    if changed:
-                        self._data[key] = clean_id
-                        migrated = True
-
-                # Ensure all 4 profiles exist cleanly without overwriting user customizations
-                profiles = self._data.get("profiles")
-                if not isinstance(profiles, dict):
-                    profiles = {}
-                    migrated = True
-                merged_profiles: dict[str, dict[str, Any]] = {}
-                for pid, defaults in DEFAULT_PROFILES.items():
-                    entry = deepcopy(defaults)
-                    if isinstance(profiles.get(pid), dict):
-                        entry.update(profiles[pid])
-                    clean_pmode, p_changed = _sanitize_mode_id(entry.get("mode"), fallback=defaults["mode"])
-                    if p_changed:
-                        entry["mode"] = clean_pmode
-                        migrated = True
-                    entry["brightness"] = max(1, min(4, int(entry.get("brightness", 4))))
-                    entry["speed"] = max(1, min(4, int(entry.get("speed", 4))))
-                    entry["smoothness"] = max(0, min(100, int(entry.get("smoothness", 55))))
-                    merged_profiles[pid] = entry
-                self._data["profiles"] = merged_profiles
-
-                # Migrate pre-v2 (0..100 sliders) or v2 -> v3 (seed profile_1 from current mode)
-                ver = int(self._data.get("config_version", 1))
-                if ver < 2:
-                    self._data["brightness"] = 4
-                    self._data["speed"] = 4
-                    self._data["reactive_base_glow"] = False
-                    migrated = True
-                if ver < CURRENT_CONFIG_VERSION:
-                    cur_mode = str(self._data.get("last_active_mode") or self._data.get("active_mode") or "ripple_type")
-                    if cur_mode != "off":
-                        self._data["profiles"]["profile_1"]["mode"] = cur_mode
-                        self._data["profiles"]["profile_1"]["palette"] = str(self._data.get("palette", "Cyberpunk"))
-                        self._data["profiles"]["profile_1"]["speed"] = max(1, min(4, int(self._data.get("speed", 4))))
-                        self._data["profiles"]["profile_1"]["brightness"] = max(1, min(4, int(self._data.get("brightness", 4))))
-                        self._data["profiles"]["profile_1"]["smoothness"] = max(0, min(100, int(self._data.get("smoothness", 55))))
-                    if str(self._data.get("active_mode", "")).lower() == "off":
-                        self._data["active_profile"] = "off"
-                    else:
-                        self._data["active_profile"] = "profile_1"
-                    self._data["config_version"] = CURRENT_CONFIG_VERSION
-                    migrated = True
-
-                # Sanitize numeric bounds & favorites list
-                self._data["brightness"] = max(1, min(4, int(self._data.get("brightness", 4))))
-                self._data["speed"] = max(1, min(4, int(self._data.get("speed", 4))))
-                self._data["smoothness"] = max(0, min(100, int(self._data.get("smoothness", 55))))
-                self._data["fps"] = max(10, min(60, int(self._data.get("fps", 60))))
-                self._data["start_with_windows"] = bool(self._data.get("start_with_windows", False))
-
-                favs = self._data.get("favorite_modes")
-                if not isinstance(favs, list):
-                    self._data["favorite_modes"] = list(DEFAULT_CONFIG["favorite_modes"])
-                else:
-                    cleaned_favs: list[str] = []
-                    for item in favs:
-                        clean_id, f_changed = _sanitize_mode_id(item)
-                        if f_changed:
-                            migrated = True
-                        if clean_id not in cleaned_favs:
-                            cleaned_favs.append(clean_id)
-                    self._data["favorite_modes"] = cleaned_favs
-
-                if migrated:
-                    self.save()
         except Exception as exc:
-            logger.warning("Failed to load config (%s), using defaults.", exc)
+            self._load_error = f"Failed to parse config JSON: {exc}"
+            logger.error("Failed to load config '%s' (%s); preserving backup and using defaults.", self._path, exc)
+            self._backup_corrupt_file()
+            self._data = deepcopy(DEFAULT_CONFIG)
+            return self._data
+
+        if not isinstance(loaded, dict):
+            self._load_error = f"Config root must be a JSON object, got {type(loaded).__name__}"
+            logger.error("%s; preserving backup and using defaults.", self._load_error)
+            self._backup_corrupt_file()
+            self._data = deepcopy(DEFAULT_CONFIG)
+            return self._data
+
+        self._data = deepcopy(DEFAULT_CONFIG)
+        self._data.update(loaded)
+        migrated = False
+
+        # Sanitize mode IDs (preserve explicit "off" on active_mode)
+        raw_active = str(self._data.get("active_mode") or "").strip()
+        if raw_active.lower() == "off":
+            if self._data.get("active_mode") != "off":
+                self._data["active_mode"] = "off"
+                migrated = True
+        else:
+            clean_active, a_changed = _sanitize_mode_id(raw_active, fallback="smooth_wave")
+            if a_changed:
+                self._data["active_mode"] = clean_active
+                migrated = True
+
+        clean_last, l_changed = _sanitize_mode_id(self._data.get("last_active_mode"), fallback="smooth_wave")
+        if clean_last.lower() == "off":
+            clean_last = "smooth_wave"
+            l_changed = True
+        if l_changed:
+            self._data["last_active_mode"] = clean_last
+            migrated = True
+
+        # Sanitize top-level palette & numeric bounds safely per field
+        pal, pal_changed = _safe_palette(self._data.get("palette"), DEFAULT_CONFIG["palette"])
+        if pal_changed:
+            self._data["palette"] = pal
+            migrated = True
+
+        for key, low, high in (
+            ("brightness", 1, 4),
+            ("speed", 1, 4),
+            ("smoothness", 0, 100),
+            ("fps", 10, 60),
+            ("ambilight_boost", 100, 180),
+        ):
+            val, changed = _safe_int(self._data.get(key), int(DEFAULT_CONFIG[key]), low, high)
+            if changed:
+                self._data[key] = val
+                migrated = True
+
+        for bkey in ("start_with_windows", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette"):
+            raw_b = self._data.get(bkey)
+            if not isinstance(raw_b, bool):
+                self._data[bkey] = bool(DEFAULT_CONFIG[bkey]) if raw_b is None else bool(raw_b)
+                migrated = True
+
+        static_colors, sc_changed = _safe_static_colors(self._data.get("static_colors"), DEFAULT_CONFIG["static_colors"])
+        if sc_changed:
+            self._data["static_colors"] = static_colors
+            migrated = True
+
+        reactive_color, rc_changed = _safe_rgb(self._data.get("reactive_color"), DEFAULT_CONFIG["reactive_color"])
+        if rc_changed:
+            self._data["reactive_color"] = reactive_color
+            migrated = True
+
+        # Ensure all 4 profiles exist cleanly without overwriting valid user customizations
+        profiles = self._data.get("profiles")
+        if not isinstance(profiles, dict):
+            profiles = {}
+            migrated = True
+        merged_profiles: dict[str, dict[str, Any]] = {}
+        for pid, defaults in DEFAULT_PROFILES.items():
+            entry = deepcopy(defaults)
+            raw_entry = profiles.get(pid)
+            if isinstance(raw_entry, dict):
+                entry.update(raw_entry)
+            elif raw_entry is not None:
+                migrated = True
+
+            clean_pmode, p_changed = _sanitize_mode_id(entry.get("mode"), fallback=defaults["mode"])
+            if clean_pmode.lower() == "off":
+                clean_pmode = defaults["mode"]
+                p_changed = True
+            if p_changed:
+                entry["mode"] = clean_pmode
+                migrated = True
+
+            ppal, ppal_changed = _safe_palette(entry.get("palette"), defaults["palette"])
+            if ppal_changed:
+                entry["palette"] = ppal
+                migrated = True
+
+            for pkey, low, high in (("brightness", 1, 4), ("speed", 1, 4), ("smoothness", 0, 100)):
+                pval, pv_changed = _safe_int(entry.get(pkey), int(defaults[pkey]), low, high)
+                if pv_changed:
+                    entry[pkey] = pval
+                    migrated = True
+
+            merged_profiles[pid] = entry
+        self._data["profiles"] = merged_profiles
+
+        # Migrate pre-v2 (0..100 sliders) or v2 -> v3 (seed profile_1 from current mode)
+        ver, ver_changed = _safe_int(self._data.get("config_version", 1), 1, 0, CURRENT_CONFIG_VERSION)
+        if ver_changed:
+            migrated = True
+        if ver < 2:
+            self._data["brightness"] = 4
+            self._data["speed"] = 4
+            self._data["reactive_base_glow"] = False
+            migrated = True
+        if ver < CURRENT_CONFIG_VERSION:
+            cur_mode = str(self._data.get("last_active_mode") or self._data.get("active_mode") or "ripple_type")
+            if cur_mode.lower() != "off":
+                self._data["profiles"]["profile_1"]["mode"] = cur_mode
+                self._data["profiles"]["profile_1"]["palette"] = self._data["palette"]
+                self._data["profiles"]["profile_1"]["speed"] = self._data["speed"]
+                self._data["profiles"]["profile_1"]["brightness"] = self._data["brightness"]
+                self._data["profiles"]["profile_1"]["smoothness"] = self._data["smoothness"]
+            if str(self._data.get("active_mode", "")).lower() == "off":
+                self._data["active_profile"] = "off"
+            else:
+                self._data["active_profile"] = "profile_1"
+            self._data["config_version"] = CURRENT_CONFIG_VERSION
+            migrated = True
+
+        if self._data.get("active_profile") not in (*DEFAULT_PROFILES.keys(), "off"):
+            self._data["active_profile"] = "profile_1"
+            migrated = True
+        if self._data.get("last_active_profile") not in DEFAULT_PROFILES:
+            self._data["last_active_profile"] = "profile_1"
+            migrated = True
+
+        favs = self._data.get("favorite_modes")
+        if not isinstance(favs, list):
+            self._data["favorite_modes"] = list(DEFAULT_CONFIG["favorite_modes"])
+            migrated = True
+        else:
+            cleaned_favs: list[str] = []
+            for item in favs:
+                if not isinstance(item, str) or not item.strip():
+                    migrated = True
+                    continue
+                clean_id, f_changed = _sanitize_mode_id(item)
+                if clean_id.lower() == "off":
+                    migrated = True
+                    continue
+                if f_changed:
+                    migrated = True
+                if clean_id not in cleaned_favs:
+                    cleaned_favs.append(clean_id)
+                else:
+                    migrated = True
+            self._data["favorite_modes"] = cleaned_favs
+
+        if migrated:
+            self.save()
         return self._data
 
     def get_profile(self, profile_id: str) -> dict[str, Any]:
