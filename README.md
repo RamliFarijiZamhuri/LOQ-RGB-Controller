@@ -10,9 +10,10 @@
 Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller ITE 8295 `VID 0x048D / PID 0xC993`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
 
 > [!WARNING]
-> **Hindari Konflik dengan Lenovo Vantage & Windows Dynamic Lighting!**
-> Aplikasi ini mengirim perintah langsung ke controller USB HID `ITE 8295 (0x048D)`. Jika software lain mengakses jalur yang sama secara bersamaan, lampu keyboard akan **berkedip / berebut warna**:
+> **Hindari Konflik dengan Software RGB Lain (Lenovo Vantage, Legion Toolkit, OpenRGB, dll.)!**
+> Aplikasi ini mengirim perintah langsung ke controller USB HID `ITE 8295 (0x048D)`. Karena semua pengendali RGB memakai jalur HID yang sama, menjalankan dua aplikasi RGB bersamaan akan membuat lampu keyboard **berkedip / berebut warna**:
 > - **Lenovo Vantage**: Matikan profil RGB di Vantage (atau nonaktifkan izin background Vantage / gunakan **Lenovo Legion Toolkit** dengan opsi *Disable Lenovo Vantage*). Jika suatu saat Anda membuka Vantage, matikan sementara aplikasi ini lewat `Ctrl + Alt + Space` hingga **Off** agar tidak bentrok.
+> - **Software RGB Pihak Ketiga Lain**: Jangan jalankan bersamaan dengan modul RGB **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, atau utilitas HID ITE lainnya — pastikan hanya satu pengendali RGB yang aktif.
 > - **Windows Dynamic Lighting**: Pastikan `Settings → Personalization → Dynamic Lighting` dalam posisi **Off**.
 > - **Shortcut `Fn + Space`**: Hindari menekan `Fn + Space` (shortcut EC bawaan Lenovo) saat aplikasi aktif — gunakan **`Ctrl + Alt + Space`** milik aplikasi ini.
 
@@ -112,7 +113,8 @@ Shortcut tetap aktif meski jendela GUI disembunyikan ke background (`X` / `Hide`
 ```text
 loq-rgb-controller/
 ├── main.py                     # Entry point, PySide6 GUI responsif, silent background & power events
-├── build_exe.spec              # Konfigurasi PyInstaller single-file .exe (ringan, tanpa WebEngine)
+├── build.spec                  # Konfigurasi PyInstaller --onedir (fast-startup, direkomendasikan)
+├── build_exe.spec              # Konfigurasi PyInstaller --onefile portable .exe (tanpa WebEngine)
 ├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
 ├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
 ├── assets/

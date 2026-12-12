@@ -1,10 +1,10 @@
 """
-Anti-flicker background lighting engine (13 FPS / ~77 ms steady metronome) with:
+Anti-flicker background lighting engine (default 60 FPS / configurable 15–60 FPS) with:
 - Discrete Speed (1..4, default 4) and Brightness (1..4, default 4)
 - Hardware-safe RGB brightness scaling via `core.hid_driver` (byte[4] locked to 2 High)
 - Virtual 24-Zone Canvas automatic 6->1 downsampling to 4 physical zones
 - Frame-rate independent exponential smoothing (lerp) with clean true-blackout snap
-- Hardware frame-diffing (skips HID writes when per-channel delta < 3)
+- Hardware frame-diffing (skips HID writes when per-channel delta < MIN_CHANNEL_DIFF)
 - Strict mode thread isolation (stops & joins previous mode loop before switching)
 """
 
@@ -40,7 +40,7 @@ MIN_CHANNEL_DIFF = 2          # Skip HID report if max RGB channel delta < 2 (cr
 PALETTE_CROSSFADE_SEC = 0.35  # Smooth blend duration when user switches Color Palette
 SLEEP_GAP_THRESHOLD_SEC = 1.0 # Tick gap > 1s indicates wake from Windows Sleep/Modern Standby
 
-# Discrete Speed Level (1..4) -> Animation speed multiplier (keeps HID FPS safely ~13 FPS)
+# Discrete Speed Level (1..4) -> Animation speed multiplier (independent of HID refresh rate)
 SPEED_LEVEL_MULTIPLIERS: dict[int, float] = {
     1: 0.45,
     2: 0.90,
@@ -113,7 +113,7 @@ class RGBEngine:
     """
     Anti-flicker background lighting engine driving BaseMode plugins safely.
     - Uses discrete Speed (1..4, default 4) and Brightness (1..4, default 4).
-    - Keeps hardware HID writes strictly paced at ~13 FPS (~77 ms/frame).
+    - Paces hardware HID writes cleanly at the configured refresh rate (default 60 FPS; 15–60 FPS).
     - Stops and joins the previous mode worker thread cleanly before switching modes.
     """
 
