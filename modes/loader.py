@@ -33,8 +33,16 @@ def _extract_mode_classes(module: types.ModuleType) -> list[type[BaseMode]]:
     """Return concrete BaseMode subclasses defined in `module`."""
     found: list[type[BaseMode]] = []
     for _, obj in inspect.getmembers(module, inspect.isclass):
+        # On Python 3.10, GenericAlias (e.g. `tuple[int, int, int]`) passes inspect.isclass()
+        # but raises TypeError in issubclass().
+        if isinstance(obj, types.GenericAlias):
+            continue
+        try:
+            is_mode = issubclass(obj, BaseMode)
+        except TypeError:
+            continue
         if (
-            issubclass(obj, BaseMode)
+            is_mode
             and obj is not BaseMode
             and not inspect.isabstract(obj)
             and obj.__module__ == module.__name__
