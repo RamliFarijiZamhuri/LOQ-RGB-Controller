@@ -60,6 +60,10 @@ class ScreenAmbilightMode(BaseMode):
 
     def on_activate(self) -> None:
         self._last_capture = 0.0
+        self._last_error_log = 0.0
+        self._consecutive_errors = 0
+        with self._lock:
+            self._status_text = "Screen Ambilight active"
 
     def on_deactivate(self) -> None:
         with self._lock:
@@ -83,6 +87,8 @@ class ScreenAmbilightMode(BaseMode):
         width = raw_shot.width
         height = raw_shot.height
         raw = memoryview(raw_shot.raw)  # BGRA 4 bytes/pixel
+        if width < 4 or height < 2 or len(raw) < width * height * 4:
+            return [(0, 0, 0)] * 4
         row_stride = width * 4
 
         # Downscale target: ~48 columns (12 per vertical slice) x ~24 rows = ~1,152 pixels
@@ -92,15 +98,15 @@ class ScreenAmbilightMode(BaseMode):
         step_y = max(1, height // 24)
 
         # Skip extreme top/bottom 6% (taskbar / window titlebars) for cleaner scene colors
-        y_start = int(height * 0.06)
-        y_end = max(y_start + step_y, int(height * 0.94))
+        y_start = min(height - 1, int(height * 0.06))
+        y_end = min(height, max(y_start + step_y, int(height * 0.94)))
 
         slice_w = max(1, width // 4)
         results: list[RGB] = []
 
         for s in range(4):
-            x_start = s * slice_w
-            x_end = width if s == 3 else (s + 1) * slice_w
+            x_start = min(width, s * slice_w)
+            x_end = width if s == 3 else min(width, (s + 1) * slice_w)
 
             r_acc = 0.0
             g_acc = 0.0
@@ -155,8 +161,13 @@ class ScreenAmbilightMode(BaseMode):
                 boost_factor = self._boost_percent / 100.0
             try:
                 self._zones = self._capture_4_slices(boost_factor)
+                self._consecutive_errors = 0
             except Exception as exc:
-                logger.warning("Screen Ambilight capture error: %s", exc)
+                self._consecutive_errors = getattr(self, "_consecutive_errors", 0) + 1
+                last_log = getattr(self, "_last_error_log", 0.0)
+                if last_log == 0.0 or (now - last_log) >= 30.0:
+                    logger.warning("Screen Ambilight capture error: %s", exc)
+                    self._last_error_log = now
                 with self._lock:
                     self._status_text = f"Capture error: {exc}"
 

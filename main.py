@@ -321,6 +321,11 @@ class MainWindow(QMainWindow):
                 ", ".join(self.hotkeys.failed_hotkeys),
             )
 
+        if sys.platform == "win32":
+            # Ensure native Win32 HWND exists even when launched silently (--minimized)
+            # so WM_POWERBROADCAST (sleep/wake) and WM_ENDSESSION are always delivered.
+            self.winId()
+
         self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
 
         if start_off:

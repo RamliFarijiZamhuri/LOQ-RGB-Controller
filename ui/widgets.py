@@ -126,25 +126,45 @@ class AnimatedFadeStack(QStackedWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._anim: QPropertyAnimation | None = None
+        self._anim_widget: QWidget | None = None
 
     def setCurrentIndex(self, index: int) -> None:
         if index == self.currentIndex():
             return
+        if self._anim is not None:
+            try:
+                self._anim.finished.disconnect()
+            except (RuntimeError, TypeError):
+                pass
+            self._anim.stop()
+            self._anim.deleteLater()
+            self._anim = None
+        if self._anim_widget is not None:
+            self._anim_widget.setGraphicsEffect(None)
+            self._anim_widget = None
+
         super().setCurrentIndex(index)
         w = self.currentWidget()
         if w is not None and self.isVisible():
-            eff = w.graphicsEffect()
-            if not isinstance(eff, QGraphicsOpacityEffect):
-                eff = QGraphicsOpacityEffect(w)
-                w.setGraphicsEffect(eff)
+            eff = QGraphicsOpacityEffect(w)
+            w.setGraphicsEffect(eff)
             eff.setOpacity(0.25)
             anim = QPropertyAnimation(eff, b"opacity", self)
             anim.setDuration(160)
             anim.setStartValue(0.25)
             anim.setEndValue(1.0)
             anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-            anim.finished.connect(lambda widget=w: widget.setGraphicsEffect(None))
+
+            def _cleanup(widget: QWidget = w, finished_anim: QPropertyAnimation = anim) -> None:
+                if self._anim is finished_anim:
+                    self._anim = None
+                    self._anim_widget = None
+                widget.setGraphicsEffect(None)
+                finished_anim.deleteLater()
+
+            anim.finished.connect(_cleanup)
             self._anim = anim
+            self._anim_widget = w
             anim.start()
 
 
@@ -271,7 +291,28 @@ class LiveStatusIndicator(QWidget):
         self._search_timer = QTimer(self)
         self._search_timer.setInterval(50)
         self._search_timer.timeout.connect(self._tick)
-        self._search_timer.start()
+
+    def _sync_search_timer(self) -> None:
+        win = self.window()
+        should_run = (
+            (not self._connected)
+            and self.isVisible()
+            and (win is None or not win.isMinimized())
+        )
+        if should_run:
+            if not self._search_timer.isActive():
+                self._search_timer.start()
+        elif self._search_timer.isActive():
+            self._search_timer.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_search_timer()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        if self._search_timer.isActive():
+            self._search_timer.stop()
 
     def _on_confirm_t(self, val: float) -> None:
         self._confirm_t = float(val)
@@ -316,13 +357,11 @@ class LiveStatusIndicator(QWidget):
             self._text = self._short_device_text(label)
             self._dot_color = QColor(SEMANTIC_OK)
             self.setToolTip(f"Connected: {label}")
-            self._search_timer.stop()
         else:
             self._text = "Reconnecting"
             self._dot_color = QColor(SEMANTIC_WARN)
             self.setToolTip(error or "Searching for VID 0x048D HID controller")
-            if not self._search_timer.isActive():
-                self._search_timer.start()
+        self._sync_search_timer()
         self._update_width()
         self.update()
 
@@ -530,7 +569,36 @@ class AnimatedPaletteButton(QPushButton):
         self._flow_timer = QTimer(self)
         self._flow_timer.setInterval(45)
         self._flow_timer.timeout.connect(self._tick_flow)
-        self._flow_timer.start()
+        self.toggled.connect(self._sync_flow_timer)
+
+    def _sync_flow_timer(self, *_args) -> None:
+        if not hasattr(self, "_flow_timer"):
+            return
+        win = self.window()
+        should_run = (
+            self.isVisible()
+            and self.isEnabled()
+            and (self.isChecked() or self._hovered)
+            and (win is None or not win.isMinimized())
+        )
+        if should_run:
+            if not self._flow_timer.isActive():
+                self._flow_timer.start()
+        elif self._flow_timer.isActive():
+            self._flow_timer.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_flow_timer()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        if self._flow_timer.isActive():
+            self._flow_timer.stop()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        self._sync_flow_timer()
 
     def _on_hover_t(self, val: float) -> None:
         self._hover_t = float(val)
@@ -581,6 +649,7 @@ class AnimatedPaletteButton(QPushButton):
 
     def enterEvent(self, event) -> None:
         self._hovered = True
+        self._sync_flow_timer()
         self._hover_anim.stop()
         self._hover_anim.setStartValue(self._hover_t)
         self._hover_anim.setEndValue(1.0)
@@ -589,6 +658,7 @@ class AnimatedPaletteButton(QPushButton):
 
     def leaveEvent(self, event) -> None:
         self._hovered = False
+        self._sync_flow_timer()
         self._hover_anim.stop()
         self._hover_anim.setStartValue(self._hover_t)
         self._hover_anim.setEndValue(0.0)
