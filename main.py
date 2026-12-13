@@ -75,6 +75,7 @@ from ui.theme import (
 )
 from ui.widgets import (
     AnimatedFadeStack,
+    AnimatedHaloSlider,
     AnimatedNumberLabel,
     AnimatedPaletteButton,
     AnimatedToggleSwitch,
@@ -84,6 +85,7 @@ from ui.widgets import (
     ModeTileWidget,
     PowerOffIconWidget,
     SlidingSegmentBar,
+    TactileActionButton,
     make_star_icon,
 )
 
@@ -598,12 +600,12 @@ class MainWindow(QMainWindow):
         v_lay.addWidget(self.preview_widget)
         col.addWidget(self._vis_card)
 
-        # ---- Bottom Surface: Controls on 4px Grid ----
+        # ---- Bottom Surface: Minimalist Controls on 4px Grid ----
         self._ctrl_card = QFrame()
         self._ctrl_card.setObjectName("SurfacePanel")
         c_lay = QVBoxLayout(self._ctrl_card)
         c_lay.setContentsMargins(16, 12, 16, 12)
-        c_lay.setSpacing(8)
+        c_lay.setSpacing(10)
 
         # 1. Brightness (1–4)
         b_group = QVBoxLayout()
@@ -622,7 +624,7 @@ class MainWindow(QMainWindow):
         self.brightness_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=32,
+            height=30,
             font_size=12,
             use_mono=True,
         )
@@ -648,7 +650,7 @@ class MainWindow(QMainWindow):
         self.speed_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=32,
+            height=30,
             font_size=12,
             use_mono=True,
         )
@@ -657,9 +659,9 @@ class MainWindow(QMainWindow):
         s_group.addWidget(self.speed_bar)
         c_lay.addLayout(s_group)
 
-        # 3. Smoothness Slider
+        # 3. Smoothness Animated Halo Slider
         sm_group = QVBoxLayout()
-        sm_group.setSpacing(4)
+        sm_group.setSpacing(2)
         sm_val = int(self.config.get("smoothness", 55))
         sm_head = QHBoxLayout()
         sm_lbl = QLabel("Smoothness")
@@ -671,7 +673,7 @@ class MainWindow(QMainWindow):
         sm_head.addWidget(self.lbl_smoothness_val)
         sm_group.addLayout(sm_head)
 
-        self.slider_smoothness = QSlider(Qt.Orientation.Horizontal)
+        self.slider_smoothness = AnimatedHaloSlider(Qt.Orientation.Horizontal)
         self.slider_smoothness.setRange(0, 100)
         self.slider_smoothness.setValue(sm_val)
         self.slider_smoothness.setToolTip("Transition smoothing (0% instant, 100% slow glide)")
@@ -739,46 +741,44 @@ class MainWindow(QMainWindow):
         divider.setStyleSheet("background-color: rgba(238, 240, 244, 0.08);")
         c_lay.addWidget(divider)
 
-        # 6. Start with Windows Toggle
+        # 5. Compact 2-Column Utility Toggles: Auto-start + Tray icon
         reg_autostart = is_autostart_enabled()
         if reg_autostart != bool(self.config.get("start_with_windows", False)):
             self.config.set("start_with_windows", reg_autostart, autosave=True)
         elif reg_autostart and is_frozen():
             set_autostart(True)
 
-        self.chk_autostart = AnimatedToggleSwitch("Start with Windows", checked=reg_autostart)
-        self.chk_autostart.setToolTip("Launch silently in the background on Windows startup")
+        toggles_row = QHBoxLayout()
+        toggles_row.setSpacing(12)
+
+        self.chk_autostart = AnimatedToggleSwitch("Auto-start", checked=reg_autostart)
+        self.chk_autostart.setToolTip("Start with Windows silently in background (--minimized)")
         self.chk_autostart.toggled.connect(self._on_autostart_toggled)
-        c_lay.addWidget(self.chk_autostart)
+        toggles_row.addWidget(self.chk_autostart, 1)
 
         show_tray = bool(self.config.get("show_tray_icon", False))
-        self.chk_tray_icon = AnimatedToggleSwitch("Show tray icon", checked=show_tray)
+        self.chk_tray_icon = AnimatedToggleSwitch("Tray icon", checked=show_tray)
         self.chk_tray_icon.setToolTip(
             "Optional Windows System Tray icon (off = full silent background)"
         )
         self.chk_tray_icon.toggled.connect(self._on_tray_icon_toggled)
-        c_lay.addWidget(self.chk_tray_icon)
+        toggles_row.addWidget(self.chk_tray_icon, 1)
+        c_lay.addLayout(toggles_row)
         if show_tray:
             self._set_tray_icon_enabled(True)
 
-        # 7. Bottom Actions: Hide + Quit
+        # 6. Bottom Actions: Tactile Hide + Quit
         bottom_row = QHBoxLayout()
         bottom_row.setSpacing(8)
 
-        self.btn_hide = QPushButton("Hide")
-        self.btn_hide.setObjectName("HideAction")
-        self.btn_hide.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hide.setFixedHeight(36)
-        self.btn_hide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.btn_hide.setToolTip("Hide to background without taskbar or tray icon")
+        self.btn_hide = TactileActionButton("Hide", self._fonts, danger=False)
+        self.btn_hide.setFixedHeight(34)
+        self.btn_hide.setToolTip("Hide to background without taskbar icon")
         self.btn_hide.clicked.connect(self._hide_to_background)
         bottom_row.addWidget(self.btn_hide, 1)
 
-        self.btn_quit = QPushButton("Quit")
-        self.btn_quit.setObjectName("QuitAction")
-        self.btn_quit.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_quit.setFixedHeight(36)
-        self.btn_quit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_quit = TactileActionButton("Quit", self._fonts, danger=True)
+        self.btn_quit.setFixedHeight(34)
         self.btn_quit.setToolTip("Stop engine, release hotkeys and HID handle, and exit")
         self.btn_quit.clicked.connect(self.quit_application)
         bottom_row.addWidget(self.btn_quit, 1)
@@ -961,7 +961,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(lbl)
 
         boost_val = int(self.config.get("ambilight_boost", 135))
-        self.slider_ambilight_boost = QSlider(Qt.Orientation.Horizontal)
+        self.slider_ambilight_boost = AnimatedHaloSlider(Qt.Orientation.Horizontal)
         self.slider_ambilight_boost.setRange(100, 180)
         self.slider_ambilight_boost.setValue(boost_val)
         self.slider_ambilight_boost.valueChanged.connect(self._on_ambilight_boost_changed)

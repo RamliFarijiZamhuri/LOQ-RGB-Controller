@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -912,9 +913,17 @@ class SlidingSegmentBar(QWidget):
             p.fillPath(hpath, QColor(238, 240, 244, 14))
 
         # Sliding active segment (matte off-white or muted graphite for Off/Disabled)
+        # Subtle elastic mid-glide stretch during transitions
         active_key = self._items[self._selected_index][0]
-        px = pad + self._indicator_pos * seg_w
-        pill_rect = QRectF(px, pad, seg_w, pill_h)
+        frac = abs(self._indicator_pos - round(self._indicator_pos))
+        stretch = math.sin(min(0.5, frac) * math.pi * 2.0) * min(6.0, seg_w * 0.12)
+        px = pad + self._indicator_pos * seg_w - stretch * 0.5
+        pill_rect = QRectF(
+            max(pad, px),
+            pad,
+            min(inner_w, seg_w + stretch),
+            pill_h,
+        )
         ppath = QPainterPath()
         ppath.addRoundedRect(pill_rect, inner_r, inner_r)
 
@@ -1236,7 +1245,15 @@ class KeyboardVisualizerWidget(QWidget):
         deck_grad.setColorAt(0.0, QColor("#16171B"))
         deck_grad.setColorAt(1.0, QColor("#111215"))
         p.fillPath(chassis, deck_grad)
-        p.setPen(QPen(QColor(238, 240, 244, 22), 1.0))
+
+        # Subtle live-synced ambient hairline around the preview deck
+        avg_r = sum(z[0] for z in self._zones) // 4
+        avg_g = sum(z[1] for z in self._zones) // 4
+        avg_b = sum(z[2] for z in self._zones) // 4
+        if (avg_r + avg_g + avg_b) > 12:
+            p.setPen(QPen(QColor(avg_r, avg_g, avg_b, 58), 1.15))
+        else:
+            p.setPen(QPen(QColor(238, 240, 244, 22), 1.0))
         p.drawPath(chassis)
 
         # 1. Clean 24-Zone Virtual LED Strip inset along the top edge with soft deck reflection
@@ -1995,4 +2012,323 @@ class PowerOffIconWidget(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawArc(QRectF(14.0, 15.0, 20.0, 20.0), 130 * 16, 280 * 16)
         p.drawLine(QPointF(24.0, 12.0), QPointF(24.0, 22.0))
+        p.end()
+
+
+class AnimatedHaloSlider(QSlider):
+    """Minimalist horizontal slider whose line visually represents smoothness: wavy near 0% -> straight at 100%."""
+
+    def __init__(self, orientation=Qt.Orientation.Horizontal, parent: QWidget | None = None) -> None:
+        super().__init__(orientation, parent)
+        self._hover_t = 0.0
+        self._press_t = 0.0
+        self._flow_energy = 0.0     # 0..1 phase motion while dragging/changing (0% CPU at rest)
+        self._wave_phase = 0.0      # Continuous wave scroll phase while actively adjusting
+        self._delta_dir = 1         # +1 increasing, -1 decreasing
+        self._last_val = self.value()
+        self.setFixedHeight(26)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+
+        self._hover_anim = QVariantAnimation(self)
+        self._hover_anim.setDuration(150)
+        self._hover_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._hover_anim.valueChanged.connect(self._on_hover_t)
+
+        self._press_anim = QVariantAnimation(self)
+        self._press_anim.setDuration(130)
+        self._press_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._press_anim.valueChanged.connect(self._on_press_t)
+
+        self._fx_timer = QTimer(self)
+        self._fx_timer.setInterval(16)
+        self._fx_timer.timeout.connect(self._tick_wave_fx)
+
+        self.valueChanged.connect(self._on_value_changed_fx)
+
+    def _on_hover_t(self, val: float) -> None:
+        self._hover_t = float(val)
+        self.update()
+
+    def _on_press_t(self, val: float) -> None:
+        self._press_t = float(val)
+        self.update()
+
+    def _on_value_changed_fx(self, new_val: int) -> None:
+        diff = new_val - self._last_val
+        self._last_val = new_val
+        if diff == 0:
+            return
+        self._delta_dir = 1 if diff > 0 else -1
+        if not self.isVisible():
+            return
+        self._flow_energy = 1.0
+        if not self._fx_timer.isActive():
+            self._fx_timer.start()
+        self.update()
+
+    def _tick_wave_fx(self) -> None:
+        self._wave_phase = (self._wave_phase + 0.22 * self._delta_dir * self._flow_energy) % math.tau
+        self._flow_energy = max(0.0, self._flow_energy - 0.05)
+        if self._flow_energy <= 0.005:
+            self._flow_energy = 0.0
+            self._fx_timer.stop()
+        self.update()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        if self._fx_timer.isActive():
+            self._fx_timer.stop()
+        self._flow_energy = 0.0
+
+    def enterEvent(self, event) -> None:
+        self._hover_anim.stop()
+        self._hover_anim.setStartValue(self._hover_t)
+        self._hover_anim.setEndValue(1.0)
+        self._hover_anim.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover_anim.stop()
+        self._hover_anim.setStartValue(self._hover_t)
+        self._hover_anim.setEndValue(0.0)
+        self._hover_anim.start()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_anim.stop()
+            self._press_anim.setStartValue(self._press_t)
+            self._press_anim.setEndValue(1.0)
+            self._press_anim.start()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._press_anim.stop()
+        self._press_anim.setStartValue(self._press_t)
+        self._press_anim.setEndValue(0.0)
+        self._press_anim.start()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        cy = h * 0.5
+        pad_x = 9.0
+        track_w = max(12.0, w - pad_x * 2.0)
+
+        # Zero-delay: thumb and line endpoint always match live value immediately
+        lo, hi = self.minimum(), self.maximum()
+        ratio = max(0.0, min(1.0, (self.value() - lo) / max(1, hi - lo)))
+        roughness = 1.0 - ratio  # 0% => 1.0 (very wavy), 100% => 0.0 (completely straight)
+        tx = pad_x + ratio * track_w
+
+        # Recessed Storm Grey inactive track
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(BG_DEEPEST))
+        p.drawRoundedRect(QRectF(pad_x, cy - 2.0, track_w, 4.0), 2.0, 2.0)
+
+        # Active line: wave intensity scales directly with roughness (0% = strong wave, 100% = straight)
+        if ratio > 0.0:
+            fill_w = max(4.0, tx - pad_x)
+            glow_boost = max(self._hover_t * 0.45, self._press_t * 0.8, self._flow_energy)
+            fill_col = QColor(ACCENT)
+            fill_col.setAlpha(230 if self.isEnabled() else 80)
+
+            amp_px = 5.4 * (roughness ** 1.15)
+            line_path = QPainterPath()
+            if amp_px > 0.15 and self.isEnabled() and fill_w > 6.0:
+                freq = 0.16 + 0.24 * roughness
+                step = 2.0
+                line_path.moveTo(pad_x, cy)
+                x = pad_x + step
+                while x < tx:
+                    t_norm = (x - pad_x) / fill_w
+                    edge_fade = math.sin(min(1.0, max(0.0, t_norm)) * math.pi)
+                    y = cy + math.sin((x - pad_x) * freq - self._wave_phase) * amp_px * (0.2 + 0.8 * edge_fade)
+                    line_path.lineTo(x, y)
+                    x += step
+                line_path.lineTo(tx, cy)
+            else:
+                line_path.moveTo(pad_x, cy)
+                line_path.lineTo(tx, cy)
+
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if self.isEnabled():
+                # 1. Soft animated outer glow halo along the line
+                outer_glow = QColor(59, 130, 246, int(36 + 78 * glow_boost))
+                p.setPen(QPen(outer_glow, 7.5 + 3.0 * glow_boost, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPath(line_path)
+
+                # 2. Mid luminous ice-blue bloom
+                mid_glow = QColor(125, 211, 252, int(28 + 85 * glow_boost))
+                p.setPen(QPen(mid_glow, 4.8 + 1.4 * glow_boost, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPath(line_path)
+
+                # 3. Crisp core line with flowing highlight shimmer while moving
+                if glow_boost > 0.04 and fill_w > 8.0:
+                    c = (self._wave_phase / math.tau) % 1.0
+                    grad = QLinearGradient(pad_x, cy, tx, cy)
+                    grad.setColorAt(0.0, fill_col)
+                    grad.setColorAt(max(0.0, c - 0.22), fill_col)
+                    grad.setColorAt(c, QColor(219, 234, 254, int(190 + 65 * glow_boost)))
+                    grad.setColorAt(min(1.0, c + 0.22), fill_col)
+                    grad.setColorAt(1.0, fill_col)
+                    p.setPen(QPen(grad, 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                else:
+                    p.setPen(QPen(fill_col, 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPath(line_path)
+            else:
+                p.setPen(QPen(fill_col, 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPath(line_path)
+            p.setPen(Qt.PenStyle.NoPen)
+
+        # Soft focus halo ring on hover/press/motion
+        halo_strength = max(self._hover_t * 0.55, self._press_t, self._flow_energy * 0.65)
+        if halo_strength > 0.01 and self.isEnabled():
+            halo_r = 7.5 + 4.5 * halo_strength
+            halo_col = QColor(ACCENT)
+            halo_col.setAlpha(int(68 * halo_strength))
+            p.setBrush(halo_col)
+            p.drawEllipse(QPointF(tx, cy), halo_r, halo_r)
+
+        # Crisp tactile thumb
+        thumb_r = 6.0 * (1.0 + 0.08 * self._hover_t + 0.14 * self._press_t)
+        p.setBrush(QColor(PRIMARY_FILL if self.isEnabled() else "#545864"))
+        p.setPen(QPen(QColor(19, 20, 23, 180), 1.0))
+        p.drawEllipse(QPointF(tx, cy), thumb_r, thumb_r)
+        p.end()
+
+
+class TactileActionButton(QPushButton):
+    """Minimalist utility button with tactile press scale (0.96), cursor sheen, and optional crimson glow."""
+
+    def __init__(
+        self,
+        text: str,
+        fonts: LoadedFonts,
+        danger: bool = False,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(text, parent)
+        self._fonts = fonts
+        self._danger = bool(danger)
+        self._hover_t = 0.0
+        self._press_t = 0.0
+        self._hovered = False
+        self._mouse_pos = QPointF(-100.0, -100.0)
+
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+
+        self._hover_anim = QVariantAnimation(self)
+        self._hover_anim.setDuration(150)
+        self._hover_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._hover_anim.valueChanged.connect(self._on_hover_t)
+
+        self._press_anim = QVariantAnimation(self)
+        self._press_anim.setDuration(120)
+        self._press_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._press_anim.valueChanged.connect(self._on_press_t)
+
+    def _on_hover_t(self, val: float) -> None:
+        self._hover_t = float(val)
+        self.update()
+
+    def _on_press_t(self, val: float) -> None:
+        self._press_t = float(val)
+        self.update()
+
+    def mouseMoveEvent(self, event) -> None:
+        self._mouse_pos = event.position()
+        if self._hovered:
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self._hover_anim.stop()
+        self._hover_anim.setStartValue(self._hover_t)
+        self._hover_anim.setEndValue(1.0)
+        self._hover_anim.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self._hover_anim.stop()
+        self._hover_anim.setStartValue(self._hover_t)
+        self._hover_anim.setEndValue(0.0)
+        self._hover_anim.start()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_anim.stop()
+            self._press_anim.setStartValue(self._press_t)
+            self._press_anim.setEndValue(1.0)
+            self._press_anim.start()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._press_anim.stop()
+        self._press_anim.setStartValue(self._press_t)
+        self._press_anim.setEndValue(0.0)
+        self._press_anim.start()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        if self._press_t > 0.001:
+            scale = 1.0 - 0.04 * self._press_t
+            p.translate(w * 0.5, h * 0.5)
+            p.scale(scale, scale)
+            p.translate(-w * 0.5, -h * 0.5)
+
+        rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 8.0, 8.0)
+
+        if self._danger:
+            bg = QColor(229, 72, 77, int(24 + 28 * self._hover_t + 16 * self._press_t))
+            border = QColor(229, 72, 77, int(72 + 95 * self._hover_t))
+            txt_col = QColor("#FCA5A5" if self._hover_t > 0.35 else "#E8A0A3")
+        else:
+            bg = QColor(
+                int(38 + 10 * self._hover_t),
+                int(40 + 10 * self._hover_t),
+                int(47 + 12 * self._hover_t),
+            )
+            border = QColor(238, 240, 244, int(20 + 26 * self._hover_t))
+            txt_col = QColor(TEXT_PRIMARY if self._hover_t > 0.35 else TEXT_SECONDARY)
+
+        p.fillPath(path, bg)
+
+        # Subtle cursor proximity specular sheen
+        if self._hover_t > 0.02 and self._mouse_pos.x() >= 0.0:
+            p.save()
+            p.setClipPath(path)
+            sheen_col = QColor(229, 72, 77, int(36 * self._hover_t)) if self._danger else QColor(255, 255, 255, int(20 * self._hover_t))
+            sheen = QRadialGradient(self._mouse_pos, max(w, h) * 0.55)
+            sheen.setColorAt(0.0, sheen_col)
+            sheen.setColorAt(1.0, QColor(0, 0, 0, 0))
+            p.fillRect(rect, sheen)
+            p.restore()
+
+        p.setPen(QPen(border, 1.0))
+        p.drawPath(path)
+
+        f = QFont(self._fonts.ui_family)
+        f.setPixelSize(12)
+        f.setWeight(QFont.Weight.DemiBold)
+        p.setFont(f)
+        p.setPen(txt_col)
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.text())
         p.end()
