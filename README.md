@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.2.2-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.3.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -43,7 +43,18 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.2.2
+## Apa yang Baru di v1.3.0
+
+- **In-App Update Checker (`core/updater.py`)** — Pemeriksaan versi terbaru ke GitHub Releases API secara non-blocking di background (0 ms penundaan startup, 100% aman saat offline, memakai stdlib tanpa library tambahan). Jika ada rilis baru, muncul pill halus **`Update vX.Y.Z`** di header kanan atas yang langsung membuka halaman Release dengan 1 klik.
+- **Toggle System Tray Opsional (`Show tray icon`)** — Default tetap **OFF** (*full silent background* seperti sebelumnya). Saat dinyalakan, muncul ikon di System Tray Windows dengan klik kiri/double-click untuk buka/sembunyikan GUI serta menu klik-kanan cepat (*Open*, *Profile 1–4*, *Toggle LEDs On/Off*, *Quit*).
+- **Perbaikan Bug & Efisiensi Background (Hasil Audit Menyeluruh)**:
+  - **Sleep/Wake saat `--minimized`:** Native Win32 `HWND` kini dibuat saat startup sehingga `WM_POWERBROADCAST` & `WM_ENDSESSION` selalu diterima walau GUI belum pernah dibuka.
+  - **0% Background UI Timer Wake-ups:** Menghentikan 6 timer `AnimatedPaletteButton` (45ms) & `LiveStatusIndicator` (50ms) saat jendela disembunyikan/diminimize, serta menghentikan leak `QPropertyAnimation` di `AnimatedFadeStack`.
+  - **Hardening Core, Autostart & Uninstaller:** Task Scheduler `ONLOGON` kini memakai XML (aman untuk path berspasi), uninstaller ikut membersihkan Scheduled Task & `HKCU\...\Run`, `Screen Ambilight` kebal `IndexError` & rate-limit log Lock Screen/UAC, `InternalKeyboardMonitor` mencegah blacklist permanen pada kegagalan transien (`0xFFFFFFFF`), `RGBEngine` selalu refresh setelah reconnect/resume, `SingleInstanceGuard` memakai `SO_EXCLUSIVEADDRUSE`, dan `ConfigManager.save()` kini thread-safe dengan temp file unik.
+  - **UI & Kontrol Polish:** Cold-start `Off` bebas kedipan LED, `--cmd on`/`toggle` dari `Off` memulihkan `last_active_mode`, slider `Smoothness`/`Vibrance` tersimpan dengan debounce pada klik track/scroll/panah, pemilihan warna `Accent` di `Ripple Type` otomatis mematikan `Palette`, dan *restore* mempertahankan status Maximize.
+  - **Benchmark `RGBEngine` Keep-Alive Sungguhan (`benchmark_hardware.py`):** Tahap keep-alive & wake kini menjalankan loop `RGBEngine` aktual terhadap hardware `ITE 8295` (`45` unit test otomatis).
+
+### Ringkasan v1.2.2
 
 - **Animasi Klik & Ambient Unik 20 Mode (`ui/fx.py`)** — Overlay ambient *click-through* (0% CPU saat diam, menghormati `prefers-reduced-motion`) dengan efek klik khas per mode (bara naik `Campfire`, tetesan turun `Aurora`/`Matrix`, kilat ganda `Lightning Storm`, *chromatic split* `Glitch Cyber`, *lub-dub* `Heartbeat`, dll.), *cursor sheen*, *neighbor micro-nudge*, pantulan pegas bintang emas `#F59E0B`, serta dukungan tombol **`Ctrl` & `Alt` tunggal** di mode `Ripple Type`.
 - **Startup Lebih Cepat (`main.py` & `core/autostart.py`)** — Engine HID mulai lebih dulu sebelum widget Qt selesai dibangun, dengan dukungan Task Scheduler `ONLOGON` dan fallback otomatis ke `HKCU\...\Run`.

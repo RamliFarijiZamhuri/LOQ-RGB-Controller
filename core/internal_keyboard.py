@@ -403,19 +403,14 @@ class InternalKeyboardMonitor:
             return
 
         with self._lock:
-            if not self._running:
-                user32.DestroyWindow(hwnd)
-                user32.UnregisterClassW(class_name, hinstance)
-                self._hwnd = None
-                self._ready_event.set()
-                return
+            should_run = self._running
 
         logger.info("InternalKeyboardMonitor active (Win32 Raw Input — external keyboards ignored).")
         self._ready_event.set()
 
         msg = wintypes.MSG()
         try:
-            while True:
+            while should_run:
                 ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
                 if ret <= 0:
                     break
@@ -436,6 +431,8 @@ class InternalKeyboardMonitor:
                 user32.UnregisterClassW(class_name, hinstance)
             except Exception:
                 pass
+            with self._lock:
+                self._hwnd = None
 
 
 _SHARED_MONITOR: InternalKeyboardMonitor | None = None

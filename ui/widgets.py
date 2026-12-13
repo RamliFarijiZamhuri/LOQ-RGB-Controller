@@ -418,11 +418,13 @@ class AppHeaderWidget(QWidget):
     """
 
     reconnect_clicked = Signal()
+    update_clicked = Signal(str)
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.2", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v1.3.0", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version
+        self._update_url = ""
         self._zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self.setFixedHeight(56)
 
@@ -430,6 +432,20 @@ class AppHeaderWidget(QWidget):
         lay.setContentsMargins(20, 0, 20, 0)
         lay.setSpacing(12)
         lay.addStretch(1)
+
+        self.btn_update = QPushButton("")
+        self.btn_update.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_update.setFixedHeight(26)
+        self.btn_update.setVisible(False)
+        self.btn_update.setStyleSheet(
+            f"QPushButton {{ background-color: rgba(59, 130, 246, 0.16); color: #93C5FD; "
+            f"border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; "
+            f"padding: 0px 10px; font-family: '{fonts.mono_family}', 'Consolas', monospace; "
+            f"font-size: 11px; font-weight: 600; }}"
+            f"QPushButton:hover {{ background-color: rgba(59, 130, 246, 0.26); color: #DBEAFE; }}"
+        )
+        self.btn_update.clicked.connect(self._on_update_clicked)
+        lay.addWidget(self.btn_update)
 
         self.status_indicator = LiveStatusIndicator(fonts, self)
         lay.addWidget(self.status_indicator)
@@ -445,6 +461,17 @@ class AppHeaderWidget(QWidget):
             f"font-size: 12px; font-weight: 400;"
         )
         lay.addWidget(self.lbl_version)
+
+    def _on_update_clicked(self) -> None:
+        if self._update_url:
+            self.update_clicked.emit(self._update_url)
+
+    def set_update_available(self, version: str, release_url: str) -> None:
+        """Reveal a subtle header pill when a newer GitHub Release is available."""
+        self._update_url = release_url
+        self.btn_update.setText(f"Update {version}")
+        self.btn_update.setToolTip(f"New release {version} available — click to open GitHub Releases")
+        self.btn_update.setVisible(True)
 
     def set_zones(self, zones: ZoneColors) -> None:
         if zones != self._zones:

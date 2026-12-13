@@ -62,7 +62,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "speed": 4,                      # Discrete scale 1..4 (default 4 = max speed)
     "smoothness": 55,                # 0..100 exponential lerp smoothing
     "palette": "Cyberpunk",          # Rainbow | Cyberpunk | Vaporwave | Pastel
-    "start_with_windows": False,     # Synced with HKCU\...\Run (--minimized)
+    "start_with_windows": False,     # Synced with Task Scheduler ONLOGON / HKCU\...\Run (--minimized)
+    "show_tray_icon": False,         # Optional Windows System Tray icon (default: full silent background)
     "turn_off_on_exit": False,
     # Static mode
     "static_colors": [
@@ -246,10 +247,13 @@ class ConfigManager:
                 self._data[key] = val
                 migrated = True
 
-        for bkey in ("start_with_windows", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette"):
+        for bkey in ("start_with_windows", "show_tray_icon", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette"):
             raw_b = self._data.get(bkey)
             if not isinstance(raw_b, bool):
-                self._data[bkey] = bool(DEFAULT_CONFIG[bkey]) if raw_b is None else bool(raw_b)
+                if isinstance(raw_b, str):
+                    self._data[bkey] = raw_b.strip().lower() in ("true", "1", "yes", "on")
+                else:
+                    self._data[bkey] = bool(DEFAULT_CONFIG[bkey]) if raw_b is None else bool(raw_b)
                 migrated = True
 
         static_colors, sc_changed = _safe_static_colors(self._data.get("static_colors"), DEFAULT_CONFIG["static_colors"])
