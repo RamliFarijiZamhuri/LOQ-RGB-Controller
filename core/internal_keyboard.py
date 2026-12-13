@@ -222,14 +222,14 @@ class InternalKeyboardMonitor:
             return cached
 
         sz = wintypes.UINT(0)
-        user32.GetRawInputDeviceInfoW(
+        res_sz = user32.GetRawInputDeviceInfoW(
             wintypes.HANDLE(h_device),
             RIDI_DEVICENAME,
             None,
             ctypes.byref(sz),
         )
         path = ""
-        if sz.value > 0:
+        if res_sz != 0xFFFFFFFF and sz.value > 0:
             buf = ctypes.create_unicode_buffer(sz.value)
             res = user32.GetRawInputDeviceInfoW(
                 wintypes.HANDLE(h_device),
@@ -237,15 +237,19 @@ class InternalKeyboardMonitor:
                 buf,
                 ctypes.byref(sz),
             )
-            if res > 0:
+            if res not in (0, 0xFFFFFFFF):
                 path = buf.value
+
+        if not path:
+            logger.debug("Transient RawInput device name lookup failed for hDevice=%s; not caching.", h_device)
+            return False, ""
 
         is_internal = is_internal_keyboard_path(path)
         self._device_cache[h_device] = (is_internal, path)
         logger.info(
             "RawInput keyboard detected [%s]: %s",
             "INTERNAL" if is_internal else "EXTERNAL (ignored)",
-            path or f"hDevice={h_device}",
+            path,
         )
         return is_internal, path
 
@@ -398,27 +402,40 @@ class InternalKeyboardMonitor:
             self._ready_event.set()
             return
 
+        with self._lock:
+            if not self._running:
+                user32.DestroyWindow(hwnd)
+                user32.UnregisterClassW(class_name, hinstance)
+                self._hwnd = None
+                self._ready_event.set()
+                return
+
         logger.info("InternalKeyboardMonitor active (Win32 Raw Input — external keyboards ignored).")
         self._ready_event.set()
 
         msg = wintypes.MSG()
-        while True:
-            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-            if ret <= 0:
-                break
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-        # Unregister Raw Input cleanly
         try:
-            rid_remove = RAWINPUTDEVICE(0x01, 0x06, RIDEV_REMOVE, None)
-            user32.RegisterRawInputDevices(ctypes.byref(rid_remove), 1, ctypes.sizeof(RAWINPUTDEVICE))
-        except Exception:
-            pass
-        try:
-            user32.UnregisterClassW(class_name, hinstance)
-        except Exception:
-            pass
+            while True:
+                ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if ret <= 0:
+                    break
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            try:
+                rid_remove = RAWINPUTDEVICE(0x01, 0x06, RIDEV_REMOVE, None)
+                user32.RegisterRawInputDevices(ctypes.byref(rid_remove), 1, ctypes.sizeof(RAWINPUTDEVICE))
+            except Exception:
+                pass
+            try:
+                if hwnd:
+                    user32.DestroyWindow(hwnd)
+            except Exception:
+                pass
+            try:
+                user32.UnregisterClassW(class_name, hinstance)
+            except Exception:
+                pass
 
 
 _SHARED_MONITOR: InternalKeyboardMonitor | None = None

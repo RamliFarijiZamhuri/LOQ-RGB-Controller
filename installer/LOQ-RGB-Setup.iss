@@ -65,7 +65,11 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
 begin
   StopRunningApp();
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "LOQ-RGB-Controller-AutoStart"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LOQ-RGB-Controller');
   Result := True;
 end;

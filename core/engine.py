@@ -772,7 +772,7 @@ class RGBEngine:
                 (not was_connected)
                 or color_changed
                 or keepalive_due
-                or (force_send and (self._last_sent_zones != scaled_physical or self._last_sent_zones is None))
+                or force_send
             )
 
             is_all_black = all(z == (0, 0, 0) for z in scaled_physical)
@@ -791,7 +791,7 @@ class RGBEngine:
                         brightness_level=brightness_level,
                         speed=speed_level,
                         auto_reconnect=True,
-                        force=keepalive_due,
+                        force=(keepalive_due or force_send),
                     )
                     self._last_hw_write_time = time.perf_counter()
                     if sent:

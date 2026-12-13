@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import tempfile
+import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -157,6 +159,7 @@ class ConfigManager:
         self._path = Path(config_path) if config_path is not None else get_config_file()
         self._data: dict[str, Any] = deepcopy(DEFAULT_CONFIG)
         self._load_error: str | None = None
+        self._lock = threading.RLock()
         self.load()
 
     @property
@@ -368,22 +371,39 @@ class ConfigManager:
             self.save()
 
     def save(self) -> None:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self._path.with_suffix(".tmp")
-            with tmp_path.open("w", encoding="utf-8") as fh:
-                json.dump(self._data, fh, indent=2)
-            tmp_path.replace(self._path)
-        except Exception as exc:
-            logger.warning("Failed to save config: %s", exc)
+        with self._lock:
+            tmp_path: Path | None = None
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    dir=self._path.parent,
+                    prefix=f".{self._path.stem}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as fh:
+                    tmp_path = Path(fh.name)
+                    json.dump(self._data, fh, indent=2)
+                tmp_path.replace(self._path)
+            except Exception as exc:
+                logger.warning("Failed to save config: %s", exc)
+                if tmp_path is not None:
+                    try:
+                        tmp_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
 
     def get(self, key: str, default: Any = None) -> Any:
-        return self._data.get(key, default)
+        with self._lock:
+            return self._data.get(key, default)
 
     def set(self, key: str, value: Any, autosave: bool = False) -> None:
-        self._data[key] = value
-        if autosave:
-            self.save()
+        with self._lock:
+            self._data[key] = value
+            if autosave:
+                self.save()
 
     def snapshot(self) -> dict[str, Any]:
-        return deepcopy(self._data)
+        with self._lock:
+            return deepcopy(self._data)
