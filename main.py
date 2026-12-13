@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.2.1 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.2.2 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -89,7 +89,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.2.1"
+APP_VERSION = "v1.2.2"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -1034,7 +1034,7 @@ class MainWindow(QMainWindow):
         pal_name = str(self.config.get("palette", "Cyberpunk"))
         burst_colors = MODE_SIGNATURE_COLORS.get(mode_id) or get_palette(pal_name)
         self.fx_overlay.emit_mode_click_fx(tile, mode_id, colors=burst_colors)
-        self.header.status_indicator.trigger_confirm_pulse()
+        self.header.trigger_confirm_pulse()
 
         # Subtle 1.5px micro-nudge on immediate grid neighbors
         visible_ids = [
@@ -1459,7 +1459,7 @@ class MainWindow(QMainWindow):
                 mote_count=6,
                 max_expand=14.0,
             )
-        self.header.status_indicator.trigger_confirm_pulse()
+        self.header.trigger_confirm_pulse()
         self.preview_widget.trigger_feedback_sweep()
 
     # ------------------------------------------------------------ Mode Option Callbacks

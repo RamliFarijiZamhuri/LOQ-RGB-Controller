@@ -3,7 +3,7 @@
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.1"
+  #define MyAppVersion "1.2.2"
 #endif
 
 [Setup]

@@ -1,5 +1,5 @@
 """
-LOQ RGB Controller v1.2.1 — Tactile Hardware-Native Widgets (unslop-crafted):
+LOQ RGB Controller v1.2.2 — Tactile Hardware-Native Widgets (unslop-crafted):
 - AppHeaderWidget: Quiet 56px Storm Grey top bar with a flat 4-zone hardware mark, solid
   wordmark, live connection status dot + plain text, crisp refresh button, quiet mono version,
   and a clean 1px hairline divider (zero blobs, zero neon rails, zero looping sparks).
@@ -58,7 +58,7 @@ from PySide6.QtWidgets import (
 from core.hid_driver import RGB, ZoneColors
 from core.palettes import PALETTES, sample_palette
 from modes import VIRTUAL_ZONE_COUNT
-from ui.fx import paint_mode_signature_fx
+from ui.fx import paint_mode_signature_fx, prefers_reduced_motion
 from ui.theme import (
     ACCENT,
     BG_DEEPEST,
@@ -380,7 +380,7 @@ class AppHeaderWidget(QWidget):
 
     reconnect_clicked = Signal()
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.1", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v1.2.2", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version
@@ -414,6 +414,9 @@ class AppHeaderWidget(QWidget):
 
     def set_connection_state(self, connected: bool, label: str, error: str) -> None:
         self.status_indicator.set_state(connected, label, error)
+
+    def trigger_confirm_pulse(self) -> None:
+        self.status_indicator.trigger_confirm_pulse()
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
@@ -1381,6 +1384,7 @@ class ModeTileWidget(QFrame):
         super().__init__(parent)
         self.mode_id = mode_id
         self._active = False
+        self._reduced_motion = prefers_reduced_motion()
         self._hovered = False
         self._hover_t = 0.0
         self._active_t = 0.0
@@ -1461,7 +1465,7 @@ class ModeTileWidget(QFrame):
         top.addWidget(self.lbl_name)
         top.addStretch(1)
 
-        self._star_filled = make_star_icon(True, "#F59E0B", 16)
+        self._star_filled = make_star_icon(True, STAR_ACTIVE, 16)
         self._star_empty = make_star_icon(False, TEXT_MUTED, 16)
 
         self.btn_star = QPushButton()
@@ -1577,7 +1581,7 @@ class ModeTileWidget(QFrame):
         if self._active == active:
             return
         self._active = active
-        if active and self.isVisible() and not self._hover_preview_timer.isActive():
+        if active and self.isVisible() and not self._reduced_motion and not self._hover_preview_timer.isActive():
             self._hover_preview_timer.start()
         elif not active and not self._hovered:
             self._hover_preview_timer.stop()
@@ -1681,19 +1685,20 @@ class ModeTileWidget(QFrame):
             p.setBrush(QColor(238, 240, 244, alpha))
             p.drawEllipse(self._ripple_pos, rad, rad)
 
-        # Per-mode unique ambient & click signature FX (all 20 modes, subtle & non-obstructive)
-        lr, lg, lb = self._live_zones[1]
-        sig_accent = QColor(lr, lg, lb) if (lr + lg + lb) > 45 else QColor(ACCENT)
-        paint_mode_signature_fx(
-            p=p,
-            rect=rect,
-            mode_id=self.mode_id,
-            phase=self._preview_phase,
-            click_t=self._ripple_t,
-            click_pos=self._ripple_pos,
-            accent=sig_accent,
-            intensity=max(self._active_t * 0.85, self._hover_t * 0.65),
-        )
+        # Per-mode unique ambient & click signature FX (respects prefers-reduced-motion)
+        if not self._reduced_motion:
+            lr, lg, lb = self._live_zones[1]
+            sig_accent = QColor(lr, lg, lb) if (lr + lg + lb) > 45 else QColor(ACCENT)
+            paint_mode_signature_fx(
+                p=p,
+                rect=rect,
+                mode_id=self.mode_id,
+                phase=self._preview_phase,
+                click_t=self._ripple_t,
+                click_pos=self._ripple_pos,
+                accent=sig_accent,
+                intensity=max(self._active_t * 0.85, self._hover_t * 0.65),
+            )
 
         # Live miniature 4-zone RGB strip along bottom edge (real hardware output when active,
         # OR live animated procedural mode preview when hovering any card!)

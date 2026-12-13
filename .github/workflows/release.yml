@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v1.2.1)"
+        description: "Release tag (e.g. v1.2.2)"
         required: true
         type: string
 
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12"]
+        python-version: ["3.10", "3.12", "3.13"]
 
     steps:
       - name: Checkout repository
@@ -42,7 +42,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m compileall -q core modes ui main.py test_hardware.py tests
+          python -m compileall -q core modes ui main.py test_hardware.py benchmark_hardware.py tests
           python -m unittest discover -s tests -v
 
   build-and-release:
@@ -81,6 +81,26 @@ jobs:
       - name: Build --onedir fast-startup bundle (build.spec)
         run: python -m PyInstaller --clean --noconfirm build.spec
 
+      - name: Smoke test built --onedir executable (--minimized + CLI IPC)
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist\LOQ-RGB-Controller\LOQ-RGB-Controller.exe").Path
+          $proc = Start-Process -FilePath $exe -ArgumentList "--minimized" -PassThru
+          try {
+            Start-Sleep -Seconds 4
+            if ($proc.HasExited) { throw "EXE exited early ($($proc.ExitCode))" }
+            $tcp = New-Object System.Net.Sockets.TcpClient
+            $connected = $tcp.ConnectAsync("127.0.0.1", 49152).Wait(1500)
+            $tcp.Close()
+            if (-not $connected) { throw "IPC port 127.0.0.1:49152 not listening" }
+            $cmdOff = Start-Process -FilePath $exe -ArgumentList "--cmd","off" -Wait -PassThru
+            if ($cmdOff.ExitCode -ne 0) { throw "IPC --cmd off failed ($($cmdOff.ExitCode))" }
+            $cmdShow = Start-Process -FilePath $exe -ArgumentList "--cmd","show" -Wait -PassThru
+            if ($cmdShow.ExitCode -ne 0) { throw "IPC --cmd show failed ($($cmdShow.ExitCode))" }
+          } finally {
+            Get-Process -Name "LOQ-RGB-Controller" -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+
       - name: Build --onefile portable executable (build_exe.spec)
         run: python -m PyInstaller --noconfirm build_exe.spec
 
@@ -92,7 +112,7 @@ jobs:
           & $iscc "/DMyAppVersion=${{ steps.meta.outputs.ver }}" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify builds, archive --onedir ZIP, and generate SHA256SUMS.txt
+      - name: Verify builds, archive --onedir ZIP, generate SHA256SUMS.txt & Release Notes
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
@@ -115,13 +135,40 @@ jobs:
             $lines += "$hash  $name"
           }
           $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ASCII
-          Get-Content "dist/SHA256SUMS.txt"
+          $checksumBlock = $lines -join "`n"
 
-      - name: Publish GitHub Release with installer, binaries, and checksums
+          $notes = @"
+          ## Downloads ($tag)
+
+          | File | Type | Description |
+          | :--- | :--- | :--- |
+          | ``$setupName`` | **Windows Installer (Recommended)** | Per-user installer (no Admin required). Automatically closes older instances on upgrade, preserves ``config.json``, creates Start Menu shortcut & Windows Uninstaller. |
+          | ``$zipName`` | Portable Fast Startup (``--onedir``) | Extract anywhere and run ``LOQ-RGB-Controller.exe`` (<1s launch). |
+          | ``LOQ-RGB-Controller.exe`` | Portable Single-File (``--onefile``) | Single standalone executable (no extraction required). |
+          | ``SHA256SUMS.txt`` | Checksums | Official SHA-256 hashes for verifying binary integrity. |
+
+          ### Installation & Upgrade
+          - **Install / Upgrade:** Run ``$setupName``. Existing settings in ``%APPDATA%\LOQ-RGB-Controller\config.json`` are preserved automatically.
+          - **Windows SmartScreen:** Binaries are unsigned open-source builds; click **More info → Run anyway** or verify with ``SHA256SUMS.txt``.
+          - **Avoid HID Conflicts:** Disable RGB effects in **Lenovo Vantage**, **Windows Dynamic Lighting**, or other HID RGB tools.
+
+          ### Verified Hardware
+          - **Directly Tested:** Lenovo LOQ 15IRX9 (``83DV00A8ID``) — Windows 11 Build ``26300``, ``ITE Device(8295)`` (``VID 0x048D / PID 0xC993``).
+          - **Expected Compatible (Not Physically Tested Yet):** Other Lenovo LOQ / Legion / IdeaPad Gaming 3 4-Zone ITE RGB models using ``VID 0x048D``, ``Usage Page 0xFF89``, ``Usage 0x00CC``.
+
+          ### SHA-256 Checksums
+          ``````text
+          $checksumBlock
+          ``````
+          "@
+          $notes | Set-Content -Path "dist/RELEASE_NOTES.md" -Encoding UTF8
+
+      - name: Publish GitHub Release with installer, binaries, checksums, and release notes
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: LOQ RGB Controller ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
           generate_release_notes: true
           files: |
             dist/LOQ-RGB-Controller-${{ steps.meta.outputs.tag }}-Setup.exe

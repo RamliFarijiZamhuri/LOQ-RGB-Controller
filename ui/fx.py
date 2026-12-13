@@ -175,7 +175,6 @@ class AmbientFxOverlay(QWidget):
         rect = self._map_widget_rect(widget)
         now = time.perf_counter()
         palette = colors if colors else [(96, 165, 250), (56, 189, 248)]
-        r0, g0, b0 = palette[0]
 
         if mode_id == "campfire":
             # 10 glowing orange-gold embers rising UPWARD above the card
