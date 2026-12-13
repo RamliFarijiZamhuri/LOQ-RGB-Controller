@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.2.2 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.3.0 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -19,11 +19,13 @@ import sys
 import time
 from typing import Any
 
-from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
+    QAction,
     QCloseEvent,
     QColor,
     QCursor,
+    QDesktopServices,
     QIcon,
     QPainter,
     QPen,
@@ -39,11 +41,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSlider,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -57,6 +61,7 @@ from core.internal_keyboard import get_internal_keyboard_monitor
 from core.palettes import PALETTE_NAMES, get_palette, sample_palette
 from core.paths import get_resource_path, is_frozen
 from core.single_instance import SingleInstanceGuard
+from core.updater import check_for_updates_async
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
 from ui.fx import MODE_SIGNATURE_COLORS, AmbientFxOverlay
@@ -70,6 +75,7 @@ from ui.theme import (
 )
 from ui.widgets import (
     AnimatedFadeStack,
+    AnimatedHaloSlider,
     AnimatedNumberLabel,
     AnimatedPaletteButton,
     AnimatedToggleSwitch,
@@ -79,6 +85,7 @@ from ui.widgets import (
     ModeTileWidget,
     PowerOffIconWidget,
     SlidingSegmentBar,
+    TactileActionButton,
     make_star_icon,
 )
 
@@ -89,7 +96,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.2.2"
+APP_VERSION = "v1.3.0"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -182,6 +189,7 @@ class HotkeyBridge(QObject):
     brightness_step_requested = Signal(int)     # +1 or -1
     restore_requested = Signal()                # Bring window to front on re-launch
     ipc_command_requested = Signal(str)         # CLI IPC command (ON/OFF/TOGGLE/PROFILE/MODE)
+    update_available = Signal(str, str)         # (version, release_url) from background update check
 
 
 class MainWindow(QMainWindow):
@@ -207,6 +215,8 @@ class MainWindow(QMainWindow):
         self._expanded_ui: bool = False
         self._entrance_played: bool = False
         self._entrance_anims: list[QPropertyAnimation] = []
+        self._tray_icon: QSystemTrayIcon | None = None
+        self._tray_menu: QMenu | None = None
 
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -253,17 +263,32 @@ class MainWindow(QMainWindow):
         else:
             start_off = saved_was_off
 
-        if initial_mode_override:
-            initial_mode_id = initial_mode_override
-        elif start_off:
-            initial_mode_id = str(self.config.get("last_active_mode", "ripple_type"))
-        else:
-            initial_mode_id = saved_active_mode
+        self._shutdown_done = False
+
+        # Debounce timers so slider changes via track-click, wheel, or arrows persist reliably
+        self._smoothness_save_timer = QTimer(self)
+        self._smoothness_save_timer.setSingleShot(True)
+        self._smoothness_save_timer.setInterval(250)
+        self._smoothness_save_timer.timeout.connect(self._persist_current_profile)
+
+        self._ambilight_save_timer = QTimer(self)
+        self._ambilight_save_timer.setSingleShot(True)
+        self._ambilight_save_timer.setInterval(250)
+        self._ambilight_save_timer.timeout.connect(self.config.save)
+
+        initial_mode_id = _resolve_initial_mode_id(
+            initial_mode_override=initial_mode_override,
+            saved_active_mode=saved_active_mode,
+            last_active_mode=str(self.config.get("last_active_mode", "ripple_type")),
+            start_off=start_off,
+        )
 
         if self.engine.get_mode(initial_mode_id) is None and self.modes:
             initial_mode_id = self.modes[0].mode_id
 
-        if not start_off and initial_mode_id:
+        if start_off:
+            self.engine.set_lights_enabled(False)
+        elif initial_mode_id:
             self.engine.set_mode(initial_mode_id)
         self.engine.start()
 
@@ -300,6 +325,11 @@ class MainWindow(QMainWindow):
         self.hotkey_bridge.brightness_step_requested.connect(self._on_hotkey_brightness_step)
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
         self.hotkey_bridge.ipc_command_requested.connect(self._on_ipc_command)
+        self.hotkey_bridge.update_available.connect(self.header.set_update_available)
+        check_for_updates_async(
+            APP_VERSION,
+            lambda info: self.hotkey_bridge.update_available.emit(info.version, info.release_url),
+        )
         if self._instance_guard is not None:
             self._instance_guard.set_show_callback(lambda: self.hotkey_bridge.restore_requested.emit())
             self._instance_guard.set_command_callback(
@@ -321,18 +351,23 @@ class MainWindow(QMainWindow):
                 ", ".join(self.hotkeys.failed_hotkeys),
             )
 
-        self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
+        if sys.platform == "win32":
+            # Ensure native Win32 HWND exists even when launched silently (--minimized)
+            # so WM_POWERBROADCAST (sleep/wake) and WM_ENDSESSION are always delivered.
+            self.winId()
 
         if start_off:
             self._set_power_state(False, persist=bool(initial_power_override))
-        elif initial_profile_override in PROFILE_IDS:
-            self._on_profile_tab_clicked(initial_profile_override)
         else:
-            prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
-            self._active_profile = prof
-            self.profile_bar.set_selected_key(prof, animate=False)
-            if initial_power_override in ("on", "toggle"):
-                self._set_power_state(True, persist=True)
+            self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
+            if initial_profile_override in PROFILE_IDS:
+                self._on_profile_tab_clicked(initial_profile_override)
+            else:
+                prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
+                self._active_profile = prof
+                self.profile_bar.set_selected_key(prof, animate=False)
+                if initial_power_override in ("on", "toggle"):
+                    self._set_power_state(True, persist=True)
 
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
@@ -354,6 +389,7 @@ class MainWindow(QMainWindow):
         # 1. Quiet 56px Storm Grey Header with flat 4-zone mark and 1px hairline
         self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
         self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
+        self.header.update_clicked.connect(self._open_update_url)
         outer.addWidget(self.header)
 
         # 2. Responsive 2-Column Body on strict 4px spacing grid
@@ -564,12 +600,12 @@ class MainWindow(QMainWindow):
         v_lay.addWidget(self.preview_widget)
         col.addWidget(self._vis_card)
 
-        # ---- Bottom Surface: Controls on 4px Grid ----
+        # ---- Bottom Surface: Minimalist Controls on 4px Grid ----
         self._ctrl_card = QFrame()
         self._ctrl_card.setObjectName("SurfacePanel")
         c_lay = QVBoxLayout(self._ctrl_card)
         c_lay.setContentsMargins(16, 12, 16, 12)
-        c_lay.setSpacing(8)
+        c_lay.setSpacing(10)
 
         # 1. Brightness (1–4)
         b_group = QVBoxLayout()
@@ -588,7 +624,7 @@ class MainWindow(QMainWindow):
         self.brightness_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=32,
+            height=30,
             font_size=12,
             use_mono=True,
         )
@@ -614,7 +650,7 @@ class MainWindow(QMainWindow):
         self.speed_bar = SlidingSegmentBar(
             items=[(1, "1"), (2, "2"), (3, "3"), (4, "4")],
             fonts=self._fonts,
-            height=32,
+            height=30,
             font_size=12,
             use_mono=True,
         )
@@ -623,9 +659,9 @@ class MainWindow(QMainWindow):
         s_group.addWidget(self.speed_bar)
         c_lay.addLayout(s_group)
 
-        # 3. Smoothness Slider
+        # 3. Smoothness Animated Halo Slider
         sm_group = QVBoxLayout()
-        sm_group.setSpacing(4)
+        sm_group.setSpacing(2)
         sm_val = int(self.config.get("smoothness", 55))
         sm_head = QHBoxLayout()
         sm_lbl = QLabel("Smoothness")
@@ -637,7 +673,7 @@ class MainWindow(QMainWindow):
         sm_head.addWidget(self.lbl_smoothness_val)
         sm_group.addLayout(sm_head)
 
-        self.slider_smoothness = QSlider(Qt.Orientation.Horizontal)
+        self.slider_smoothness = AnimatedHaloSlider(Qt.Orientation.Horizontal)
         self.slider_smoothness.setRange(0, 100)
         self.slider_smoothness.setValue(sm_val)
         self.slider_smoothness.setToolTip("Transition smoothing (0% instant, 100% slow glide)")
@@ -705,36 +741,44 @@ class MainWindow(QMainWindow):
         divider.setStyleSheet("background-color: rgba(238, 240, 244, 0.08);")
         c_lay.addWidget(divider)
 
-        # 6. Start with Windows Toggle
+        # 5. Compact 2-Column Utility Toggles: Auto-start + Tray icon
         reg_autostart = is_autostart_enabled()
         if reg_autostart != bool(self.config.get("start_with_windows", False)):
             self.config.set("start_with_windows", reg_autostart, autosave=True)
         elif reg_autostart and is_frozen():
             set_autostart(True)
 
-        self.chk_autostart = AnimatedToggleSwitch("Start with Windows", checked=reg_autostart)
-        self.chk_autostart.setToolTip("Launch silently in the background on Windows startup")
-        self.chk_autostart.toggled.connect(self._on_autostart_toggled)
-        c_lay.addWidget(self.chk_autostart)
+        toggles_row = QHBoxLayout()
+        toggles_row.setSpacing(12)
 
-        # 7. Bottom Actions: Hide + Quit
+        self.chk_autostart = AnimatedToggleSwitch("Auto-start", checked=reg_autostart)
+        self.chk_autostart.setToolTip("Start with Windows silently in background (--minimized)")
+        self.chk_autostart.toggled.connect(self._on_autostart_toggled)
+        toggles_row.addWidget(self.chk_autostart, 1)
+
+        show_tray = bool(self.config.get("show_tray_icon", False))
+        self.chk_tray_icon = AnimatedToggleSwitch("Tray icon", checked=show_tray)
+        self.chk_tray_icon.setToolTip(
+            "Optional Windows System Tray icon (off = full silent background)"
+        )
+        self.chk_tray_icon.toggled.connect(self._on_tray_icon_toggled)
+        toggles_row.addWidget(self.chk_tray_icon, 1)
+        c_lay.addLayout(toggles_row)
+        if show_tray:
+            self._set_tray_icon_enabled(True)
+
+        # 6. Bottom Actions: Tactile Hide + Quit
         bottom_row = QHBoxLayout()
         bottom_row.setSpacing(8)
 
-        self.btn_hide = QPushButton("Hide")
-        self.btn_hide.setObjectName("HideAction")
-        self.btn_hide.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hide.setFixedHeight(36)
-        self.btn_hide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.btn_hide.setToolTip("Hide to background without taskbar or tray icon")
+        self.btn_hide = TactileActionButton("Hide", self._fonts, danger=False)
+        self.btn_hide.setFixedHeight(34)
+        self.btn_hide.setToolTip("Hide to background without taskbar icon")
         self.btn_hide.clicked.connect(self._hide_to_background)
         bottom_row.addWidget(self.btn_hide, 1)
 
-        self.btn_quit = QPushButton("Quit")
-        self.btn_quit.setObjectName("QuitAction")
-        self.btn_quit.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_quit.setFixedHeight(36)
-        self.btn_quit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_quit = TactileActionButton("Quit", self._fonts, danger=True)
+        self.btn_quit.setFixedHeight(34)
         self.btn_quit.setToolTip("Stop engine, release hotkeys and HID handle, and exit")
         self.btn_quit.clicked.connect(self.quit_application)
         bottom_row.addWidget(self.btn_quit, 1)
@@ -917,7 +961,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(lbl)
 
         boost_val = int(self.config.get("ambilight_boost", 135))
-        self.slider_ambilight_boost = QSlider(Qt.Orientation.Horizontal)
+        self.slider_ambilight_boost = AnimatedHaloSlider(Qt.Orientation.Horizontal)
         self.slider_ambilight_boost.setRange(100, 180)
         self.slider_ambilight_boost.setValue(boost_val)
         self.slider_ambilight_boost.valueChanged.connect(self._on_ambilight_boost_changed)
@@ -1124,11 +1168,17 @@ class MainWindow(QMainWindow):
         self.hide()
 
     def _restore_from_background(self) -> None:
+        was_minimized = self.isMinimized()
+        was_maximized = bool(self.windowState() & Qt.WindowState.WindowMaximized)
         self.setWindowState(
             (self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive
         )
-        self.show()
-        self.showNormal()
+        if was_maximized:
+            self.showMaximized()
+        elif was_minimized:
+            self.showNormal()
+        else:
+            self.show()
         self.raise_()
         self.activateWindow()
 
@@ -1136,7 +1186,8 @@ class MainWindow(QMainWindow):
             try:
                 user32 = ctypes.WinDLL("user32", use_last_error=True)
                 hwnd = int(self.winId())
-                user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
+                sw_cmd = 3 if was_maximized else (9 if was_minimized else 5)
+                user32.ShowWindow(ctypes.c_void_p(hwnd), sw_cmd)
                 user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
             except Exception:
                 pass
@@ -1303,8 +1354,13 @@ class MainWindow(QMainWindow):
             self._active_profile = target_prof
             self.profile_bar.set_selected_key(target_prof, animate=True)
             active = self.engine.active_mode
-            if active is not None:
-                self._select_mode(active.mode_id, persist=persist)
+            target_mode_id = active.mode_id if active is not None else str(
+                self.config.get("last_active_mode", "ripple_type")
+            )
+            if self.engine.get_mode(target_mode_id) is None and self.modes:
+                target_mode_id = self.modes[0].mode_id
+            if target_mode_id:
+                self._select_mode(target_mode_id, persist=persist)
 
     def _on_hotkey_cycle_mode(self) -> None:
         """
@@ -1440,6 +1496,7 @@ class MainWindow(QMainWindow):
         self.lbl_smoothness_val.set_numeric_value(value, "%", animate=False)
         self.engine.set_smoothness(value)
         self.config.set("smoothness", value, autosave=False)
+        self._smoothness_save_timer.start()
 
     def _on_fps_selected(self, fps: int) -> None:
         self.engine.set_fps(fps)
@@ -1488,6 +1545,7 @@ class MainWindow(QMainWindow):
         mode = self.engine.get_mode("screen_ambilight")
         if mode is not None:
             mode.configure({"ambilight_boost": value})
+        self._ambilight_save_timer.start()
 
     # ------------------------------------------------------------ Static helpers
 
@@ -1560,6 +1618,11 @@ class MainWindow(QMainWindow):
         if not chosen.isValid():
             return
         rgb = [chosen.red(), chosen.green(), chosen.blue()]
+        if self.chk_reactive_palette.isChecked():
+            self.chk_reactive_palette.blockSignals(True)
+            self.chk_reactive_palette.setChecked(False)
+            self.chk_reactive_palette.blockSignals(False)
+            self.config.set("reactive_use_palette", False, autosave=False)
         self.config.set("reactive_color", rgb, autosave=True)
         self._refresh_reactive_accent_button()
         mode = self.engine.get_mode("ripple_type")
@@ -1626,8 +1689,88 @@ class MainWindow(QMainWindow):
         self.shutdown_cleanly()
         QApplication.instance().quit()
 
+    def _open_update_url(self, url: str) -> None:
+        if isinstance(url, str) and url.startswith("https://github.com/"):
+            QDesktopServices.openUrl(QUrl(url))
+
+    def _on_tray_icon_toggled(self, checked: bool) -> None:
+        enabled = bool(checked)
+        if not self._set_tray_icon_enabled(enabled) and enabled:
+            self.chk_tray_icon.blockSignals(True)
+            self.chk_tray_icon.setChecked(False)
+            self.chk_tray_icon.blockSignals(False)
+            return
+        self.config.set("show_tray_icon", enabled, autosave=True)
+
+    def _set_tray_icon_enabled(self, enabled: bool) -> bool:
+        if not enabled:
+            if self._tray_icon is not None:
+                self._tray_icon.hide()
+                self._tray_icon.deleteLater()
+                self._tray_icon = None
+            if self._tray_menu is not None:
+                self._tray_menu.deleteLater()
+                self._tray_menu = None
+            return True
+
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            logger.warning("System tray is not available on this desktop session.")
+            return False
+
+        if self._tray_icon is None:
+            tray = QSystemTrayIcon(self._app_icon, self)
+            tray.setToolTip(f"LOQ RGB Controller {APP_VERSION}")
+            menu = QMenu()
+
+            act_open = QAction("Open LOQ RGB Controller", menu)
+            act_open.triggered.connect(self._restore_from_background)
+            menu.addAction(act_open)
+            menu.addSeparator()
+
+            for idx, pid in enumerate(PROFILE_IDS, start=1):
+                act_p = QAction(f"Profile {idx}", menu)
+                act_p.triggered.connect(lambda _c=False, p=pid: self._on_profile_tab_clicked(p))
+                menu.addAction(act_p)
+
+            act_toggle = QAction("Toggle LEDs (On / Off)", menu)
+            act_toggle.triggered.connect(
+                lambda _c=False: self._set_power_state(not self.engine.lights_enabled, persist=True)
+            )
+            menu.addAction(act_toggle)
+            menu.addSeparator()
+
+            act_quit = QAction("Quit", menu)
+            act_quit.triggered.connect(self.quit_application)
+            menu.addAction(act_quit)
+
+            tray.setContextMenu(menu)
+            tray.activated.connect(self._on_tray_activated)
+            self._tray_menu = menu
+            self._tray_icon = tray
+        self._tray_icon.show()
+        return True
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            if self.isVisible() and not self.isMinimized():
+                self._hide_to_background()
+            else:
+                self._restore_from_background()
+
     def shutdown_cleanly(self) -> None:
         """Idempotent clean shutdown: stop IPC, hotkeys, raw input monitor, save config, stop engine."""
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
+        if hasattr(self, "_smoothness_save_timer") and self._smoothness_save_timer.isActive():
+            self._smoothness_save_timer.stop()
+            self._persist_current_profile()
+        if hasattr(self, "_ambilight_save_timer") and self._ambilight_save_timer.isActive():
+            self._ambilight_save_timer.stop()
+        self._set_tray_icon_enabled(False)
         if self._instance_guard is not None:
             self._instance_guard.release()
         if hasattr(self, "hotkeys") and self.hotkeys is not None:
@@ -1635,6 +1778,20 @@ class MainWindow(QMainWindow):
         self.config.save()
         self.engine.stop(turn_off=bool(self.config.get("turn_off_on_exit", False)))
         get_internal_keyboard_monitor().stop()
+
+
+def _resolve_initial_mode_id(
+    initial_mode_override: str | None,
+    saved_active_mode: str,
+    last_active_mode: str,
+    start_off: bool,
+) -> str:
+    """Choose startup mode ID without losing `last_active_mode` when waking from Off."""
+    if initial_mode_override:
+        return initial_mode_override
+    if start_off or str(saved_active_mode).strip().lower() == "off":
+        return str(last_active_mode or "ripple_type")
+    return str(saved_active_mode)
 
 
 def _resolve_ipc_command_from_args(args: argparse.Namespace) -> str:

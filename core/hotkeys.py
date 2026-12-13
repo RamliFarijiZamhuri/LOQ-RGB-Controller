@@ -180,13 +180,16 @@ class GlobalHotkeyManager:
         user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.UnregisterHotKey.restype = wintypes.BOOL
 
-        tid = int(kernel32.GetCurrentThreadId())
-        with self._lock:
-            self._thread_id = tid
-
-        # Ensure Windows creates this thread's message queue before signaling ready
+        # Ensure Windows creates this thread's message queue before publishing thread ID
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_NOREMOVE)
+
+        tid = int(kernel32.GetCurrentThreadId())
+        with self._lock:
+            if not self._running:
+                self._ready_event.set()
+                return
+            self._thread_id = tid
 
         hotkey_defs = (
             (HOTKEY_ID_CYCLE, VK_SPACE, "Ctrl+Alt+Space"),

@@ -76,7 +76,8 @@ class SystemMonitorMode(BaseMode):
             self._smooth_ram = self._target_ram
         except Exception:
             pass
-        self._last_poll = 0.0
+        # Space the first real CPU delta by >=150ms to avoid noisy ~1ms startup spikes
+        self._last_poll = time.monotonic() - self._poll_interval + 0.15
         self._pulse_phase = 0.0
 
     def get_status_text(self) -> str:

@@ -92,7 +92,7 @@ class SingleInstanceGuard:
                 sock.sendall(payload.encode("utf-8"))
                 reply = sock.recv(32).decode("utf-8", errors="ignore").strip().upper()
             logger.info("Sent %s command to existing instance on %s:%d (reply=%s).", payload.strip(), self._host, self._port, reply or "none")
-            return reply in ("", "OK")
+            return reply == "OK"
         except OSError as exc:
             logger.warning("Could not reach existing instance socket (%s:%d): %s", self._host, self._port, exc)
             return False
@@ -147,7 +147,10 @@ class SingleInstanceGuard:
         # Bind lightweight local-only IPC socket on 127.0.0.1:49152
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                srv.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             srv.bind((self._host, self._port))
             srv.listen(4)
             srv.settimeout(0.25)
