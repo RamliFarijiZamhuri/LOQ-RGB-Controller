@@ -27,7 +27,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 | Seri Laptop | Status | Keterangan |
 | :--- | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik (Windows 11 Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`): throughput 60 FPS `120/120` paket (`avg 0.89 ms`, `p95 1.26 ms`, `0 error`), idle keep-alive + wake (`15.14 ms`), reconnect (`32.89 ms`), dan soak test 20 menit (`0.05% CPU`, `88 MB RAM`). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik (Windows 11 Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`): `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.00 ms`, `p95 1.42 ms`, `0 error`), idle keep-alive + wake (`15.12 ms`), reconnect, soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (upgrade & uninstall bersih). |
 | **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok bila memakai chip ITE 4-Zone (`VID 0x048D`, `0xFF89/0x00CC`) dengan protokol `0xCC 0x16`; PID dideteksi otomatis. |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
@@ -39,7 +39,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 - **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
 
 > [!TIP]
-> **Cara Cek Cepat di Laptop Lenovo Anda:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` atau buka aplikasi. Jika indikator di pojok kanan atas menyala hijau dengan label controller ITE terdeteksi dan 4 zona lampu merespons, berarti protokol 4-Zone laptop Anda cocok.
+> **Cara Cek Cepat & Kirim Laporan Model Lain:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` atau buka aplikasi. Jika indikator di pojok kanan atas menyala hijau dengan label controller ITE terdeteksi dan 4 zona lampu merespons, berarti protokol 4-Zone laptop Anda cocok. Punya seri Lenovo LOQ / Legion 4-Zone lain? Bagikan hasil tes Anda lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md) agar model Anda bisa dipindahkan ke status **Teruji Langsung**!
 
 ---
 
