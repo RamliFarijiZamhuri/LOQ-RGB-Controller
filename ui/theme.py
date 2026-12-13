@@ -1,5 +1,5 @@
 """
-LOQ RGB Controller v1.2.1 — Storm Grey Matte Theme (unslop-crafted).
+LOQ RGB Controller v1.2.2 — Storm Grey Matte Theme (unslop-crafted).
 Quiet neutral graphite ramp modeled on the Lenovo LOQ matte anodized chassis so the
 real RGB keyboard preview and palette swatches carry the color without chrome clutter.
 """
@@ -40,7 +40,7 @@ PRIMARY_INK = "#131417"
 SEMANTIC_OK = "#4CC38A"
 SEMANTIC_WARN = "#E5A93C"
 SEMANTIC_DANGER = "#E5484D"
-STAR_ACTIVE = "#E5A93C"
+STAR_ACTIVE = "#F59E0B"
 
 
 @dataclass(frozen=True)

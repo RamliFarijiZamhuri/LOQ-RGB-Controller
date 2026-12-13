@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.2.1-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.2.2-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -43,7 +43,14 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.2.1
+## Apa yang Baru di v1.2.2
+
+- **Animasi Klik & Ambient Unik 20 Mode (`ui/fx.py`)** — Overlay ambient *click-through* (0% CPU saat diam, menghormati `prefers-reduced-motion`) dengan efek klik khas per mode (bara naik `Campfire`, tetesan turun `Aurora`/`Matrix`, kilat ganda `Lightning Storm`, *chromatic split* `Glitch Cyber`, *lub-dub* `Heartbeat`, dll.), *cursor sheen*, *neighbor micro-nudge*, pantulan pegas bintang emas `#F59E0B`, serta dukungan tombol **`Ctrl` & `Alt` tunggal** di mode `Ripple Type`.
+- **Startup Lebih Cepat (`main.py` & `core/autostart.py`)** — Engine HID mulai lebih dulu sebelum widget Qt selesai dibangun, dengan dukungan Task Scheduler `ONLOGON` dan fallback otomatis ke `HKCU\...\Run`.
+- **Skrip Benchmark Hardware Reproducible (`benchmark_hardware.py`)** — Skrip CLI untuk mengukur throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect()` dengan output laporan Markdown siap salin.
+- **CI EXE Smoke Test, Matriks Python `3.10 / 3.12 / 3.13`, & Auto Release Notes** — Runner `windows-latest` kini menjalankan binary hasil build (`--minimized` + `--cmd off/show`) di CI, menguji 3 versi Python, serta otomatis menghasilkan catatan Release lengkap beserta tabel download & `SHA256SUMS.txt`.
+
+### Ringkasan v1.2.1
 
 - **Windows Installer (`Setup.exe`, Per-User Tanpa Admin)** — Menambahkan [installer/LOQ-RGB-Setup.iss](installer/LOQ-RGB-Setup.iss) (Inno Setup 6) yang memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, menjaga `config.json`, membuat shortcut Start Menu + uninstaller Windows, serta ikut dibangun otomatis di GitHub Actions Release.
 - **Matriks CI Python `3.10` & `3.12` + Verifikasi Installer** — Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) kini menguji versi minimum Python `3.10` sekaligus `3.12`, plus memverifikasi kompilasi installer Inno Setup di `windows-latest`.
@@ -132,6 +139,7 @@ loq-rgb-controller/
 │   └── LOQ-RGB-Setup.iss       # Script Inno Setup 6 untuk Windows Installer per-user (Setup.exe)
 ├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
 ├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
+├── benchmark_hardware.py       # Skrip benchmark hardware reproducible (throughput, latency, keepalive, reconnect)
 ├── assets/
 │   ├── app_icon.ico            # Ikon aplikasi multi-resolusi (Windows .exe & GUI)
 │   ├── app_icon.png
@@ -214,10 +222,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. Verifikasi Hardware (Opsional)
+### 2. Verifikasi & Benchmark Hardware (Opsional)
 Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespons:
 ```powershell
 .\.venv\Scripts\python.exe test_hardware.py
+```
+Untuk menghasilkan laporan benchmark reproducible (throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect`):
+```powershell
+.\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 3.6
 ```
 
 ### 3. Jalankan Aplikasi GUI & Kontrol CLI (IPC)
@@ -274,8 +286,8 @@ Jalankan seluruh unit test (HID di-mock, tidak memerlukan keyboard fisik terpasa
 ```
 
 Workflow GitHub Actions tersedia di `.github/workflows/`:
-- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall` dan unit test pada matriks **Python `3.10` dan `3.12`**, lalu membangun & memverifikasi bundle PyInstaller (`build.spec`, aset, font, 20 mode) serta kompilasi installer Inno Setup (`LOQ-RGB-Setup.iss`) di `windows-latest`.
-- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`, membangun **Windows Installer (`Setup.exe`)**, paket `--onedir` (`.zip`), dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` ke GitHub Release.
+- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall` dan unit test pada matriks **Python `3.10`, `3.12`, dan `3.13`**, membangun & memverifikasi bundle PyInstaller (`build.spec`, aset, font, 20 mode), menjalankan **smoke test executable nyata** (`--minimized` + IPC `--cmd off/show`), serta memverifikasi kompilasi installer Inno Setup (`LOQ-RGB-Setup.iss`) di `windows-latest`.
+- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`/`3.13`, smoke test `.exe`, membangun **Windows Installer (`Setup.exe`)**, paket `--onedir` (`.zip`), dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` dan catatan Release otomatis ke GitHub Release.
 
 ---
 

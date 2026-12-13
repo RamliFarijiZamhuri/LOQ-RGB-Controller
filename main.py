@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.2.1 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.2.2 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -59,6 +59,7 @@ from core.paths import get_resource_path, is_frozen
 from core.single_instance import SingleInstanceGuard
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
+from ui.fx import MODE_SIGNATURE_COLORS, AmbientFxOverlay
 from ui.theme import (
     PRIMARY_INK,
     TEXT_SECONDARY,
@@ -88,7 +89,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.2.1"
+APP_VERSION = "v1.2.2"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -367,6 +368,11 @@ class MainWindow(QMainWindow):
         self._body_layout.addWidget(right_panel, 0)
         outer.addLayout(self._body_layout, 1)
 
+        # Click-through ambient FX overlay (perimeter halos + organic bokeh motes, 0% CPU at rest)
+        self.fx_overlay = AmbientFxOverlay(self.root_canvas)
+        self.fx_overlay.setGeometry(self.root_canvas.rect())
+        self.fx_overlay.raise_()
+
     def _build_left_column(self) -> QFrame:
         self._left_card = QFrame()
         self._left_card.setObjectName("SurfacePanel")
@@ -457,8 +463,11 @@ class MainWindow(QMainWindow):
                 short_desc=short_desc,
                 is_favorite=(mode.mode_id in fav_set),
             )
-            tile.clicked.connect(lambda mid: self._select_mode(mid, persist=True))
+            tile.clicked.connect(lambda mid: self._on_mode_tile_clicked(mid))
             tile.favorite_toggled.connect(self._on_mode_favorite_toggled)
+            tile.star_burst_requested.connect(
+                lambda pt, t=tile: self.fx_overlay.emit_star_burst(t, pt)
+            )
             self._mode_tiles[mode.mode_id] = tile
 
         self._rebuild_mode_grid()
@@ -1012,6 +1021,39 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._apply_responsive_layout(self.width(), self.height())
+        if hasattr(self, "fx_overlay"):
+            self.fx_overlay.setGeometry(self.root_canvas.rect())
+            self.fx_overlay.raise_()
+
+    def _on_mode_tile_clicked(self, mode_id: str) -> None:
+        """Select mode + emit subtle perimeter halo, bokeh motes, and neighbor micro-nudge."""
+        self._select_mode(mode_id, persist=True)
+        tile = self._mode_tiles.get(mode_id)
+        if tile is None or not hasattr(self, "fx_overlay"):
+            return
+        pal_name = str(self.config.get("palette", "Cyberpunk"))
+        burst_colors = MODE_SIGNATURE_COLORS.get(mode_id) or get_palette(pal_name)
+        self.fx_overlay.emit_mode_click_fx(tile, mode_id, colors=burst_colors)
+        self.header.trigger_confirm_pulse()
+
+        # Subtle 1.5px micro-nudge on immediate grid neighbors
+        visible_ids = [
+            m.mode_id
+            for m in self.modes
+            if (not self._favorites_only) or (m.mode_id in set(self.config.get("favorite_modes", [])))
+        ]
+        if mode_id in visible_ids:
+            idx = visible_ids.index(mode_id)
+            cols = max(2, int(self._grid_cols))
+            r0, c0 = divmod(idx, cols)
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r0 + dr, c0 + dc
+                if 0 <= nc < cols:
+                    nidx = nr * cols + nc
+                    if 0 <= nidx < len(visible_ids):
+                        ntile = self._mode_tiles.get(visible_ids[nidx])
+                        if ntile is not None:
+                            ntile.trigger_nudge(dc * 1.6, dr * 1.6)
 
     def _on_favorites_filter_toggled(self, checked: bool) -> None:
         self._favorites_only = bool(checked)
@@ -1408,6 +1450,17 @@ class MainWindow(QMainWindow):
 
     def _on_palette_selected(self, palette_name: str) -> None:
         self._apply_palette_ui_and_engine(palette_name, persist=True)
+        pbtn = self._palette_buttons.get(palette_name)
+        if pbtn is not None and hasattr(self, "fx_overlay"):
+            self.fx_overlay.emit_click_burst(
+                pbtn,
+                colors=get_palette(palette_name),
+                radius=8.0,
+                mote_count=6,
+                max_expand=14.0,
+            )
+        self.header.trigger_confirm_pulse()
+        self.preview_widget.trigger_feedback_sweep()
 
     # ------------------------------------------------------------ Mode Option Callbacks
 

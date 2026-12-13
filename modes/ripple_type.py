@@ -74,6 +74,7 @@ ZONE_3_VKS = {
 
 CTRL_VKS = {0x11, 0xA2, 0xA3}
 ALT_VKS = {0x12, 0xA4, 0xA5}
+_MODIFIER_HOLD_TIMEOUT_SEC = 2.5
 
 
 def map_raw_key_to_loq_zone(vk: int, make_code: int = 0, is_e0: bool = False) -> int:
@@ -206,17 +207,15 @@ class RippleTypeMode(BaseMode):
         with self._lock:
             if vk in CTRL_VKS:
                 self._held_ctrl_ts = now if event.is_down else 0.0
-                return
-            if vk in ALT_VKS:
+            elif vk in ALT_VKS:
                 self._held_alt_ts = now if event.is_down else 0.0
-                return
 
             if not event.is_down:
                 return
 
-            # Ignore global hotkey combos (Ctrl+Alt+Space / Ctrl+Alt+Up / Down)
-            ctrl_held = self._held_ctrl_ts > 0.0 and (now - self._held_ctrl_ts) < 2.5
-            alt_held = self._held_alt_ts > 0.0 and (now - self._held_alt_ts) < 2.5
+            ctrl_held = self._held_ctrl_ts > 0.0 and (now - self._held_ctrl_ts) < _MODIFIER_HOLD_TIMEOUT_SEC
+            alt_held = self._held_alt_ts > 0.0 and (now - self._held_alt_ts) < _MODIFIER_HOLD_TIMEOUT_SEC
+            # Allow solo Ctrl or solo Alt ripples; suppress only when Ctrl+Alt are held together
             if ctrl_held and alt_held:
                 return
 
