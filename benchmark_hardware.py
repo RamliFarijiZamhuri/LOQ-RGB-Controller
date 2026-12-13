@@ -17,11 +17,14 @@ import platform
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Sequence
 
-from core.hid_driver import ITEKeyboardDriver
+from core.engine import RGBEngine
+from core.hid_driver import ITEKeyboardDriver, RGB
+from modes.base import BaseMode, RenderContext
 
 
 @dataclass(frozen=True)
@@ -42,12 +45,128 @@ class BenchmarkResult:
     idle_sec: float
     off_ok: bool
     keepalive_ok: bool
+    engine_keepalive_count: int
     wake_ok: bool
     wake_ms: float
     reconnect_ok: bool
     post_reconnect_ok: bool
     reconnect_ms: float
     error: str | None = None
+
+
+class _IdleThenWakeMode(BaseMode):
+    """Minimal mode used to test RGBEngine's real idle keep-alive loop and instant wake."""
+
+    mode_id = "_bench_idle_wake"
+    display_name = "Benchmark Idle/Wake"
+    description = "Internal benchmark mode for RGBEngine idle keep-alive verification."
+    uses_virtual_24 = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._awake = False
+
+    def trigger_wake(self) -> None:
+        self._awake = True
+
+    def render(self, ctx: RenderContext) -> list[RGB]:
+        if self._awake:
+            return [(0, 210, 255)] * 24
+        return [(0, 0, 0)] * 24
+
+
+class _SpyDriverProxy:
+    """Transparent proxy around a HID driver to observe real RGBEngine keep-alive & wake frames."""
+
+    def __init__(self, driver: Any) -> None:
+        self._driver = driver
+        self._lock = threading.Lock()
+        self.initial_black_event = threading.Event()
+        self.initial_black_ok = False
+        self.keepalive_ok_count = 0
+        self.keepalive_err_count = 0
+        self._wake_armed_at: float | None = None
+        self.wake_event = threading.Event()
+        self.wake_ok = False
+        self.wake_ms = 0.0
+
+    def arm_wake(self) -> None:
+        with self._lock:
+            self._wake_armed_at = time.perf_counter()
+
+    def close(self) -> None:
+        # Caller owns the underlying HID driver handle; keep it open for subsequent benchmark stages.
+        return None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._driver, name)
+
+    def send_frame(
+        self,
+        zones: Sequence[RGB],
+        brightness_level: int = 4,
+        speed: int = 4,
+        auto_reconnect: bool = True,
+        force: bool = False,
+    ) -> bool:
+        ok = bool(
+            self._driver.send_frame(
+                zones,
+                brightness_level=brightness_level,
+                speed=speed,
+                auto_reconnect=auto_reconnect,
+                force=force,
+            )
+        )
+        is_all_black = all(r == 0 and g == 0 and b == 0 for r, g, b in zones)
+        with self._lock:
+            if is_all_black:
+                if not self.initial_black_event.is_set():
+                    self.initial_black_ok = ok
+                    self.initial_black_event.set()
+                elif force and self._wake_armed_at is None:
+                    if ok:
+                        self.keepalive_ok_count += 1
+                    else:
+                        self.keepalive_err_count += 1
+            elif self._wake_armed_at is not None and not self.wake_event.is_set():
+                self.wake_ms = (time.perf_counter() - self._wake_armed_at) * 1000.0
+                self.wake_ok = ok
+                self.wake_event.set()
+        return ok
+
+
+def run_engine_keepalive_check(
+    driver: Any,
+    target_fps: float = 60.0,
+    idle_sec: float = 4.0,
+    keepalive_interval_sec: float | None = None,
+) -> tuple[bool, bool, int, bool, float]:
+    """Run the real RGBEngine background loop to verify idle keep-alive and wake latency."""
+    spy = _SpyDriverProxy(driver)
+    engine = RGBEngine(spy, target_fps=float(target_fps))
+    if keepalive_interval_sec is not None:
+        engine._idle_keepalive_sec = max(0.005, float(keepalive_interval_sec))
+    engine.set_smoothness(0.0)
+    mode = _IdleThenWakeMode()
+    engine.register_modes([mode])
+
+    engine.start()
+    try:
+        engine.set_mode(mode.mode_id)
+        spy.initial_black_event.wait(timeout=1.0)
+        if idle_sec > 0.0:
+            time.sleep(float(idle_sec))
+        spy.arm_wake()
+        mode.trigger_wake()
+        spy.wake_event.wait(timeout=1.5)
+    finally:
+        engine.stop()
+
+    off_ok = spy.initial_black_ok
+    keepalive_count = spy.keepalive_ok_count
+    keepalive_ok = keepalive_count >= 1 and spy.keepalive_err_count == 0
+    return off_ok, keepalive_ok, keepalive_count, spy.wake_ok, spy.wake_ms
 
 
 def detect_system_model() -> str:
@@ -82,11 +201,12 @@ def run_benchmark(
     driver: Any,
     frames: int = 120,
     target_fps: float = 60.0,
-    idle_sec: float = 3.6,
+    idle_sec: float = 4.0,
+    engine_keepalive_sec: float | None = None,
     system_model: str | None = None,
     os_version: str | None = None,
 ) -> BenchmarkResult:
-    """Execute reproducible HID throughput, idle keep-alive/wake, and reconnect checks."""
+    """Execute reproducible HID throughput, RGBEngine idle keep-alive/wake, and reconnect checks."""
     model = system_model if system_model is not None else detect_system_model()
     os_ver = os_version if os_version is not None else detect_os_version()
     py_ver = platform.python_version()
@@ -109,6 +229,7 @@ def run_benchmark(
             idle_sec=float(idle_sec),
             off_ok=False,
             keepalive_ok=False,
+            engine_keepalive_count=0,
             wake_ok=False,
             wake_ms=0.0,
             reconnect_ok=False,
@@ -153,14 +274,12 @@ def run_benchmark(
     else:
         avg_ms = p95_ms = max_ms = 0.0
 
-    off_ok = bool(driver.turn_off())
-    if idle_sec > 0.0:
-        time.sleep(idle_sec)
-    keepalive_ok = bool(driver.send_frame(((0, 0, 0),) * 4, brightness_level=4, speed=4, force=True))
-
-    t_wake = time.perf_counter()
-    wake_ok = bool(driver.send_frame(((0, 210, 255),) * 4, brightness_level=4, speed=4, force=True))
-    wake_ms = (time.perf_counter() - t_wake) * 1000.0
+    off_ok, keepalive_ok, engine_keepalive_count, wake_ok, wake_ms = run_engine_keepalive_check(
+        driver=driver,
+        target_fps=target_fps,
+        idle_sec=idle_sec,
+        keepalive_interval_sec=engine_keepalive_sec,
+    )
 
     t_rec = time.perf_counter()
     reconnect_ok = bool(driver.force_reconnect())
@@ -186,6 +305,7 @@ def run_benchmark(
         idle_sec=float(idle_sec),
         off_ok=off_ok,
         keepalive_ok=keepalive_ok,
+        engine_keepalive_count=engine_keepalive_count,
         wake_ok=wake_ok,
         wake_ms=wake_ms,
         reconnect_ok=reconnect_ok,
@@ -214,12 +334,14 @@ def format_markdown_report(result: BenchmarkResult) -> str:
         f"`{result.frames_ok}/{result.frames_requested}` OK (`{result.frames_err}` errors) | "
         f"achieved `{result.achieved_fps:.1f} FPS` | "
         f"end-to-end `send_frame` latency `avg {result.avg_ms:.2f} ms`, `p95 {result.p95_ms:.2f} ms`, `max {result.max_ms:.2f} ms`\n"
-        f"- **Idle Keep-Alive & Wake ({result.idle_sec:.1f}s idle):** "
-        f"`off={result.off_ok}`, `keepalive={result.keepalive_ok}`, `wake={result.wake_ok}` (`{result.wake_ms:.2f} ms`)\n"
+        f"- **RGBEngine Idle Keep-Alive & Wake ({result.idle_sec:.1f}s idle):** "
+        f"`off={result.off_ok}`, `keepalive={result.keepalive_ok}` (`{result.engine_keepalive_count}` engine packets), "
+        f"`wake={result.wake_ok}` (`{result.wake_ms:.2f} ms`)\n"
         f"- **Force Reconnect:** `reconnect={result.reconnect_ok}`, "
         f"`post_write={result.post_reconnect_ok}` (`{result.reconnect_ms:.2f} ms`)\n"
         "- **Methodology:** `achieved_fps = frames_ok / wall_elapsed_sec` over distinct 4-zone RGB frames; "
-        "`send_frame` latency covers 33-byte Feature Report encoding + `hidapi.send_feature_report` + driver pacing.\n"
+        "`send_frame` latency covers 33-byte Feature Report encoding + `hidapi.send_feature_report` + driver pacing; "
+        "idle keep-alive & wake runs the real `RGBEngine` background loop against the HID driver.\n"
     )
 
 
@@ -232,8 +354,8 @@ def main() -> int:
     parser.add_argument(
         "--idle-sec",
         type=float,
-        default=3.6,
-        help="Idle duration in seconds between Hardware Off and keep-alive/wake test (default: 3.6).",
+        default=4.0,
+        help="Idle duration in seconds for real RGBEngine keep-alive & wake verification (default: 4.0).",
     )
     args = parser.parse_args()
 

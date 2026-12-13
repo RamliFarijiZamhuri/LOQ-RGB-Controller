@@ -37,6 +37,12 @@ class _StubBenchmarkDriver:
             return False
         return True
 
+    def set_min_write_interval(self, seconds: float) -> None:
+        self.min_write_interval = float(seconds)
+
+    def connect(self, force: bool = False) -> bool:
+        return self.is_connected
+
     def turn_off(self, auto_reconnect: bool = True) -> bool:
         self.turn_off_calls += 1
         return self.is_connected
@@ -69,7 +75,8 @@ class TestHardwareBenchmark(unittest.TestCase):
             driver=drv,
             frames=12,
             target_fps=60.0,
-            idle_sec=0.01,
+            idle_sec=0.12,
+            engine_keepalive_sec=0.04,
             system_model="Lenovo LOQ 15IRX9",
             os_version="Windows 11 Build 26300",
         )
@@ -83,6 +90,7 @@ class TestHardwareBenchmark(unittest.TestCase):
         self.assertGreaterEqual(result.max_ms, result.p95_ms)
         self.assertTrue(result.off_ok)
         self.assertTrue(result.keepalive_ok)
+        self.assertGreaterEqual(result.engine_keepalive_count, 1)
         self.assertTrue(result.wake_ok)
         self.assertTrue(result.reconnect_ok)
 
@@ -91,6 +99,24 @@ class TestHardwareBenchmark(unittest.TestCase):
         self.assertIn("Windows 11 Build 26300", md)
         self.assertIn("ITE Device(8295)", md)
         self.assertIn("12/12", md)
+        self.assertIn("RGBEngine", md)
+
+    def test_engine_keepalive_fails_when_idle_shorter_than_keepalive_interval(self) -> None:
+        from benchmark_hardware import run_benchmark
+
+        drv = _StubBenchmarkDriver(connected=True)
+        result = run_benchmark(
+            driver=drv,
+            frames=6,
+            target_fps=60.0,
+            idle_sec=0.02,
+            engine_keepalive_sec=5.0,
+        )
+
+        self.assertTrue(result.connected)
+        self.assertEqual(result.engine_keepalive_count, 0)
+        self.assertFalse(result.keepalive_ok)
+        self.assertTrue(result.wake_ok)
 
     def test_partial_write_failures_are_counted_accurately(self) -> None:
         from benchmark_hardware import run_benchmark
