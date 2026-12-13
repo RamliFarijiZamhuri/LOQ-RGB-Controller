@@ -1664,6 +1664,19 @@ class ModeTileWidget(QFrame):
             self._active_t = 1.0 if active else 0.0
             self.update()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._active and not self._reduced_motion and not self._hover_preview_timer.isActive():
+            self._hover_preview_timer.start()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._hovered = False
+        self._hover_t = 0.0
+        self._hover_anim.stop()
+        if self._hover_preview_timer.isActive():
+            self._hover_preview_timer.stop()
+
     def mouseMoveEvent(self, event) -> None:
         self._mouse_pos = event.position()
         if self._hovered:

@@ -253,17 +253,32 @@ class MainWindow(QMainWindow):
         else:
             start_off = saved_was_off
 
-        if initial_mode_override:
-            initial_mode_id = initial_mode_override
-        elif start_off:
-            initial_mode_id = str(self.config.get("last_active_mode", "ripple_type"))
-        else:
-            initial_mode_id = saved_active_mode
+        self._shutdown_done = False
+
+        # Debounce timers so slider changes via track-click, wheel, or arrows persist reliably
+        self._smoothness_save_timer = QTimer(self)
+        self._smoothness_save_timer.setSingleShot(True)
+        self._smoothness_save_timer.setInterval(250)
+        self._smoothness_save_timer.timeout.connect(self._persist_current_profile)
+
+        self._ambilight_save_timer = QTimer(self)
+        self._ambilight_save_timer.setSingleShot(True)
+        self._ambilight_save_timer.setInterval(250)
+        self._ambilight_save_timer.timeout.connect(self.config.save)
+
+        initial_mode_id = _resolve_initial_mode_id(
+            initial_mode_override=initial_mode_override,
+            saved_active_mode=saved_active_mode,
+            last_active_mode=str(self.config.get("last_active_mode", "ripple_type")),
+            start_off=start_off,
+        )
 
         if self.engine.get_mode(initial_mode_id) is None and self.modes:
             initial_mode_id = self.modes[0].mode_id
 
-        if not start_off and initial_mode_id:
+        if start_off:
+            self.engine.set_lights_enabled(False)
+        elif initial_mode_id:
             self.engine.set_mode(initial_mode_id)
         self.engine.start()
 
@@ -326,18 +341,18 @@ class MainWindow(QMainWindow):
             # so WM_POWERBROADCAST (sleep/wake) and WM_ENDSESSION are always delivered.
             self.winId()
 
-        self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
-
         if start_off:
             self._set_power_state(False, persist=bool(initial_power_override))
-        elif initial_profile_override in PROFILE_IDS:
-            self._on_profile_tab_clicked(initial_profile_override)
         else:
-            prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
-            self._active_profile = prof
-            self.profile_bar.set_selected_key(prof, animate=False)
-            if initial_power_override in ("on", "toggle"):
-                self._set_power_state(True, persist=True)
+            self._select_mode(initial_mode_id, persist=bool(initial_mode_override))
+            if initial_profile_override in PROFILE_IDS:
+                self._on_profile_tab_clicked(initial_profile_override)
+            else:
+                prof = self._active_profile if self._active_profile in PROFILE_IDS else "profile_1"
+                self._active_profile = prof
+                self.profile_bar.set_selected_key(prof, animate=False)
+                if initial_power_override in ("on", "toggle"):
+                    self._set_power_state(True, persist=True)
 
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
@@ -1129,11 +1144,14 @@ class MainWindow(QMainWindow):
         self.hide()
 
     def _restore_from_background(self) -> None:
+        was_minimized = self.isMinimized()
         self.setWindowState(
             (self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive
         )
-        self.show()
-        self.showNormal()
+        if was_minimized:
+            self.showNormal()
+        else:
+            self.show()
         self.raise_()
         self.activateWindow()
 
@@ -1141,7 +1159,7 @@ class MainWindow(QMainWindow):
             try:
                 user32 = ctypes.WinDLL("user32", use_last_error=True)
                 hwnd = int(self.winId())
-                user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
+                user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if was_minimized else 5)  # SW_RESTORE or SW_SHOW
                 user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
             except Exception:
                 pass
@@ -1445,6 +1463,7 @@ class MainWindow(QMainWindow):
         self.lbl_smoothness_val.set_numeric_value(value, "%", animate=False)
         self.engine.set_smoothness(value)
         self.config.set("smoothness", value, autosave=False)
+        self._smoothness_save_timer.start()
 
     def _on_fps_selected(self, fps: int) -> None:
         self.engine.set_fps(fps)
@@ -1493,6 +1512,7 @@ class MainWindow(QMainWindow):
         mode = self.engine.get_mode("screen_ambilight")
         if mode is not None:
             mode.configure({"ambilight_boost": value})
+        self._ambilight_save_timer.start()
 
     # ------------------------------------------------------------ Static helpers
 
@@ -1565,6 +1585,11 @@ class MainWindow(QMainWindow):
         if not chosen.isValid():
             return
         rgb = [chosen.red(), chosen.green(), chosen.blue()]
+        if self.chk_reactive_palette.isChecked():
+            self.chk_reactive_palette.blockSignals(True)
+            self.chk_reactive_palette.setChecked(False)
+            self.chk_reactive_palette.blockSignals(False)
+            self.config.set("reactive_use_palette", False, autosave=False)
         self.config.set("reactive_color", rgb, autosave=True)
         self._refresh_reactive_accent_button()
         mode = self.engine.get_mode("ripple_type")
@@ -1633,6 +1658,9 @@ class MainWindow(QMainWindow):
 
     def shutdown_cleanly(self) -> None:
         """Idempotent clean shutdown: stop IPC, hotkeys, raw input monitor, save config, stop engine."""
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
         if self._instance_guard is not None:
             self._instance_guard.release()
         if hasattr(self, "hotkeys") and self.hotkeys is not None:
@@ -1640,6 +1668,20 @@ class MainWindow(QMainWindow):
         self.config.save()
         self.engine.stop(turn_off=bool(self.config.get("turn_off_on_exit", False)))
         get_internal_keyboard_monitor().stop()
+
+
+def _resolve_initial_mode_id(
+    initial_mode_override: str | None,
+    saved_active_mode: str,
+    last_active_mode: str,
+    start_off: bool,
+) -> str:
+    """Choose startup mode ID without losing `last_active_mode` when waking from Off."""
+    if initial_mode_override:
+        return initial_mode_override
+    if start_off or str(saved_active_mode).strip().lower() == "off":
+        return str(last_active_mode or "ripple_type")
+    return str(saved_active_mode)
 
 
 def _resolve_ipc_command_from_args(args: argparse.Namespace) -> str:
