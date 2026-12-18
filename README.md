@@ -7,7 +7,10 @@
 ![Modes](https://img.shields.io/badge/RGB%20Modes-20%20Built--in-A78BFA?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
-Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller ITE 8295 `VID 0x048D / PID 0xC993`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
+Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `VID 0x048D / PID 0xC996`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
+
+> [!NOTE]
+> **Download Rilis Terbaru (`v1.4.0`):** Unduh **[LOQ-RGB-Controller-v1.4.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.4.0). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
 
 > [!WARNING]
 > **Hindari Konflik dengan Software RGB Lain (Lenovo Vantage, Legion Toolkit, OpenRGB, dll.)!**
@@ -27,7 +30,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 | Seri Laptop | Status | Keterangan |
 | :--- | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | Diuji pada unit fisik (Windows 11 Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`): `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.00 ms`, `p95 1.42 ms`, `0 error`), idle keep-alive + wake (`15.12 ms`), reconnect, soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (upgrade & uninstall bersih). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh pada `v1.4.0` — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
 | **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok bila memakai chip ITE 4-Zone (`VID 0x048D`, `0xFF89/0x00CC`) dengan protokol `0xCC 0x16`; PID dideteksi otomatis. |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
@@ -35,6 +38,7 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 ### TIDAK Didukung
 
 - **Laptop Lenovo dengan White Backlight (Putih Saja / Non-RGB)** — Tidak memiliki controller RGB 4-zona.
+- **Lenovo LOQ / Legion Varian 1-Zone RGB atau 24-Zone RGB** (mis. **LOQ 15AHP11** Gen 11) — Menggunakan controller/protokol HID berbeda (bukan protokol 4-zone `0xCC 0x16`), sehingga kemungkinan besar tidak terdeteksi (`Disconnected`).
 - **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
 - **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
 
@@ -45,7 +49,8 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ## Apa yang Baru di v1.4.0
 
-- **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`)** — Pill **`Update vX.Y.Z`** di header kanan atas kini langsung mengunduh `Setup.exe` + `SHA256SUMS.txt` dari GitHub Release di background (dengan progres `%`), memverifikasi kecocokan **SHA-256** secara ketat (menolak & menghapus file temp bila korup/tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa hak Admin dan tanpa menghapus `config.json`. Untuk pengguna mode Portable, klik tetap aman membuka halaman GitHub Release di browser (`50` unit test otomatis).
+- **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`)** — Pill **`Update vX.Y.Z`** di header kanan atas kini langsung mengunduh `Setup.exe` + `SHA256SUMS.txt` dari domain resmi GitHub Release di background (dengan progres `%` di header), memverifikasi kecocokan **SHA-256** secara ketat (`hmac.compare_digest` — otomatis menolak & menghapus file temp bila korup/tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa hak Admin, tanpa menghapus `config.json`, dan langsung membuka ulang aplikasi versi baru.
+- **Fallback Aman Mode Portable & Unit Tests (`tests/test_updater.py`)** — Mendeteksi otomatis instalasi Inno Setup (`unins000.exe`) vs mode Portable/dev (membuka halaman GitHub Release di browser), dilengkapi `50` unit test otomatis yang lulus pada Python `3.10`, `3.12`, dan `3.13`.
 
 ### Ringkasan v1.3.0
 
@@ -95,7 +100,8 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 - **20 Mode Plugin Modular (Strategy Pattern)** — Mendukung pemuatan plugin otomatis dari `modes/` maupun folder eksternal `plugins/` di sebelah `.exe`.
 - **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type** dan **WPM Heatmap** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu efek ketikan.
 - **Global Shortcuts Native Windows (`RegisterHotKey`)** — Berjalan pada thread message-loop `GetMessageW` khusus dengan `MOD_NOREPEAT`, tetap aktif saat diminimize ke background dan mendukung ketukan cepat beruntun tanpa macet.
-- **Full Silent Background & Single-Instance IPC** — Tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X` / `Hide`). Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
+- **Full Silent Background, System Tray Opsional, & Single-Instance IPC** — Default tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X` / `Hide`), dengan opsi toggle **`Tray icon`** bagi pengguna yang menginginkan menu cepat klik-kanan. Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
+- **1-Click Auto-Updater (Verifikasi SHA-256)** — Mengecek rilis terbaru GitHub secara non-blocking di background dan mendukung pembaruan 1-klik langsung dari header aplikasi dengan verifikasi `SHA256SUMS.txt` otomatis.
 - **True Hardware Off & Hardware-Safe Brightness (1–4)** — Level brightness `1–4` (`25% / 50% / 75% / 100%`) dilakukan lewat software RGB scaling dengan `byte[4]` dikunci aman ke `2` (High); saat mode **Off** atau **Ripple Type** diam, driver mengirim paket Hardware Off (`byte[2]=0x00, byte[4]=0x00`) agar lampu padam 100% tanpa cahaya sisa.
 - **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` (respon cepat `0.4 detik`) maupun lonjakan waktu loop `> 1 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff `0.5 detik`, dan langsung mengirim ulang profil warna terakhir.
 - **Persistent Config & Start with Windows** — Seluruh pengaturan (termasuk Profile 1–4, Favorites, state `Off`, palet, brightness, speed, smoothness, FPS) tersimpan secara atomic di `%APPDATA%\LOQ-RGB-Controller\config.json` dengan toggle 1-klik untuk auto-start senyap (`--minimized`) di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -161,12 +167,14 @@ loq-rgb-controller/
 │   └── fonts/                  # Google Fonts lokal (Montserrat) untuk offline & PyInstaller
 ├── ui/
 │   ├── __init__.py
+│   ├── fx.py                   # Ambient click-through FX overlay & animasi klik/ambient unik 20 mode
 │   ├── theme.py                # Tema Storm Grey Matte, loader font lokal & stylesheet 4px grid
-│   └── widgets.py              # Widget animasi (LOQ Deck Visualizer, ModeTile hover preview, Keycaps, Palette)
+│   └── widgets.py              # Widget animasi (LOQ Deck Visualizer, ModeTile, Glowing Wave Slider, Keycaps)
 ├── core/
 │   ├── paths.py                # Helper path PyInstaller-safe (mendukung sys._MEIPASS)
-│   ├── config.py               # Persistensi atomic ke %APPDATA% (Profiles 1-4, Favorites & migrasi aman)
-│   ├── autostart.py            # Toggle Start with Windows di HKCU\...\Run (--minimized)
+│   ├── config.py               # Persistensi atomic thread-safe ke %APPDATA% (Profiles 1-4, Favorites & migrasi aman)
+│   ├── autostart.py            # Toggle Auto-start (Task Scheduler XML ONLOGON + fallback HKCU\...\Run)
+│   ├── updater.py              # 1-Click GitHub Releases auto-updater + verifikasi SHA-256 (stdlib murni)
 │   ├── single_instance.py      # Windows Kernel Mutex + Socket IPC 127.0.0.1:49152
 │   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only (Ripple & WPM)
 │   ├── hotkeys.py              # Win32 Native RegisterHotKey (MOD_NOREPEAT) dedicated message-loop thread
@@ -244,7 +252,7 @@ Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespo
 ```
 Untuk menghasilkan laporan benchmark reproducible (throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect`):
 ```powershell
-.\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 3.6
+.\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 4.0
 ```
 
 ### 3. Jalankan Aplikasi GUI & Kontrol CLI (IPC)
@@ -285,9 +293,9 @@ Hasil build tersedia di `dist\LOQ-RGB-Controller.exe`.
 
 3. **Windows Installer (`Setup.exe` — Per-User, Tanpa Hak Admin)** via [`installer/LOQ-RGB-Setup.iss`](installer/LOQ-RGB-Setup.iss) (membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php) setelah menjalankan `build.spec`):
 ```powershell
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.2.1 installer\LOQ-RGB-Setup.iss
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.4.0 installer\LOQ-RGB-Setup.iss
 ```
-Hasil installer tersedia di `dist\LOQ-RGB-Controller-v1.2.1-Setup.exe`. Installer memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, membuat shortcut Start Menu + entri Uninstall Windows, dan mempertahankan `config.json`.
+Hasil installer tersedia di `dist\LOQ-RGB-Controller-v1.4.0-Setup.exe`. Installer memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, membuat shortcut Start Menu + entri Uninstall Windows, dan mempertahankan `config.json`.
 
 > **Catatan Windows SmartScreen:** Karena installer maupun `.exe` belum memiliki *code-signing certificate* berbayar, Windows SmartScreen dapat menampilkan peringatan saat pertama dijalankan. Verifikasi integritas file menggunakan `SHA256SUMS.txt` di halaman GitHub Release atau bangun sendiri dari source code.
 
