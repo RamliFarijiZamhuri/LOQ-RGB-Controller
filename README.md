@@ -28,17 +28,18 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ### Status Kompatibilitas (Khusus Lenovo 4-Zone RGB ITE)
 
-| Seri Laptop | Status | Keterangan |
-| :--- | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh pada `v1.4.0` — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
-| **Lenovo LOQ 4-Zone RGB Lainnya** (`15IRH8`, `15APH8`, `15ARP9`, `15IAX9`, `15AHP9`, `16IRH8`, `16APH8`, dst.) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok bila memakai chip ITE 4-Zone (`VID 0x048D`, `0xFF89/0x00CC`) dengan protokol `0xCC 0x16`; PID dideteksi otomatis. |
-| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
-| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
+| Seri Laptop | Generasi | Status | Keterangan |
+| :--- | :---: | :---: | :--- |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh pada `v1.4.0` — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
+| **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`, protokol `0xCC 0x16`); PID dideteksi otomatis. |
+| **Lenovo LOQ Gen 9 Lainnya** (`15AHP9`, `15ARP9`, `15IAX9` varian 4-Zone) | Gen 9 (2024) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus SKU **4-Zone RGB** (sebagian SKU `15IAX9` hanya *White Backlight*, cek spesifikasi SKU/PSREF unit Anda). |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Gen 6–9 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
 
 ### TIDAK Didukung
 
-- **Laptop Lenovo dengan White Backlight (Putih Saja / Non-RGB)** — Tidak memiliki controller RGB 4-zona.
-- **Lenovo LOQ / Legion Varian 1-Zone RGB atau 24-Zone RGB** (mis. **LOQ 15AHP11** Gen 11) — Menggunakan controller/protokol HID berbeda (bukan protokol 4-zone `0xCC 0x16`), sehingga kemungkinan besar tidak terdeteksi (`Disconnected`).
+- **Lenovo LOQ Gen 10 & Gen 11 Varian 24-Zone / 1-Zone RGB** — Berdasarkan spesifikasi resmi Lenovo PSREF, seri terbaru seperti **`LOQ 15IRX10`**, **`LOQ 17IRX10`**, **`LOQ 15AHP10`** (24-Zone RGB / White), serta **`LOQ 15AHP11`** (1-Zone RGB / 24-Zone RGB) tidak lagi menggunakan keyboard 4-Zone RGB `0xCC 0x16`, sehingga kemungkinan besar tidak terdeteksi (`Disconnected`).
+- **Lenovo LOQ Essential & Varian White Backlight (Putih Saja / Non-RGB)** — Termasuk **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, dan semua SKU LOQ/Legion dengan lampu putih tunggal atau tanpa backlight (tidak memiliki controller RGB 4-zona).
 - **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
 - **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
 
