@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.3.0-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.4.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -43,7 +43,11 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.3.0
+## Apa yang Baru di v1.4.0
+
+- **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`)** — Pill **`Update vX.Y.Z`** di header kanan atas kini langsung mengunduh `Setup.exe` + `SHA256SUMS.txt` dari GitHub Release di background (dengan progres `%`), memverifikasi kecocokan **SHA-256** secara ketat (menolak & menghapus file temp bila korup/tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa hak Admin dan tanpa menghapus `config.json`. Untuk pengguna mode Portable, klik tetap aman membuka halaman GitHub Release di browser (`50` unit test otomatis).
+
+### Ringkasan v1.3.0
 
 - **In-App Update Checker (`core/updater.py`)** — Pemeriksaan versi terbaru ke GitHub Releases API secara non-blocking di background (0 ms penundaan startup, 100% aman saat offline, memakai stdlib tanpa library tambahan). Jika ada rilis baru, muncul pill halus **`Update vX.Y.Z`** di header kanan atas yang langsung membuka halaman Release dengan 1 klik.
 - **Toggle System Tray Opsional (`Show tray icon`)** — Default tetap **OFF** (*full silent background* seperti sebelumnya). Saat dinyalakan, muncul ikon di System Tray Windows dengan klik kiri/double-click untuk buka/sembunyikan GUI serta menu klik-kanan cepat (*Open*, *Profile 1–4*, *Toggle LEDs On/Off*, *Quit*).

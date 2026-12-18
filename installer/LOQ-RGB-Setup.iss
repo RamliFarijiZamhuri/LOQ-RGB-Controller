@@ -3,7 +3,7 @@
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.0"
+  #define MyAppVersion "1.4.0"
 #endif
 
 [Setup]
@@ -48,8 +48,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\LOQ-RGB-Controller.exe"; Description: "Launch LOQ 4-Zone RGB Controller"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LOQ-RGB-Controller.exe"; Flags: nowait skipifnotsilent; Check: HasRelaunchParam
 
 [Code]
+function HasRelaunchParam(): Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
 procedure StopRunningApp();
 var
   ResultCode: Integer;

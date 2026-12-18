@@ -421,7 +421,7 @@ class AppHeaderWidget(QWidget):
     reconnect_clicked = Signal()
     update_clicked = Signal(str)
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.3.0", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v1.4.0", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version
@@ -471,7 +471,14 @@ class AppHeaderWidget(QWidget):
         """Reveal a subtle header pill when a newer GitHub Release is available."""
         self._update_url = release_url
         self.btn_update.setText(f"Update {version}")
-        self.btn_update.setToolTip(f"New release {version} available — click to open GitHub Releases")
+        self.btn_update.setToolTip(f"New release {version} available — click to update")
+        self.btn_update.setEnabled(True)
+        self.btn_update.setVisible(True)
+
+    def set_update_status(self, text: str, enabled: bool = False) -> None:
+        """Update the header pill during in-app download/verification/install."""
+        self.btn_update.setText(text)
+        self.btn_update.setEnabled(enabled)
         self.btn_update.setVisible(True)
 
     def set_zones(self, zones: ZoneColors) -> None:

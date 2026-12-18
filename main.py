@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.3.0 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.4.0 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -16,7 +16,9 @@ import ctypes
 import logging
 import signal
 import sys
+import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, QSize, Qt, QTimer, QUrl, Signal
@@ -42,6 +44,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -61,7 +64,13 @@ from core.internal_keyboard import get_internal_keyboard_monitor
 from core.palettes import PALETTE_NAMES, get_palette, sample_palette
 from core.paths import get_resource_path, is_frozen
 from core.single_instance import SingleInstanceGuard
-from core.updater import check_for_updates_async
+from core.updater import (
+    UpdateInfo,
+    check_for_updates_async,
+    download_and_verify_installer,
+    is_installed_via_setup,
+    launch_silent_installer,
+)
 from modes import VIRTUAL_ZONE_COUNT, BaseMode, discover_modes
 from modes.static import STATIC_PRESETS, StaticMode
 from ui.fx import MODE_SIGNATURE_COLORS, AmbientFxOverlay
@@ -96,7 +105,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.3.0"
+APP_VERSION = "v1.4.0"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -189,7 +198,10 @@ class HotkeyBridge(QObject):
     brightness_step_requested = Signal(int)     # +1 or -1
     restore_requested = Signal()                # Bring window to front on re-launch
     ipc_command_requested = Signal(str)         # CLI IPC command (ON/OFF/TOGGLE/PROFILE/MODE)
-    update_available = Signal(str, str)         # (version, release_url) from background update check
+    update_available = Signal(object)           # UpdateInfo from background update check
+    update_status = Signal(str)                 # Progress text for header update pill
+    update_ready = Signal(str)                  # Verified local Setup.exe path ready to launch
+    update_failed = Signal(str)                 # Error detail if download/SHA-256 fails
 
 
 class MainWindow(QMainWindow):
@@ -217,6 +229,8 @@ class MainWindow(QMainWindow):
         self._entrance_anims: list[QPropertyAnimation] = []
         self._tray_icon: QSystemTrayIcon | None = None
         self._tray_menu: QMenu | None = None
+        self._pending_update: UpdateInfo | None = None
+        self._updating: bool = False
 
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -325,10 +339,13 @@ class MainWindow(QMainWindow):
         self.hotkey_bridge.brightness_step_requested.connect(self._on_hotkey_brightness_step)
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
         self.hotkey_bridge.ipc_command_requested.connect(self._on_ipc_command)
-        self.hotkey_bridge.update_available.connect(self.header.set_update_available)
+        self.hotkey_bridge.update_available.connect(self._on_update_available)
+        self.hotkey_bridge.update_status.connect(lambda txt: self.header.set_update_status(txt, enabled=False))
+        self.hotkey_bridge.update_ready.connect(self._on_update_ready)
+        self.hotkey_bridge.update_failed.connect(self._on_update_failed)
         check_for_updates_async(
             APP_VERSION,
-            lambda info: self.hotkey_bridge.update_available.emit(info.version, info.release_url),
+            lambda info: self.hotkey_bridge.update_available.emit(info),
         )
         if self._instance_guard is not None:
             self._instance_guard.set_show_callback(lambda: self.hotkey_bridge.restore_requested.emit())
@@ -1689,9 +1706,73 @@ class MainWindow(QMainWindow):
         self.shutdown_cleanly()
         QApplication.instance().quit()
 
+    def _on_update_available(self, info: object) -> None:
+        if isinstance(info, UpdateInfo):
+            self._pending_update = info
+            self.header.set_update_available(info.version, info.release_url)
+
     def _open_update_url(self, url: str) -> None:
-        if isinstance(url, str) and url.startswith("https://github.com/"):
-            QDesktopServices.openUrl(QUrl(url))
+        if self._updating:
+            return
+        info = self._pending_update
+        can_auto = (
+            info is not None
+            and is_installed_via_setup()
+            and bool(info.installer_url)
+            and bool(info.checksums_url)
+        )
+        if not can_auto:
+            if isinstance(url, str) and url.startswith("https://github.com/"):
+                QDesktopServices.openUrl(QUrl(url))
+            return
+
+        reply = QMessageBox.question(
+            self,
+            "Update Available",
+            f"Download and install LOQ RGB Controller {info.version}?\n\n"
+            "The installer will be verified via SHA-256 and your settings will be preserved.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        self._updating = True
+        self.header.set_update_status("Downloading…", enabled=False)
+
+        def _worker(upd: UpdateInfo = info) -> None:
+            try:
+                def _on_prog(pct: int) -> None:
+                    label = "Verifying…" if pct >= 100 else f"Updating {pct}%"
+                    self.hotkey_bridge.update_status.emit(label)
+
+                installer_path = download_and_verify_installer(upd, on_progress=_on_prog)
+                self.hotkey_bridge.update_ready.emit(str(installer_path))
+            except Exception as exc:
+                self.hotkey_bridge.update_failed.emit(str(exc))
+
+        threading.Thread(target=_worker, name="LOQ-AutoUpdate", daemon=True).start()
+
+    def _on_update_ready(self, installer_path: str) -> None:
+        self.header.set_update_status("Installing…", enabled=False)
+        try:
+            launch_silent_installer(Path(installer_path))
+            self.quit_application()
+        except Exception as exc:
+            self._on_update_failed(str(exc))
+
+    def _on_update_failed(self, detail: str) -> None:
+        self._updating = False
+        if self._pending_update is not None:
+            self.header.set_update_available(
+                self._pending_update.version, self._pending_update.release_url
+            )
+        QMessageBox.warning(
+            self,
+            "Update Failed",
+            f"Automatic update could not be completed:\n{detail}\n\n"
+            "You can download the release manually from GitHub.",
+        )
 
     def _on_tray_icon_toggled(self, checked: bool) -> None:
         enabled = bool(checked)

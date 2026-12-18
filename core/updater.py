@@ -1,26 +1,40 @@
 """
-Lightweight non-blocking GitHub Releases update checker for LOQ RGB Controller.
+Lightweight non-blocking GitHub Releases auto-updater for LOQ RGB Controller.
 
-Uses only Python's standard library (`urllib.request`, `json`, `threading`) so zero
-extra dependencies are required. Silently returns `None` when offline, timed out,
-or already up to date.
+Uses only Python's standard library (`urllib.request`, `hashlib`, `hmac`, `json`,
+`subprocess`, `threading`) so zero extra dependencies are required.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import re
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 from urllib.request import Request, urlopen
+
+from core.paths import is_frozen
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_REPO = "RamliFarijiZamhuri/LOQ-RGB-Controller"
 _SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+_SHA256_LINE_RE = re.compile(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$")
+_ALLOWED_DOWNLOAD_PREFIXES = (
+    "https://github.com/",
+    "https://objects.githubusercontent.com/",
+    "https://release-assets.githubusercontent.com/",
+)
+_CHUNK_SIZE = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -28,10 +42,13 @@ class UpdateInfo:
     version: str
     release_url: str
     notes: str = ""
+    installer_url: str = ""
+    installer_name: str = ""
+    checksums_url: str = ""
 
 
 def parse_semver(tag: str) -> tuple[int, int, int] | None:
-    """Parse a release tag like 'v1.3.0' or '1.10.2' into a (major, minor, patch) tuple."""
+    """Parse a release tag like 'v1.4.0' or '1.10.2' into a (major, minor, patch) tuple."""
     if not isinstance(tag, str):
         return None
     m = _SEMVER_RE.match(tag)
@@ -47,6 +64,28 @@ def is_newer_version(current: str, latest: str) -> bool:
     if cur_v is None or lat_v is None:
         return False
     return lat_v > cur_v
+
+
+def _is_trusted_download_url(url: str) -> bool:
+    return isinstance(url, str) and url.startswith(_ALLOWED_DOWNLOAD_PREFIXES)
+
+
+def is_installed_via_setup(executable: str | Path | None = None, frozen: bool | None = None) -> bool:
+    """True only when running from an Inno Setup install directory containing unins000.exe."""
+    if not (is_frozen() if frozen is None else frozen):
+        return False
+    exe_dir = Path(executable or sys.executable).resolve().parent
+    return (exe_dir / "unins000.exe").is_file()
+
+
+def parse_sha256sums(text: str, filename: str) -> str | None:
+    """Extract the expected 64-hex SHA-256 digest for `filename` from SHA256SUMS.txt."""
+    target = Path(filename).name.lower()
+    for line in text.splitlines():
+        m = _SHA256_LINE_RE.match(line)
+        if m and Path(m.group(2).strip()).name.lower() == target:
+            return m.group(1).lower()
+    return None
 
 
 def check_latest_release(
@@ -73,9 +112,7 @@ def check_latest_release(
         logger.debug("Update check skipped/offline: %s", exc)
         return None
 
-    if not isinstance(data, dict):
-        return None
-    if data.get("draft") or data.get("prerelease"):
+    if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
         return None
 
     tag = str(data.get("tag_name") or "").strip()
@@ -85,8 +122,117 @@ def check_latest_release(
     if not is_newer_version(current_version, tag):
         return None
 
+    installer_url = ""
+    installer_name = ""
+    checksums_url = ""
+    assets = data.get("assets")
+    if isinstance(assets, list):
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            name = str(asset.get("name") or "").strip()
+            dl_url = str(asset.get("browser_download_url") or "").strip()
+            if not _is_trusted_download_url(dl_url):
+                continue
+            if name.lower().endswith("-setup.exe"):
+                installer_url = dl_url
+                installer_name = name
+            elif name.upper() == "SHA256SUMS.TXT":
+                checksums_url = dl_url
+
     notes = str(data.get("body") or "").strip()
-    return UpdateInfo(version=tag, release_url=html_url, notes=notes)
+    return UpdateInfo(
+        version=tag,
+        release_url=html_url,
+        notes=notes,
+        installer_url=installer_url,
+        installer_name=installer_name,
+        checksums_url=checksums_url,
+    )
+
+
+def download_and_verify_installer(
+    info: UpdateInfo,
+    on_progress: Callable[[int], None] | None = None,
+    dest_dir: Path | None = None,
+    timeout: float = 30.0,
+    opener: Callable[..., Any] | None = None,
+) -> Path:
+    """
+    Download `Setup.exe` + `SHA256SUMS.txt` into `dest_dir` (default `%TEMP%`) and verify SHA-256.
+    Deletes the downloaded file and raises RuntimeError on any verification or network error.
+    """
+    if not (_is_trusted_download_url(info.installer_url) and _is_trusted_download_url(info.checksums_url)):
+        raise RuntimeError("Release is missing trusted installer or SHA256SUMS.txt asset.")
+    safe_name = Path(info.installer_name).name
+    if not safe_name.lower().endswith("-setup.exe"):
+        raise RuntimeError(f"Unexpected installer filename: {info.installer_name!r}")
+
+    open_fn = opener or urlopen
+    headers = {"User-Agent": f"LOQ-RGB-Controller/{info.version}"}
+
+    with open_fn(Request(info.checksums_url, headers=headers), timeout=timeout) as resp:
+        sums_text = resp.read().decode("ascii", errors="ignore")
+    expected_hash = parse_sha256sums(sums_text, safe_name)
+    if not expected_hash:
+        raise RuntimeError(f"SHA-256 entry for {safe_name} not found in SHA256SUMS.txt.")
+
+    out_dir = Path(dest_dir) if dest_dir is not None else Path(tempfile.gettempdir())
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = out_dir / safe_name
+
+    hasher = hashlib.sha256()
+    try:
+        with open_fn(Request(info.installer_url, headers=headers), timeout=timeout) as resp:
+            total = 0
+            hdrs = getattr(resp, "headers", None)
+            if hdrs is not None:
+                try:
+                    total = int(hdrs.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    total = 0
+            downloaded = 0
+            last_pct = -1
+            with dest_path.open("wb") as fh:
+                while True:
+                    chunk = resp.read(_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    hasher.update(chunk)
+                    downloaded += len(chunk)
+                    if on_progress is not None and total > 0:
+                        pct = min(100, int(downloaded * 100 / total))
+                        if pct != last_pct:
+                            last_pct = pct
+                            on_progress(pct)
+
+        actual_hash = hasher.hexdigest().lower()
+        if not hmac.compare_digest(actual_hash, expected_hash):
+            raise RuntimeError("SHA-256 checksum mismatch — downloaded installer was rejected.")
+    except Exception:
+        try:
+            dest_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+    if on_progress is not None:
+        on_progress(100)
+    return dest_path
+
+
+def launch_silent_installer(installer_path: Path) -> None:
+    """Spawn the verified Inno Setup installer detached in silent upgrade mode."""
+    flags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+    )
+    subprocess.Popen(
+        [str(installer_path), "/SILENT", "/CLOSEAPPLICATIONS", "/RELAUNCH=1"],
+        creationflags=flags,
+        close_fds=True,
+    )
 
 
 def check_for_updates_async(
