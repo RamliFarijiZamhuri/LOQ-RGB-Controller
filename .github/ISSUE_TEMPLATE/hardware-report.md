@@ -11,8 +11,8 @@ Terima kasih sudah membantu menguji **LOQ RGB Controller** di perangkat lain! Is
 ### Informasi Perangkat
 - **Model Laptop & MTM:** *(contoh: Lenovo LOQ 15APH8 — 82XT...)*
 - **Versi Windows & Build:** *(contoh: Windows 11 24H2 Build 26100)*
-- **Versi LOQ RGB Controller:** *(contoh: v1.2.2 — Setup.exe / Portable)*
-- **Controller HID yang Terdeteksi:** *(lihat badge kanan atas app atau jalankan `test_hardware.py`, contoh: `ITE Device(8295) VID:0x048D PID:0xC993`)*
+- **Versi LOQ RGB Controller:** *(contoh: v1.4.1 — Setup.exe / Portable)*
+- **Controller HID yang Terdeteksi:** *(jalankan `LOQ-RGB-Controller.exe --diagnose` lalu tempel isi `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` di bagian bawah, atau lihat badge kanan atas app)*
 
 ### Hasil Pengujian
 - [ ] Koneksi HID terdeteksi otomatis (indikator hijau)

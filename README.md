@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.4.0-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.4.1-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -10,7 +10,7 @@
 Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `VID 0x048D / PID 0xC996`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
 
 > [!NOTE]
-> **Download Rilis Terbaru (`v1.4.0`):** Unduh **[LOQ-RGB-Controller-v1.4.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.4.0). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
+> **Download Rilis Terbaru (`v1.4.1`):** Unduh **[LOQ-RGB-Controller-v1.4.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.4.1). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
 
 > [!WARNING]
 > **Hindari Konflik dengan Software RGB Lain (Lenovo Vantage, Legion Toolkit, OpenRGB, dll.)!**
@@ -82,7 +82,13 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.4.0
+## Apa yang Baru di v1.4.1
+
+- **Diagnostik Hardware `--diagnose` Langsung di `.exe` (`main.py`):** Pengguna `.exe` (tanpa Python) kini bisa menjalankan `LOQ-RGB-Controller.exe --diagnose` untuk mengekspor info model laptop, versi Windows, dan seluruh interface HID `VID 0x048D` (`PID / Usage Page / Usage`) ke `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (100% *read-only*, aman di semua laptop).
+- **Pesan Ramah Karantina Windows Defender (`main.py`):** Jika `Setup.exe` hasil unduhan auto-updater diblokir atau dikarantina Windows Defender/SmartScreen (`WinError 225` / `FileNotFoundError`), aplikasi menampilkan penjelasan yang jelas beserta panduan unduh manual.
+- **Pembaruan Issue Template ([hardware-report.md](.github/ISSUE_TEMPLATE/hardware-report.md)):** Menyertakan instruksi `--diagnose` agar laporan kompatibilitas seri LOQ/Legion lain seragam (`52` unit test otomatis).
+
+### Ringkasan v1.4.0
 
 - **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`)** — Pill **`Update vX.Y.Z`** di header kanan atas kini langsung mengunduh `Setup.exe` + `SHA256SUMS.txt` dari domain resmi GitHub Release di background (dengan progres `%` di header), memverifikasi kecocokan **SHA-256** secara ketat (`hmac.compare_digest` — otomatis menolak & menghapus file temp bila korup/tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa hak Admin, tanpa menghapus `config.json`, dan langsung membuka ulang aplikasi versi baru.
 - **Fallback Aman Mode Portable & Unit Tests (`tests/test_updater.py`)** — Mendeteksi otomatis instalasi Inno Setup (`unins000.exe`) vs mode Portable/dev (membuka halaman GitHub Release di browser), dilengkapi `50` unit test otomatis yang lulus pada Python `3.10`, `3.12`, dan `3.13`.

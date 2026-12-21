@@ -132,6 +132,43 @@ class TestAutoUpdater(unittest.TestCase):
             # Frozen + unins000.exe present -> True
             self.assertTrue(is_installed_via_setup(executable=exe, frozen=True))
 
+    def test_format_update_error_explains_defender_quarantine(self) -> None:
+        from main import _format_update_error
+
+        blocked = OSError("Operation did not complete successfully because the file contains a virus")
+        blocked.winerror = 225
+        self.assertIn("Windows Defender", _format_update_error(blocked))
+        self.assertIn("Windows Defender", _format_update_error(FileNotFoundError("Setup.exe missing")))
+        self.assertEqual(_format_update_error(RuntimeError("network timeout")), "network timeout")
+
+    def test_build_diagnose_report_lists_matching_and_non_matching_ite_devices(self) -> None:
+        from main import build_diagnose_report
+
+        fake_devs = [
+            {
+                "product_id": 0xC993,
+                "usage_page": 0xFF89,
+                "usage": 0x00CC,
+                "interface_number": 0,
+                "product_string": "ITE Device(8295)",
+            },
+            {
+                "product_id": 0xC996,
+                "usage_page": 0x0001,
+                "usage": 0x0006,
+                "interface_number": 1,
+                "product_string": "ITE Keyboard",
+            },
+        ]
+        report = build_diagnose_report(devices=fake_devs, model="83DV")
+        self.assertIn("83DV", report)
+        self.assertIn("PID=0xC993", report)
+        self.assertIn("[MATCH 4-Zone]", report)
+        self.assertIn("1 matching 4-Zone RGB target", report)
+
+        empty_report = build_diagnose_report(devices=[], model="TestPC")
+        self.assertIn("none found", empty_report)
+
 
 if __name__ == "__main__":
     unittest.main()
