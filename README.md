@@ -24,35 +24,18 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 ## Pratinjau Antarmuka (Screenshots)
 
-### Tampilan Utama Dashboard (`v1.4.0`)
+<p align="center">
+  <img src="docs/screenshots/dashboard-full.jpg" alt="Tampilan Utama LOQ RGB Controller v1.4.1" width="760" />
+  <br />
+  <sub><b>Tampilan Utama Dashboard (Storm Grey Matte)</b> — Grid 20 mode & profil di kiri, Live Preview miniatur keyboard LOQ + kontrol real-time di kanan, indikator <code>ITE 8295</code> & 1-Click Auto-Update di pojok kanan atas.</sub>
+</p>
 
-![Tampilan Utama LOQ RGB Controller v1.4.0](docs/screenshots/dashboard-full.jpg)
+| Grid 20 Mode, Profiles `1–4`, & `Favorites (★)` | Live Preview `24→4` Zona & Kontrol | Opsi Mode, Shortcut Keycaps, & Utilitas |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid 20 Mode dan Profile Tabs" width="320" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview dan Kontrol" width="210" /> | <img src="docs/screenshots/shortcuts-and-actions.jpg" alt="Shortcut dan Utilitas Background" width="320" /> |
+| Simpan 4 profil + `Off`, animasi pratinjau hover di tiap kartu, dan bintang `★` untuk filter & siklus `Ctrl+Alt+Space`. | Miniatur keyboard LOQ (`Z1–Z4`) live 60 FPS, `Brightness`/`Speed` `1–4`, `Smoothness` (`0–100%`), `Refresh rate`, & 4 palet. | Kontrol kontekstual per mode, keycap shortcut interaktif, toggle `Auto-start` & `Tray icon`, serta tombol `Hide` / `Quit`. |
 
-Antarmuka bertema **Lenovo LOQ Storm Grey Matte** yang memisahkan pemilihan mode/profil di panel kiri dengan **Live Preview** miniatur keyboard dan panel kontrol real-time di kanan. Di pojok kanan atas terdapat indikator koneksi hardware aktif (`ITE 8295`), tombol *reconnect* cepat, nomor versi (`v1.4.0`), serta pill notifikasi **1-Click Auto-Update** yang muncul otomatis saat rilis baru tersedia.
-
-### 1. Grid 20 Mode, Profiles `1–4`, `Off`, & Favorites (`★`)
-
-![Grid 20 Mode Pencahayaan dan Profile Tabs](docs/screenshots/modes-and-profiles.jpg)
-
-- **Profile Tabs (`Profile 1` – `Profile 4` & `Off`):** Simpan hingga 4 kombinasi preset terpisah (mode, palet, brightness, speed, smoothness) dan matikan lampu total (*True Hardware Off*) lewat tab `Off`.
-- **20 Kartu Mode Interaktif:** Grid responsif (2 kolom windowed / 3 kolom maximized) dengan animasi pratinjau langsung saat kursor diarahkan ke kartu dan efek klik khas per mode.
-- **Tombol Bintang (`★`) & Filter `Favorites`:** Bintang pada pojok kanan atas tiap kartu memilih mode favorit untuk filter tampilan sekaligus menentukan daftar siklus shortcut `Ctrl + Alt + Space`.
-
-### 2. Live Preview 24→4 Zona & Panel Kontrol Real-Time
-
-![Live Preview Keyboard 4-Zona dan Kontrol Brightness, Speed, Smoothness, Refresh Rate, Palette](docs/screenshots/live-preview-controls.jpg)
-
-- **Live Preview (`60 FPS`):** Strip 24 zona virtual di atas miniatur dek keyboard **Lenovo LOQ (`Z1–Z4`)** yang menampilkan warna *live* secara akurat (di mode `Static`, tiap zona bisa diklik langsung untuk memilih warna).
-- **Brightness (`1–4`) & Speed (`1–4`):** Kontrol segmen cepat dengan indikator persentase & level kecepatan.
-- **Smoothness (`0–100%`):** Slider *Exponential Smoothing (Lerp)* dengan garis bergelombang yang melandai lurus menuju `100%` untuk mengatur kehalusan transisi warna.
-- **Refresh Rate (`15 / 30 / 45 / 60 FPS`) & Palette:** Ubah target FPS secara langsung dan pilih 4 palet warna hidup (**Rainbow**, **Cyberpunk**, **Vaporwave**, **Pastel**).
-
-### 3. Opsi Mode, Keycap Shortcut, & Kontrol Background
-
-![Opsi Mode, Global Shortcut Keycaps, Auto-start, Tray Icon, Hide dan Quit](docs/screenshots/shortcuts-and-actions.jpg)
-
-- **Opsi Khusus Mode & Keycap Hint Bar (Kiri):** Menampilkan kontrol kontekstual sesuai mode aktif (misalnya arah aliran `Left → Right` / `Right → Left` pada `Smooth Wave`, atau *Vibrance* pada `Screen Ambilight`) beserta keycap fisik interaktif `Ctrl + Alt + Space` (*Cycle mode*) dan `Ctrl + Alt + ↑ / ↓` (*Brightness*).
-- **Utilitas Background (Kanan):** Toggle **`Auto-start`** (jalan senyap saat login Windows), toggle opsional **`Tray icon`** (default mati untuk mode *full silent background*), tombol **`Hide`** untuk menyembunyikan jendela ke background, dan tombol **`Quit`** untuk menutup aplikasi beserta engine HID secara total.
+> *Klik gambar mana saja untuk melihat ukuran penuh.*
 
 ---
 
