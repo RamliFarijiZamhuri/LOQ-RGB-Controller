@@ -22,6 +22,40 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 ---
 
+## Pratinjau Antarmuka (Screenshots)
+
+### Tampilan Utama Dashboard (`v1.4.0`)
+
+![Tampilan Utama LOQ RGB Controller v1.4.0](docs/screenshots/dashboard-full.jpg)
+
+Antarmuka bertema **Lenovo LOQ Storm Grey Matte** yang memisahkan pemilihan mode/profil di panel kiri dengan **Live Preview** miniatur keyboard dan panel kontrol real-time di kanan. Di pojok kanan atas terdapat indikator koneksi hardware aktif (`ITE 8295`), tombol *reconnect* cepat, nomor versi (`v1.4.0`), serta pill notifikasi **1-Click Auto-Update** yang muncul otomatis saat rilis baru tersedia.
+
+### 1. Grid 20 Mode, Profiles `1–4`, `Off`, & Favorites (`★`)
+
+![Grid 20 Mode Pencahayaan dan Profile Tabs](docs/screenshots/modes-and-profiles.jpg)
+
+- **Profile Tabs (`Profile 1` – `Profile 4` & `Off`):** Simpan hingga 4 kombinasi preset terpisah (mode, palet, brightness, speed, smoothness) dan matikan lampu total (*True Hardware Off*) lewat tab `Off`.
+- **20 Kartu Mode Interaktif:** Grid responsif (2 kolom windowed / 3 kolom maximized) dengan animasi pratinjau langsung saat kursor diarahkan ke kartu dan efek klik khas per mode.
+- **Tombol Bintang (`★`) & Filter `Favorites`:** Bintang pada pojok kanan atas tiap kartu memilih mode favorit untuk filter tampilan sekaligus menentukan daftar siklus shortcut `Ctrl + Alt + Space`.
+
+### 2. Live Preview 24→4 Zona & Panel Kontrol Real-Time
+
+![Live Preview Keyboard 4-Zona dan Kontrol Brightness, Speed, Smoothness, Refresh Rate, Palette](docs/screenshots/live-preview-controls.jpg)
+
+- **Live Preview (`60 FPS`):** Strip 24 zona virtual di atas miniatur dek keyboard **Lenovo LOQ (`Z1–Z4`)** yang menampilkan warna *live* secara akurat (di mode `Static`, tiap zona bisa diklik langsung untuk memilih warna).
+- **Brightness (`1–4`) & Speed (`1–4`):** Kontrol segmen cepat dengan indikator persentase & level kecepatan.
+- **Smoothness (`0–100%`):** Slider *Exponential Smoothing (Lerp)* dengan garis bergelombang yang melandai lurus menuju `100%` untuk mengatur kehalusan transisi warna.
+- **Refresh Rate (`15 / 30 / 45 / 60 FPS`) & Palette:** Ubah target FPS secara langsung dan pilih 4 palet warna hidup (**Rainbow**, **Cyberpunk**, **Vaporwave**, **Pastel**).
+
+### 3. Opsi Mode, Keycap Shortcut, & Kontrol Background
+
+![Opsi Mode, Global Shortcut Keycaps, Auto-start, Tray Icon, Hide dan Quit](docs/screenshots/shortcuts-and-actions.jpg)
+
+- **Opsi Khusus Mode & Keycap Hint Bar (Kiri):** Menampilkan kontrol kontekstual sesuai mode aktif (misalnya arah aliran `Left → Right` / `Right → Left` pada `Smooth Wave`, atau *Vibrance* pada `Screen Ambilight`) beserta keycap fisik interaktif `Ctrl + Alt + Space` (*Cycle mode*) dan `Ctrl + Alt + ↑ / ↓` (*Brightness*).
+- **Utilitas Background (Kanan):** Toggle **`Auto-start`** (jalan senyap saat login Windows), toggle opsional **`Tray icon`** (default mati untuk mode *full silent background*), tombol **`Hide`** untuk menyembunyikan jendela ke background, dan tombol **`Quit`** untuk menutup aplikasi beserta engine HID secara total.
+
+---
+
 ## Kompatibilitas Perangkat (Hardware Compatibility)
 
 Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
