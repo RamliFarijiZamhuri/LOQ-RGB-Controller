@@ -11,6 +11,7 @@ Designed to work identically in:
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import inspect
@@ -27,6 +28,37 @@ logger = logging.getLogger(__name__)
 
 SKIP_FILENAMES = {"__init__.py", "base.py", "loader.py"}
 RESERVED_MODE_IDS = {"off"}
+_BLOCKED_PLUGIN_MODULES = frozenset({"os", "subprocess", "socket", "shutil", "ctypes", "sys"})
+_BLOCKED_PLUGIN_CALLS = frozenset({"eval", "exec", "__import__"})
+
+
+def _audit_external_plugin_ast(py_file: Path) -> str | None:
+    """
+    Lightweight AST guard for external plugins (defense-in-depth, not a full sandbox).
+    Blocks obvious high-risk imports/calls before importlib executes the file.
+    """
+    try:
+        source = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(py_file))
+    except SyntaxError as exc:
+        return f"SyntaxError: {exc}"
+    except OSError as exc:
+        return f"OSError: {exc}"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split(".", 1)[0]
+                if root in _BLOCKED_PLUGIN_MODULES:
+                    return f"Blocked import '{root}' in external plugin"
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            root = node.module.split(".", 1)[0]
+            if root in _BLOCKED_PLUGIN_MODULES:
+                return f"Blocked import 'from {root}' in external plugin"
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in _BLOCKED_PLUGIN_CALLS:
+                return f"Blocked call '{node.func.id}()' in external plugin"
+    return None
 
 
 def _extract_mode_classes(module: types.ModuleType) -> list[type[BaseMode]]:
@@ -53,6 +85,14 @@ def _extract_mode_classes(module: types.ModuleType) -> list[type[BaseMode]]:
 
 def _load_module_from_file(py_file: Path, errors: list[str] | None = None) -> types.ModuleType | None:
     """Safely import a standalone Python plugin file from disk with unique module name."""
+    violation = _audit_external_plugin_ast(py_file)
+    if violation is not None:
+        msg = f"Failed to load plugin '{py_file}': {violation}"
+        logger.error(msg)
+        if errors is not None:
+            errors.append(msg)
+        return None
+
     path_hash = hashlib.sha1(str(py_file.resolve()).encode("utf-8", errors="replace")).hexdigest()[:10]
     mod_name = f"loq_plugin_{py_file.stem}_{path_hash}"
     try:

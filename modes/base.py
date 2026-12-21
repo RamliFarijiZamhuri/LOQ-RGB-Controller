@@ -84,6 +84,13 @@ class BaseMode(ABC):
         """Optional short live telemetry string shown in the UI."""
         return ""
 
+    def is_idle(self) -> bool:
+        """Return True when an animated/reactive mode has nothing active to draw (enables adaptive sleep)."""
+        return False
+
+    def set_wake_callback(self, callback) -> None:
+        """Optional hook supplied by RGBEngine so reactive modes can wake adaptive sleep instantly."""
+
     @abstractmethod
     def render(self, ctx: RenderContext) -> Sequence[RGB]:
         """Compute and return either 24 (Virtual Canvas) or 4 (Physical) RGB tuples."""

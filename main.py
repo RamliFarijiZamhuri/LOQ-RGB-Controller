@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.4.1 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.5.0 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -115,7 +115,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.4.1"
+APP_VERSION = "v1.5.0"
+UPDATE_RECHECK_COOLDOWN_SEC = 7200.0  # 2h cooldown after a successful check; immediate retry if offline
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -241,6 +242,8 @@ class MainWindow(QMainWindow):
         self._tray_menu: QMenu | None = None
         self._pending_update: UpdateInfo | None = None
         self._updating: bool = False
+        self._checking_update: bool = False
+        self._last_update_ok_ts: float = 0.0
 
         self._latest_zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self._latest_virtual_zones: tuple[RGB, ...] = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -353,10 +356,7 @@ class MainWindow(QMainWindow):
         self.hotkey_bridge.update_status.connect(lambda txt: self.header.set_update_status(txt, enabled=False))
         self.hotkey_bridge.update_ready.connect(self._on_update_ready)
         self.hotkey_bridge.update_failed.connect(self._on_update_failed)
-        check_for_updates_async(
-            APP_VERSION,
-            lambda info: self.hotkey_bridge.update_available.emit(info),
-        )
+        self._maybe_check_for_updates(delay_sec=2.5)
         if self._instance_guard is not None:
             self._instance_guard.set_show_callback(lambda: self.hotkey_bridge.restore_requested.emit())
             self._instance_guard.set_command_callback(
@@ -1221,6 +1221,7 @@ class MainWindow(QMainWindow):
 
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
+        self._maybe_check_for_updates(delay_sec=0.0)
         self.header.set_zones(self._latest_zones)
         self.preview_widget.update()
 
@@ -1247,6 +1248,7 @@ class MainWindow(QMainWindow):
         self._apply_responsive_layout(self.width(), self.height())
         self.preview_widget.set_zones(self._latest_zones)
         self.preview_widget.set_virtual_zones(self._latest_virtual_zones)
+        self._maybe_check_for_updates(delay_sec=0.0)
         self.header.set_zones(self._latest_zones)
         if not self._entrance_played:
             self._entrance_played = True
@@ -1715,6 +1717,26 @@ class MainWindow(QMainWindow):
         self._is_quitting = True
         self.shutdown_cleanly()
         QApplication.instance().quit()
+
+    def _maybe_check_for_updates(self, delay_sec: float = 0.0) -> None:
+        if self._updating or self._checking_update or self._pending_update is not None:
+            return
+        now = time.monotonic()
+        if self._last_update_ok_ts > 0.0 and (now - self._last_update_ok_ts) < UPDATE_RECHECK_COOLDOWN_SEC:
+            return
+        self._checking_update = True
+
+        def _done(ok: bool) -> None:
+            self._checking_update = False
+            if ok:
+                self._last_update_ok_ts = time.monotonic()
+
+        check_for_updates_async(
+            APP_VERSION,
+            lambda info: self.hotkey_bridge.update_available.emit(info),
+            delay_sec=delay_sec,
+            on_complete=_done,
+        )
 
     def _on_update_available(self, info: object) -> None:
         if isinstance(info, UpdateInfo):
