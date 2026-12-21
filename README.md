@@ -1,6 +1,6 @@
 # Lenovo LOQ 4-Zone RGB Controller
 
-![Version](https://img.shields.io/badge/Version-v1.4.1-38BDF8?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.5.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
 ![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
@@ -10,7 +10,7 @@
 Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `VID 0x048D / PID 0xC996`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
 
 > [!NOTE]
-> **Download Rilis Terbaru (`v1.4.1`):** Unduh **[LOQ-RGB-Controller-v1.4.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.4.1). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
+> **Download Rilis Terbaru (`v1.5.0`):** Unduh **[LOQ-RGB-Controller-v1.5.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.5.0). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
 
 > [!WARNING]
 > **Hindari Konflik dengan Software RGB Lain (Lenovo Vantage, Legion Toolkit, OpenRGB, dll.)!**
@@ -65,7 +65,13 @@ Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/h
 
 ---
 
-## Apa yang Baru di v1.4.1
+## Apa yang Baru di v1.5.0
+
+- **Re-Check Update Otomatis Tanpa Quit (`core/updater.py`, `main.py`):** Aplikasi kini otomatis mengecek rilis baru saat jendela dibuka kembali dari background dengan cooldown standar **2 jam** setelah cek berhasil (aman dari batas rate-limit GitHub), dan langsung mengulang tanpa menunggu jika cek awal saat boot gagal karena Wi-Fi belum tersambung.
+- **Adaptive Sleep untuk `Ripple Type` (`core/engine.py`, `modes/ripple_type.py`):** Saat mode `Ripple Type` dalam kondisi diam total, worker thread otomatis menurunkan polling ke ~5 Hz untuk menghemat CPU background dan langsung bangun dalam `<1 ms` pada ketukan tombol pertama.
+- **Plugin Safety & Fault Isolation (`modes/loader.py`, `core/engine.py`):** Guard `ast.parse()` ringan memblokir import/call berisiko tinggi (`os`, `subprocess`, `socket`, `shutil`, `ctypes`, `sys`, `eval`, `exec`) pada plugin eksternal sebelum dieksekusi (*defense-in-depth*), serta batas **5× error render beruntun** di engine yang otomatis menonaktifkan mode bermasalah dan mengalihkan aman ke mode `static`.
+
+### Ringkasan v1.4.1
 
 - **Diagnostik Hardware `--diagnose` Langsung di `.exe` (`main.py`):** Pengguna `.exe` (tanpa Python) kini bisa menjalankan `LOQ-RGB-Controller.exe --diagnose` untuk mengekspor info model laptop, versi Windows, dan seluruh interface HID `VID 0x048D` (`PID / Usage Page / Usage`) ke `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (100% *read-only*, aman di semua laptop).
 - **Pesan Ramah Karantina Windows Defender (`main.py`):** Jika `Setup.exe` hasil unduhan auto-updater diblokir atau dikarantina Windows Defender/SmartScreen (`WinError 225` / `FileNotFoundError`), aplikasi menampilkan penjelasan yang jelas beserta panduan unduh manual.

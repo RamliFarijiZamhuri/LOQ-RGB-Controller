@@ -617,6 +617,9 @@ class RGBEngine:
         next_tick = mode_start
         last_render_err_msg: str | None = None
         last_render_err_log_time: float = 0.0
+        consecutive_render_errors = 0
+        fallback_mode_id: str | None = None
+        mode.set_wake_callback(self._wake_event.set)
 
         while not stop_event.is_set():
             frame_start = time.perf_counter()
@@ -686,7 +689,9 @@ class RGBEngine:
                     if last_render_err_msg is not None:
                         logger.info("Mode '%s' render recovered.", mode.mode_id)
                         last_render_err_msg = None
+                    consecutive_render_errors = 0
                 except Exception as exc:
+                    consecutive_render_errors += 1
                     err_str = f"{type(exc).__name__}: {exc}"
                     now_err = time.perf_counter()
                     if err_str != last_render_err_msg or (now_err - last_render_err_log_time) >= 5.0:
@@ -696,6 +701,23 @@ class RGBEngine:
                     render_error_text = f"Mode error ({mode.name}): {exc}"
                     unscaled_physical = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
                     unscaled_virtual = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
+                    if (
+                        consecutive_render_errors >= 5
+                        and mode.mode_id != "static"
+                        and "static" in self._modes
+                    ):
+                        logger.error(
+                            "Mode '%s' failed %d times consecutively; falling back to 'static'.",
+                            mode.mode_id,
+                            consecutive_render_errors,
+                        )
+                        fallback_mode_id = "static"
+                        if on_status is not None:
+                            try:
+                                on_status(f"Mode '{mode.name}' disabled after repeated errors — switched to Static")
+                            except Exception:
+                                pass
+                        break
             else:
                 unscaled_physical = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
                 unscaled_virtual = tuple((0, 0, 0) for _ in range(VIRTUAL_ZONE_COUNT))
@@ -807,8 +829,11 @@ class RGBEngine:
 
             self._notify_connection(force=False)
 
-            if not mode.is_animated and settled and self._driver.is_connected and not self._force_send:
-                if self._wake_event.wait(timeout=0.25):
+            mode_idle = (not mode.is_animated) or mode.is_idle()
+            if mode_idle and settled and self._driver.is_connected and not self._force_send:
+                # Adaptive sleep: ~4-5 Hz while static or reactive idle; wakes <1ms on keypress/config
+                idle_timeout = 0.25 if not mode.is_animated else 0.20
+                if self._wake_event.wait(timeout=idle_timeout):
                     self._wake_event.clear()
                 next_tick = time.perf_counter()
             else:
@@ -819,3 +844,12 @@ class RGBEngine:
                 sleep_for = max(0.002, next_tick - now)
                 if stop_event.wait(timeout=sleep_for):
                     break
+
+        mode.set_wake_callback(None)
+        if fallback_mode_id is not None and not stop_event.is_set():
+            threading.Thread(
+                target=self.set_mode,
+                args=(fallback_mode_id,),
+                name="LOQ-ModeFallback",
+                daemon=True,
+            ).start()

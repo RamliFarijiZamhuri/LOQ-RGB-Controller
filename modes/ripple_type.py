@@ -160,6 +160,14 @@ class RippleTypeMode(BaseMode):
         self._held_ctrl_ts: float = 0.0
         self._held_alt_ts: float = 0.0
         self._status_text: str = "Internal keyboard only — start typing!"
+        self._wake_cb = None
+
+    def set_wake_callback(self, callback) -> None:
+        self._wake_cb = callback
+
+    def is_idle(self) -> bool:
+        with self._lock:
+            return (not self._ripples) and (not self._base_glow)
 
     def configure(self, settings: dict[str, Any]) -> None:
         with self._lock:
@@ -238,6 +246,12 @@ class RippleTypeMode(BaseMode):
             self._status_text = (
                 f"Internal KBD • {zone_labels[zone]}  |  Keystrokes: {self._key_count}"
             )
+        cb = self._wake_cb
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                pass
 
     def render(self, ctx: RenderContext) -> list[RGB]:
         wave_speed = 11.0 + ctx.speed * 13.0

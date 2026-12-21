@@ -88,13 +88,13 @@ def parse_sha256sums(text: str, filename: str) -> str | None:
     return None
 
 
-def check_latest_release(
+def check_latest_release_with_status(
     current_version: str,
     repo: str = DEFAULT_REPO,
     timeout: float = 4.0,
     opener: Callable[..., Any] | None = None,
-) -> UpdateInfo | None:
-    """Query GitHub Releases API for the latest non-draft, non-prerelease version."""
+) -> tuple[UpdateInfo | None, bool]:
+    """Return `(UpdateInfo | None, network_ok)` so callers distinguish up-to-date vs offline."""
     url = f"https://api.github.com/repos/{repo}/releases/latest"
     req = Request(
         url,
@@ -110,17 +110,17 @@ def check_latest_release(
         data = json.loads(raw.decode("utf-8"))
     except Exception as exc:
         logger.debug("Update check skipped/offline: %s", exc)
-        return None
+        return None, False
 
     if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
-        return None
+        return None, True
 
     tag = str(data.get("tag_name") or "").strip()
     html_url = str(data.get("html_url") or "").strip()
     if not html_url.startswith("https://github.com/"):
-        return None
+        return None, True
     if not is_newer_version(current_version, tag):
-        return None
+        return None, True
 
     installer_url = ""
     installer_name = ""
@@ -141,14 +141,30 @@ def check_latest_release(
                 checksums_url = dl_url
 
     notes = str(data.get("body") or "").strip()
-    return UpdateInfo(
-        version=tag,
-        release_url=html_url,
-        notes=notes,
-        installer_url=installer_url,
-        installer_name=installer_name,
-        checksums_url=checksums_url,
+    return (
+        UpdateInfo(
+            version=tag,
+            release_url=html_url,
+            notes=notes,
+            installer_url=installer_url,
+            installer_name=installer_name,
+            checksums_url=checksums_url,
+        ),
+        True,
     )
+
+
+def check_latest_release(
+    current_version: str,
+    repo: str = DEFAULT_REPO,
+    timeout: float = 4.0,
+    opener: Callable[..., Any] | None = None,
+) -> UpdateInfo | None:
+    """Query GitHub Releases API for the latest non-draft, non-prerelease version."""
+    info, _ok = check_latest_release_with_status(
+        current_version, repo=repo, timeout=timeout, opener=opener
+    )
+    return info
 
 
 def download_and_verify_installer(
@@ -241,12 +257,18 @@ def check_for_updates_async(
     repo: str = DEFAULT_REPO,
     delay_sec: float = 2.5,
     timeout: float = 4.0,
+    on_complete: Callable[[bool], None] | None = None,
 ) -> threading.Thread:
     """Run `check_latest_release` on a background daemon thread after `delay_sec`."""
     def _worker() -> None:
         if delay_sec > 0.0:
             time.sleep(delay_sec)
-        info = check_latest_release(current_version, repo=repo, timeout=timeout)
+        info, ok = check_latest_release_with_status(current_version, repo=repo, timeout=timeout)
+        if on_complete is not None:
+            try:
+                on_complete(ok)
+            except Exception as exc:
+                logger.debug("Update complete callback error: %s", exc)
         if info is not None:
             try:
                 on_update(info)
