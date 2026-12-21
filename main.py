@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.4.0 — Minimalist Animated PySide6 UI.
+LOQ 4-Zone RGB Controller v1.4.1 — Minimalist Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import ctypes
 import logging
+import platform
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -58,11 +60,19 @@ from PySide6.QtWidgets import (
 from core.autostart import is_autostart_enabled, set_autostart
 from core.config import ConfigManager
 from core.engine import RGBEngine
-from core.hid_driver import DeviceInfo, ITEKeyboardDriver, RGB, ZoneColors
+from core.hid_driver import (
+    TARGET_USAGE,
+    TARGET_USAGE_PAGE,
+    VENDOR_ID,
+    DeviceInfo,
+    ITEKeyboardDriver,
+    RGB,
+    ZoneColors,
+)
 from core.hotkeys import GlobalHotkeyManager
 from core.internal_keyboard import get_internal_keyboard_monitor
 from core.palettes import PALETTE_NAMES, get_palette, sample_palette
-from core.paths import get_resource_path, is_frozen
+from core.paths import get_config_dir, get_resource_path, is_frozen
 from core.single_instance import SingleInstanceGuard
 from core.updater import (
     UpdateInfo,
@@ -105,7 +115,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.4.0"
+APP_VERSION = "v1.4.1"
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
 # Short, concrete 3-5 word summaries (fit cleanly at all widths without ellipsis or trailing periods)
@@ -1759,7 +1769,7 @@ class MainWindow(QMainWindow):
             launch_silent_installer(Path(installer_path))
             self.quit_application()
         except Exception as exc:
-            self._on_update_failed(str(exc))
+            self._on_update_failed(_format_update_error(exc))
 
     def _on_update_failed(self, detail: str) -> None:
         self._updating = False
@@ -1875,6 +1885,88 @@ def _resolve_initial_mode_id(
     return str(saved_active_mode)
 
 
+def _format_update_error(exc: Exception) -> str:
+    """Translate Defender/SmartScreen launch blocks into a clear user message."""
+    winerr = getattr(exc, "winerror", None)
+    if isinstance(exc, (FileNotFoundError, PermissionError)) or winerr in (2, 5, 225, 226):
+        return (
+            "The downloaded installer was blocked or quarantined (likely by Windows Defender / "
+            f"SmartScreen).\nDetail: {exc}"
+        )
+    return str(exc)
+
+
+def _detect_laptop_model() -> str:
+    if sys.platform != "win32":
+        return platform.node() or "Unknown"
+    try:
+        proc = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Model)",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=4.0,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        )
+        return (proc.stdout or "").strip() or "Windows PC"
+    except Exception:
+        return "Windows PC"
+
+
+def build_diagnose_report(
+    devices: list[dict[str, Any]] | None = None,
+    model: str | None = None,
+) -> str:
+    """Build a read-only HID hardware diagnostic report for GitHub compatibility issues."""
+    sys_model = model if model is not None else _detect_laptop_model()
+    os_ver = f"{platform.system()} {platform.release()} (Build {platform.version()})"
+    lines = [
+        f"LOQ RGB Controller Diagnostic Report ({APP_VERSION})",
+        f"System : {sys_model}",
+        f"OS     : {os_ver}",
+        f"Python : {platform.python_version()} ({'frozen' if is_frozen() else 'source'})",
+        f"Target : VID=0x{VENDOR_ID:04X}, UsagePage=0x{TARGET_USAGE_PAGE:04X}, Usage=0x{TARGET_USAGE:04X}",
+        "",
+        "Detected ITE HID Interfaces (VID 0x048D):",
+    ]
+
+    if devices is None:
+        try:
+            import hid
+            devices = list(hid.enumerate(VENDOR_ID, 0))
+        except Exception as exc:
+            lines.append(f"  ERROR enumerating HID: {exc}")
+            return "\n".join(lines) + "\n"
+
+    if not devices:
+        lines.append("  (none found — laptop may use white backlight or non-ITE RGB controller)")
+    else:
+        matched = 0
+        for d in devices:
+            pid = int(d.get("product_id", 0))
+            up = int(d.get("usage_page", 0))
+            us = int(d.get("usage", 0))
+            iface = d.get("interface_number", -1)
+            prod = d.get("product_string") or "ITE HID"
+            is_match = (up == TARGET_USAGE_PAGE and us == TARGET_USAGE)
+            if is_match:
+                matched += 1
+            tag = " [MATCH 4-Zone]" if is_match else ""
+            lines.append(
+                f"  - {prod} | PID=0x{pid:04X} | UsagePage=0x{up:04X} | Usage=0x{us:04X} | IF={iface}{tag}"
+            )
+        lines.append("")
+        lines.append(
+            f"Summary: {len(devices)} ITE interface(s) found, {matched} matching 4-Zone RGB target."
+        )
+
+    return "\n".join(lines) + "\n"
+
+
 def _resolve_ipc_command_from_args(args: argparse.Namespace) -> str:
     """Map CLI arguments to the IPC command forwarded when an instance is already running."""
     if args.cmd:
@@ -1911,7 +2003,24 @@ def main() -> int:
         action="store_true",
         help="Start silently in background without showing GUI, taskbar, or tray icon.",
     )
+    parser.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="Dump read-only ITE HID hardware diagnostics to stdout and %%APPDATA%%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt.",
+    )
     args, qt_args = parser.parse_known_args()
+
+    if args.diagnose:
+        report = build_diagnose_report()
+        out_path = get_config_dir() / "loq-rgb-diagnose.txt"
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(report, encoding="utf-8")
+        except OSError as exc:
+            logger.warning("Could not save diagnostic file %s: %s", out_path, exc)
+        print(report, end="")
+        print(f"Saved report to: {out_path}")
+        return 0
 
     # Single-instance guard: if already running, forward CLI command (or SHOW) via 127.0.0.1:49152
     ipc_cmd = _resolve_ipc_command_from_args(args)
