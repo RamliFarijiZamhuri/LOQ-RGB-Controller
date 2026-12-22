@@ -29,9 +29,6 @@ IPC_PORT = 49152
 ERROR_ALREADY_EXISTS = 183
 
 
-SUPPORTED_IPC_VERBS = {"SHOW", "ON", "OFF", "TOGGLE", "PROFILE", "MODE"}
-
-
 def parse_ipc_command(raw: str) -> tuple[str, str] | None:
     """Parse an incoming IPC line into (VERB, ARG) or return None if invalid."""
     text = raw.strip()

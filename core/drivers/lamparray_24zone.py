@@ -14,22 +14,18 @@ Protocol (verified against USB-IF HID Lighting & Illumination Page 0x0059 and LO
 
 from __future__ import annotations
 
-import logging
-import threading
-import time
 from typing import Sequence
 
 import hid
 
 from core.drivers.base import (
-    BaseRGBDriver,
     DeviceInfo,
+    PersistentHidDriver,
     RGB,
     VENDOR_ID,
     brightness_level_to_scale,
+    scale_rgb,
 )
-
-logger = logging.getLogger(__name__)
 
 LAMP_ARRAY_USAGE_PAGE = 0x0059
 LAMP_ARRAY_USAGE = 0x0001
@@ -45,7 +41,7 @@ DYNAMIC_LIGHTING_HINT = (
 )
 
 
-class LampArray24ZoneDriver(BaseRGBDriver):
+class LampArray24ZoneDriver(PersistentHidDriver):
     """
     Persistent, lock-serialized USB-IF HID LampArray driver for 24-Zone Lenovo LOQ keyboards.
     Auto-detects any VID 0x048D interface with Usage Page 0x0059 and Usage 0x0001 (never hardcodes PID).
@@ -57,18 +53,11 @@ class LampArray24ZoneDriver(BaseRGBDriver):
         auto_connect: bool = True,
         min_write_interval: float = 0.016,
     ) -> None:
-        self._io_lock = threading.Lock()
-        self._device: hid.device | None = None
-        self._device_info: DeviceInfo | None = None
-        self._reconnect_cooldown = max(0.5, float(reconnect_cooldown))
-        self._min_write_interval = max(0.0, float(min_write_interval))
-        self._last_connect_attempt: float = 0.0
-        self._last_write_time: float = 0.0
-        self._last_packets: tuple[bytes, ...] | None = None
-        self._last_error: str | None = None
-
-        if auto_connect:
-            self.connect(force=True)
+        super().__init__(
+            reconnect_cooldown=reconnect_cooldown,
+            auto_connect=auto_connect,
+            min_write_interval=min_write_interval,
+        )
 
     @property
     def zone_count(self) -> int:
@@ -78,31 +67,11 @@ class LampArray24ZoneDriver(BaseRGBDriver):
     def driver_name(self) -> str:
         return "LampArray 24-Zone"
 
-    @property
-    def is_connected(self) -> bool:
-        with self._io_lock:
-            return self._device is not None
-
-    @property
-    def device_info(self) -> DeviceInfo | None:
-        with self._io_lock:
-            return self._device_info
-
-    @property
-    def last_error(self) -> str | None:
-        with self._io_lock:
-            return self._last_error
-
-    def set_min_write_interval(self, seconds: float) -> None:
-        with self._io_lock:
-            self._min_write_interval = max(0.005, min(0.25, float(seconds)))
-
     @staticmethod
     def discover_devices() -> list[DeviceInfo]:
         """Enumerate all matching ITE 24-zone LampArray HID interfaces (never hardcodes PID)."""
         matches: list[DeviceInfo] = []
-        devices = hid.enumerate(VENDOR_ID, 0)
-        for info in devices:
+        for info in hid.enumerate(VENDOR_ID, 0):
             if (
                 info.get("usage_page") == LAMP_ARRAY_USAGE_PAGE
                 and info.get("usage") == LAMP_ARRAY_USAGE
@@ -117,6 +86,28 @@ class LampArray24ZoneDriver(BaseRGBDriver):
                     )
                 )
         return matches
+
+    def _not_found_error(self) -> str:
+        return (
+            f"Device not found (VID 0x{VENDOR_ID:04X}, "
+            f"usage_page 0x{LAMP_ARRAY_USAGE_PAGE:04X}, usage 0x{LAMP_ARRAY_USAGE:04X})"
+        )
+
+    def _on_device_opened(self, dev: hid.device, candidate: DeviceInfo) -> None:
+        del candidate
+        # Active probe & host-control takeover (LampArrayControlReport 0x06):
+        # rejects false-positive connections when Windows Dynamic Lighting locks the handle.
+        written = dev.send_feature_report(self.build_control_report(autonomous=False))
+        if written < 0:
+            raise OSError("LampArray control report 0x06 rejected (negative length).")
+
+    def _open_error_message(self, exc: Exception, candidate: DeviceInfo) -> str:
+        del exc, candidate
+        return DYNAMIC_LIGHTING_HINT
+
+    def _effective_min_write_interval(self, packets: tuple[bytes, ...]) -> float:
+        # Multi-packet (3 reports) needs ~28 ms MCU breathing room; 1-packet solid runs at ~14 ms.
+        return max(self._min_write_interval, 0.028 if len(packets) >= 3 else 0.014)
 
     @staticmethod
     def build_control_report(autonomous: bool = False) -> bytes:
@@ -134,10 +125,7 @@ class LampArray24ZoneDriver(BaseRGBDriver):
         if not (0 <= start_zone <= end_zone < LAMP_ARRAY_ZONE_COUNT):
             raise ValueError(f"Invalid zone range: {start_zone}..{end_zone}")
 
-        scale = brightness_level_to_scale(brightness_level)
-        r = max(0, min(255, int(round(rgb[0] * scale))))
-        g = max(0, min(255, int(round(rgb[1] * scale))))
-        b = max(0, min(255, int(round(rgb[2] * scale))))
+        r, g, b = scale_rgb(rgb, brightness_level_to_scale(brightness_level))
 
         buf = bytearray(LAMP_ARRAY_PACKET_SIZE)
         buf[0] = REPORT_ID_RANGE_UPDATE
@@ -169,14 +157,7 @@ class LampArray24ZoneDriver(BaseRGBDriver):
             raise ValueError(f"Expected {LAMP_ARRAY_ZONE_COUNT} RGB zones, got {len(zones)}.")
 
         scale = brightness_level_to_scale(brightness_level)
-        scaled: list[RGB] = [
-            (
-                max(0, min(255, int(round(r * scale)))),
-                max(0, min(255, int(round(g * scale)))),
-                max(0, min(255, int(round(b * scale)))),
-            )
-            for r, g, b in zones
-        ]
+        scaled = [scale_rgb(rgb, scale) for rgb in zones]
 
         packets: list[bytes] = []
         for chunk_idx, zone_start in enumerate((0, 8, 16)):
@@ -214,151 +195,6 @@ class LampArray24ZoneDriver(BaseRGBDriver):
                 ),
             )
         return LampArray24ZoneDriver.build_multi_reports(zones, brightness_level=brightness_level)
-
-    def _connect_locked(self, force: bool = False) -> bool:
-        if self._device is not None:
-            return True
-
-        now = time.monotonic()
-        if not force and (now - self._last_connect_attempt) < self._reconnect_cooldown:
-            return False
-        self._last_connect_attempt = now
-
-        try:
-            candidates = self.discover_devices()
-        except Exception as exc:
-            self._last_error = f"HID enumeration failed: {exc}"
-            logger.error("LampArray HID enumeration failed: %s", exc)
-            return False
-
-        if not candidates:
-            self._last_error = (
-                f"Device not found (VID 0x{VENDOR_ID:04X}, "
-                f"usage_page 0x{LAMP_ARRAY_USAGE_PAGE:04X}, usage 0x{LAMP_ARRAY_USAGE:04X})"
-            )
-            return False
-
-        for candidate in candidates:
-            dev = hid.device()
-            try:
-                dev.open_path(candidate.path)
-                # Active probe & host-control takeover (LampArrayControlReport 0x06):
-                # verifies the interface actually accepts Feature Reports instead of
-                # reporting a false-positive connection when locked by Windows.
-                written = dev.send_feature_report(self.build_control_report(autonomous=False))
-                if written < 0:
-                    raise OSError("LampArray control report 0x06 rejected (negative length).")
-
-                self._device = dev
-                self._device_info = candidate
-                self._last_packets = None
-                self._last_error = None
-                logger.info("Opened persistent 24-Zone LampArray HID handle: %s", candidate.display_label)
-                return True
-            except Exception as exc:
-                self._device_info = candidate
-                self._last_error = DYNAMIC_LIGHTING_HINT
-                logger.warning("LampArray connect/probe failed (%s): %s", candidate.display_label, exc)
-                try:
-                    dev.close()
-                except Exception:
-                    pass
-
-        return False
-
-    def _disconnect_locked(self) -> None:
-        if self._device is not None:
-            try:
-                self._device.close()
-            except Exception as exc:
-                logger.debug("Error closing LampArray HID device: %s", exc)
-            finally:
-                self._device = None
-                self._last_packets = None
-
-    def connect(self, force: bool = False) -> bool:
-        with self._io_lock:
-            return self._connect_locked(force=force)
-
-    def disconnect(self) -> None:
-        with self._io_lock:
-            self._disconnect_locked()
-
-    def force_reconnect(self) -> bool:
-        with self._io_lock:
-            self._disconnect_locked()
-            self._last_connect_attempt = 0.0
-            return self._connect_locked(force=True)
-
-    def _send_packet_batch(self, dev: hid.device, packets: tuple[bytes, ...]) -> None:
-        for pkt in packets:
-            written = dev.send_feature_report(pkt)
-            if written < 0:
-                raise OSError("LampArray send_feature_report returned negative length.")
-
-    def _write_packets_locked(
-        self,
-        packets: tuple[bytes, ...],
-        auto_reconnect: bool,
-        force: bool = False,
-    ) -> bool:
-        if self._device is None:
-            if not auto_reconnect or not self._connect_locked(force=False):
-                return False
-
-        if not force and self._last_packets == packets:
-            return True
-
-        # Multi-packet (3 reports) needs slightly wider MCU breathing room (~28 ms) than 1-packet solid
-        min_gap = max(self._min_write_interval, 0.028 if len(packets) >= 3 else 0.014)
-        if min_gap > 0.0 and self._last_write_time > 0.0:
-            elapsed = time.monotonic() - self._last_write_time
-            remaining = min_gap - elapsed
-            if remaining > 0.001:
-                time.sleep(remaining)
-
-        try:
-            assert self._device is not None
-            self._send_packet_batch(self._device, packets)
-            self._last_write_time = time.monotonic()
-            self._last_packets = packets
-            self._last_error = None
-            return True
-        except Exception as exc:
-            idle_sec = (
-                (time.monotonic() - self._last_write_time)
-                if self._last_write_time > 0.0
-                else 999.0
-            )
-            if idle_sec >= 2.0 and self._device is not None:
-                time.sleep(0.025)
-                try:
-                    self._send_packet_batch(self._device, packets)
-                    self._last_write_time = time.monotonic()
-                    self._last_packets = packets
-                    self._last_error = None
-                    logger.info("LampArray write succeeded on fast D3-wake retry.")
-                    return True
-                except Exception:
-                    pass
-
-            logger.warning("LampArray HID write failed (%s); closing handle for reconnect.", exc)
-            self._last_error = str(exc)
-            self._disconnect_locked()
-
-            if auto_reconnect and self._connect_locked(force=(idle_sec >= 2.0)):
-                try:
-                    assert self._device is not None
-                    self._send_packet_batch(self._device, packets)
-                    self._last_write_time = time.monotonic()
-                    self._last_packets = packets
-                    self._last_error = None
-                    return True
-                except Exception as retry_exc:
-                    logger.warning("LampArray HID retry failed: %s", retry_exc)
-                    self._last_error = str(retry_exc)
-                    self._disconnect_locked()
-            return False
 
     def send_frame(
         self,

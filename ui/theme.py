@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 from PySide6.QtGui import QFontDatabase
 
-from core.palettes import PALETTES
 from core.paths import get_resource_path
 
 logger = logging.getLogger(__name__)
@@ -39,7 +38,6 @@ PRIMARY_FILL = "#ECEEF2"
 PRIMARY_INK = "#131417"
 SEMANTIC_OK = "#4CC38A"
 SEMANTIC_WARN = "#E5A93C"
-SEMANTIC_DANGER = "#E5484D"
 STAR_ACTIVE = "#F59E0B"
 
 
@@ -84,52 +82,6 @@ def load_local_fonts() -> LoadedFonts:
 
     logger.info("Loaded UI fonts -> ui='%s', mono='%s'", ui_family, mono_family)
     return LoadedFonts(ui_family=ui_family, mono_family=mono_family)
-
-
-def build_palette_pill_style(palette_name: str, ui_family: str) -> str:
-    """
-    Color Palette moment: clean neutral button with a crisp horizontal spectrum swatch bar
-    representing actual keyboard light colors. High-contrast legible text, zero glow slop.
-    """
-    colors = PALETTES.get(palette_name, [(59, 130, 246), (76, 195, 138)])
-    stops_norm = []
-    stops_chk = []
-    stops_dis = []
-    n = max(1, len(colors) - 1)
-    for idx, (r, g, b) in enumerate(colors):
-        pos = f"{idx / n:.2f}"
-        stops_norm.append(f"stop:{pos} rgba({r},{g},{b},0.34)")
-        stops_chk.append(f"stop:{pos} rgba({r},{g},{b},0.56)")
-        stops_dis.append(f"stop:{pos} rgba({r},{g},{b},0.10)")
-
-    grad_norm = ", ".join(stops_norm)
-    grad_chk = ", ".join(stops_chk)
-    grad_dis = ", ".join(stops_dis)
-    return (
-        f"QPushButton#PalettePill {{"
-        f"  font-family: '{ui_family}', 'Segoe UI', sans-serif;"
-        f"  font-size: 12px; font-weight: 500;"
-        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_norm});"
-        f"  color: {TEXT_PRIMARY};"
-        f"  border: 1px solid {BORDER_HAIRLINE};"
-        f"  border-radius: 8px;"
-        f"  padding: 0px 12px;"
-        f"}}"
-        f"QPushButton#PalettePill:hover {{"
-        f"  border: 1px solid rgba(238, 240, 244, 0.28);"
-        f"}}"
-        f"QPushButton#PalettePill:checked {{"
-        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_chk});"
-        f"  border: 1.5px solid {PRIMARY_FILL};"
-        f"  color: #FFFFFF;"
-        f"  font-weight: 600;"
-        f"}}"
-        f"QPushButton#PalettePill:disabled {{"
-        f"  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad_dis});"
-        f"  color: {TEXT_MUTED};"
-        f"  border: 1px solid rgba(238, 240, 244, 0.05);"
-        f"}}"
-    )
 
 
 def build_app_stylesheet(fonts: LoadedFonts) -> str:

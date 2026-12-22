@@ -50,7 +50,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSlider,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -94,7 +93,6 @@ from ui.theme import (
     TEXT_SECONDARY,
     LoadedFonts,
     build_app_stylesheet,
-    build_palette_pill_style,
     load_local_fonts,
 )
 from ui.widgets import (

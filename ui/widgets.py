@@ -63,7 +63,6 @@ from ui.fx import paint_mode_signature_fx, prefers_reduced_motion
 from ui.theme import (
     ACCENT,
     BG_DEEPEST,
-    BG_SURFACE,
     BG_TILE,
     BG_TILE_ACTIVE,
     BG_TILE_HOVER,
