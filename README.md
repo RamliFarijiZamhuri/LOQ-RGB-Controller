@@ -1,4 +1,4 @@
-# Lenovo LOQ 4-Zone RGB Controller
+# Lenovo LOQ RGB Controller (4-Zone & 24-Zone)
 
 ![Version](https://img.shields.io/badge/Version-v1.5.0-38BDF8?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
@@ -7,7 +7,7 @@
 ![Modes](https://img.shields.io/badge/RGB%20Modes-20%20Built--in-A78BFA?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
-Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `VID 0x048D / PID 0xC996`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
+Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`) dan **24-Zone RGB LampArray *(Beta)*** pada **Lenovo LOQ Gen 10/11** di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
 
 > [!NOTE]
 > **Download Rilis Terbaru (`v1.5.0`):** Unduh **[LOQ-RGB-Controller-v1.5.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.5.0). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
@@ -41,27 +41,29 @@ Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB**
 
 ## Kompatibilitas Perangkat (Hardware Compatibility)
 
-Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
+Aplikasi ini **tidak mengunci PID perangkat tunggal** (*Product ID*). [`DriverManager`](core/drivers/manager.py) otomatis memindai dua jalur hardware Lenovo ITE (`VID 0x048D`) saat startup:
+1. **24-Zone LampArray (Prioritas 1):** `Usage Page 0x0059`, `Usage 0x0001` (protokol standar USB-IF HID LampArray 65-byte untuk LOQ Gen 10/11).
+2. **4-Zone ITE (Prioritas 2):** `PID 0xC9xx`, `Usage Page 0xFF89`, `Usage 0x00CC` (protokol 33-byte `0xCC 0x16` untuk LOQ Gen 8/9, Legion 4-Zone, & IdeaPad Gaming 3).
 
-### Status Kompatibilitas (Khusus Lenovo 4-Zone RGB ITE)
+### Status Kompatibilitas (Lenovo 4-Zone & 24-Zone RGB ITE)
 
 | Seri Laptop | Generasi | Status | Keterangan |
 | :--- | :---: | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh pada `v1.4.0` — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
-| **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`, protokol `0xCC 0x16`); PID dideteksi otomatis. |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage, serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
+| **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) yang memakai chip ITE (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, protokol `0xCC 0x16`); PID dideteksi otomatis. |
 | **Lenovo LOQ Gen 9 Lainnya** (`15AHP9`, `15ARP9`, `15IAX9` varian 4-Zone) | Gen 9 (2024) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus SKU **4-Zone RGB** (sebagian SKU `15IAX9` hanya *White Backlight*, cek spesifikasi SKU/PSREF unit Anda). |
-| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Gen 6–9 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
-| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
+| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` varian 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(Belum Diuji Fisik)*** | Didukung lewat driver native 24-Zone [`LampArray24ZoneDriver`](core/drivers/lamparray_24zone.py) (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **Wajib matikan *Windows Dynamic Lighting*** (`Settings → Personalization → Dynamic Lighting → Off`) agar handle HID tidak dikunci Windows. |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Gen 6–9 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 
 ### TIDAK Didukung
 
-- **Lenovo LOQ Gen 10 & Gen 11 Varian 24-Zone / 1-Zone RGB** — Berdasarkan spesifikasi resmi Lenovo PSREF, seri terbaru seperti **`LOQ 15IRX10`**, **`LOQ 17IRX10`**, **`LOQ 15AHP10`** (24-Zone RGB / White), serta **`LOQ 15AHP11`** (1-Zone RGB / 24-Zone RGB) tidak lagi menggunakan keyboard 4-Zone RGB `0xCC 0x16`, sehingga kemungkinan besar tidak terdeteksi (`Disconnected`).
-- **Lenovo LOQ Essential & Varian White Backlight (Putih Saja / Non-RGB)** — Termasuk **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, dan semua SKU LOQ/Legion dengan lampu putih tunggal atau tanpa backlight (tidak memiliki controller RGB 4-zona).
-- **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
-- **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
+- **Varian 1-Zone RGB & White Backlight / LOQ Essential** — Termasuk SKU **1-Zone RGB** (`LOQ 15AHP11` varian 1-Zone), **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, dan semua SKU dengan lampu putih tunggal atau tanpa backlight.
+- **Lenovo Legion Per-Key RGB (Spectrum 960-byte)** — Memakai protokol paket Spectrum 960-byte (`0x03C0`) yang berbeda.
+- **Laptop RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Filter ketat `VID 0x048D` memastikan paket tidak pernah salah kirim ke hardware merek lain.
 
 > [!TIP]
-> **Cara Cek Cepat & Kirim Laporan Model Lain:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` atau buka aplikasi. Jika indikator di pojok kanan atas menyala hijau dengan label controller ITE terdeteksi dan 4 zona lampu merespons, berarti protokol 4-Zone laptop Anda cocok. Punya seri Lenovo LOQ / Legion 4-Zone lain? Bagikan hasil tes Anda lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md) agar model Anda bisa dipindahkan ke status **Teruji Langsung**!
+> **Cara Cek Cepat & Kirim Laporan Model Lain:** Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose` dari source) untuk melihat interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Punya seri Lenovo LOQ / Legion lain? Bagikan hasil `--diagnose` dan tes Anda lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md) agar model Anda bisa dipindahkan ke status **Teruji Langsung**!
 
 ---
 
@@ -189,7 +191,6 @@ loq-rgb-controller/
 ├── installer/
 │   └── LOQ-RGB-Setup.iss       # Script Inno Setup 6 untuk Windows Installer per-user (Setup.exe)
 ├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
-├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
 ├── benchmark_hardware.py       # Skrip benchmark hardware reproducible (throughput, latency, keepalive, reconnect)
 ├── assets/
 │   ├── app_icon.ico            # Ikon aplikasi multi-resolusi (Windows .exe & GUI)
@@ -209,8 +210,13 @@ loq-rgb-controller/
 │   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only (Ripple & WPM)
 │   ├── hotkeys.py              # Win32 Native RegisterHotKey (MOD_NOREPEAT) dedicated message-loop thread
 │   ├── palettes.py             # Palet Rainbow, Cyberpunk, Vaporwave, Pastel
-│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 0.5s backoff)
-│   └── engine.py               # Background worker (24->4 downsampling, lerp, frame-diff, sleep recovery)
+│   ├── hid_driver.py           # Re-export kompatibel untuk driver 4-Zone ITE
+│   ├── drivers/
+│   │   ├── base.py             # Kontrak BaseRGBDriver & PersistentHidDriver (lock, backoff, D3 retry)
+│   │   ├── ite_4zone.py        # Driver 4-Zone ITE 8295 (PID 0xC9xx, 33-byte 0xCC 0x16)
+│   │   ├── lamparray_24zone.py # Driver 24-Zone USB-IF HID LampArray (0x0059/0x0001, 65-byte)
+│   │   └── manager.py          # DriverManager auto-detect (24-Zone dulu, lalu 4-Zone)
+│   └── engine.py               # Background worker (native 24-Zone / 24->4 downsampling, lerp, frame-diff)
 └── modes/
     ├── __init__.py             # Ekspor eksplisit 20 plugin bawaan untuk PyInstaller
     ├── base.py                 # Kontrak abstrak BaseMode & RenderContext
@@ -258,6 +264,13 @@ Komunikasi menggunakan `hidapi` (`send_feature_report`) ke perangkat dengan:
 | `5..16` | `12 byte RGB` | `0x00` | `Z1_R, Z1_G, Z1_B, ..., Z4_R, Z4_G, Z4_B` (integer `0–255`) |
 | `17..32` | `0x00` | `0x00` | Zero padding |
 
+### Protokol 24-Zone (USB-IF HID LampArray 65-Byte Feature Report — Beta)
+
+Untuk LOQ Gen 10/11 (`VID 0x048D`, `Usage Page 0x0059`, `Usage 0x0001`):
+- **Control (`0x06`, 2 byte):** `[0x06, 0x00]` untuk mengambil kontrol host (mematikan *autonomous mode* firmware).
+- **Range Update (`0x05`, 65 byte):** 1 paket untuk warna solid atau *Turn Off* (`start=0`, `end=23`, `R, G, B, 0x01`).
+- **Multi Update (`0x04`, 3 × 65 byte):** 3 paket × 8 zona (`0..7`, `8..15`, `16..23`) dengan `commit_flag=0x01` pada paket ke-3 untuk animasi 24-zona independen.
+
 ---
 
 ## Instalasi & Menjalankan dari Source Code
@@ -276,9 +289,9 @@ python -m venv .venv
 ```
 
 ### 2. Verifikasi & Benchmark Hardware (Opsional)
-Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespons:
+Jalankan diagnostik read-only untuk memastikan controller ITE (4-Zone atau 24-Zone LampArray) terdeteksi:
 ```powershell
-.\.venv\Scripts\python.exe test_hardware.py
+.\.venv\Scripts\python.exe main.py --diagnose
 ```
 Untuk menghasilkan laporan benchmark reproducible (throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect`):
 ```powershell
@@ -379,7 +392,7 @@ Restart aplikasi dan mode baru otomatis muncul di grid GUI!
 
 - **Popup Windows SmartScreen ("Windows protected your PC"):** Wajar muncul pada `.exe` open-source yang belum memiliki *code-signing certificate* berbayar. Klik **More info → Run anyway**, atau bangun sendiri `.exe`-nya langsung dari source code di repositori ini.
 - **Lampu berkedip atau berebut warna:** Pastikan efek RGB bawaan di **Lenovo Vantage** tidak sedang berjalan bersamaan, dan matikan **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting → Off`).
-- **Device HID tidak terdeteksi:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` untuk melihat daftar interface `VID 0x048D` yang terpasang di laptop Anda.
+- **Device HID tidak terdeteksi / 24-Zone gagal tersambung:** Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose`) untuk melihat daftar interface `VID 0x048D`. Khusus seri **24-Zone (LOQ Gen 10/11)**, pastikan `Settings → Personalization → Dynamic Lighting` dalam posisi **Off** lalu klik tombol **Reconnect** di pojok kanan atas.
 - **Aplikasi tidak muncul saat dibuka lagi:** Jika sudah berjalan senyap di background, membuka `.exe` kedua kalinya otomatis memunculkan GUI lewat socket lokal `127.0.0.1:49152`. Pastikan tidak ada firewall lokal yang memblokir koneksi loopback `127.0.0.1`.
 
 ---
