@@ -36,6 +36,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QButtonGroup,
     QColorDialog,
@@ -345,6 +346,9 @@ class MainWindow(QMainWindow):
         self._zone_swatch_buttons: list[QPushButton] = []
 
         self._build_ui()
+        # Prevent Space/Enter from triggering focused buttons (e.g. Favorites/Quit) while typing in Ripple/WPM
+        for btn in self.findChildren(QAbstractButton):
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         # Sync header connection badge now that UI exists
         self._emit_connection_signal(
             self.driver.is_connected, self.driver.device_info, self.driver.last_error
