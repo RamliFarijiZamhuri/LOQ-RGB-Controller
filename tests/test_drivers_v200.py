@@ -306,6 +306,14 @@ class Engine24ZoneTests(unittest.TestCase):
         finally:
             engine.stop(turn_off=False)
 
+    def test_prerelease_upgrades_to_same_stable_version(self) -> None:
+        from core.updater import is_newer_version
+
+        self.assertTrue(is_newer_version("v2.0.0-beta.1", "v2.0.0"))
+        self.assertFalse(is_newer_version("v2.0.0", "v2.0.0-beta.1"))
+        self.assertFalse(is_newer_version("v2.0.0", "v2.0.0"))
+        self.assertTrue(is_newer_version("v1.5.0", "v2.0.0"))
+
 
 if __name__ == "__main__":
     unittest.main()

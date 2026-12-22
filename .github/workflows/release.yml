@@ -153,8 +153,9 @@ jobs:
           - **Avoid HID Conflicts:** Disable RGB effects in **Lenovo Vantage**, **Windows Dynamic Lighting**, or other HID RGB tools.
 
           ### Verified Hardware
-          - **Directly Tested:** Lenovo LOQ 15IRX9 (``83DV00A8ID``) — Windows 11 Build ``26300``, ``ITE Device(8295)`` (``VID 0x048D / PID 0xC993``).
-          - **Expected Compatible (Not Physically Tested Yet):** Other Lenovo LOQ / Legion / IdeaPad Gaming 3 4-Zone ITE RGB models using ``VID 0x048D``, ``Usage Page 0xFF89``, ``Usage 0x00CC``.
+          - **Directly Tested (4-Zone):** Lenovo LOQ 15IRX9 (``83DV00A8ID``) — Windows 11 Build ``26300``, ``ITE Device(8295)`` (``VID 0x048D / PID 0xC993``).
+          - **Beta (24-Zone LampArray, Not Physically Tested Yet):** Lenovo LOQ Gen 10/11 24-Zone models (``15IRX10``, ``17IRX10``, ``15AHP10``, ``15AHP11``) via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (disable Windows Dynamic Lighting in Settings).
+          - **Expected Compatible (4-Zone, Not Physically Tested Yet):** Other Lenovo LOQ / Legion / IdeaPad Gaming 3 4-Zone ITE RGB models using ``VID 0x048D``, ``PID 0xC9xx``, ``Usage Page 0xFF89``, ``Usage 0x00CC``.
 
           ### SHA-256 Checksums
           ``````text
@@ -168,6 +169,7 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: LOQ RGB Controller ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
           body_path: dist/RELEASE_NOTES.md
           generate_release_notes: true
           files: |

@@ -58,12 +58,14 @@ def parse_semver(tag: str) -> tuple[int, int, int] | None:
 
 
 def is_newer_version(current: str, latest: str) -> bool:
-    """Return True strictly when `latest` has a higher semantic version than `current`."""
+    """Return True strictly when `latest` is newer than `current` (stable > same pre-release)."""
     cur_v = parse_semver(current)
     lat_v = parse_semver(latest)
     if cur_v is None or lat_v is None:
         return False
-    return lat_v > cur_v
+    if lat_v != cur_v:
+        return lat_v > cur_v
+    return ("-" in current.strip()) and ("-" not in latest.strip())
 
 
 def _is_trusted_download_url(url: str) -> bool:

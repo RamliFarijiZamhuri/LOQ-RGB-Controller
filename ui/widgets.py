@@ -420,7 +420,7 @@ class AppHeaderWidget(QWidget):
     reconnect_clicked = Signal()
     update_clicked = Signal(str)
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v1.5.0", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v2.0.0-beta.1", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version
