@@ -16,6 +16,7 @@ import threading
 import time
 from typing import Callable, Sequence
 
+from core.drivers.base import BaseRGBDriver
 from core.hid_driver import (
     DeviceInfo,
     ITEKeyboardDriver,
@@ -87,19 +88,17 @@ def upsample_4_to_24(physical_zones: Sequence[RGB]) -> tuple[RGB, ...]:
 
 
 def frames_exceed_threshold(
-    current: ZoneColors,
-    previous: ZoneColors | None,
+    current: Sequence[RGB],
+    previous: Sequence[RGB] | None,
     threshold: int = MIN_CHANNEL_DIFF,
 ) -> bool:
     """
     Return True if `current` differs from `previous` by at least `threshold`
-    on any RGB channel across the 4 zones (or settles cleanly to pure 0).
+    on any RGB channel across all active hardware zones (or settles cleanly to pure 0).
     """
-    if previous is None:
+    if previous is None or len(current) != len(previous):
         return True
-    for z in range(PHYSICAL_ZONE_COUNT):
-        c_zone = current[z]
-        p_zone = previous[z]
+    for c_zone, p_zone in zip(current, previous):
         for ch in range(3):
             c_val = c_zone[ch]
             p_val = p_zone[ch]
@@ -120,7 +119,7 @@ class RGBEngine:
 
     def __init__(
         self,
-        driver: ITEKeyboardDriver,
+        driver: BaseRGBDriver | ITEKeyboardDriver,
         target_fps: float = DEFAULT_HARDWARE_FPS,
         min_channel_diff: int = MIN_CHANNEL_DIFF,
         idle_keepalive_sec: float = HID_IDLE_KEEPALIVE_SEC,
@@ -157,7 +156,7 @@ class RGBEngine:
         # Hardware anti-flicker tracking (stores final brightness-scaled RGB sent to device)
         self._force_send: bool = True
         self._palette_crossfade_until: float = 0.0
-        self._last_sent_zones: ZoneColors | None = None
+        self._last_sent_zones: tuple[RGB, ...] | None = None
         self._last_sent_speed: int | None = None
         self._last_hw_write_time: float = 0.0
 
@@ -198,6 +197,10 @@ class RGBEngine:
     def lights_enabled(self) -> bool:
         with self._state_lock:
             return self._lights_enabled
+
+    @property
+    def hardware_zone_count(self) -> int:
+        return int(getattr(self._driver, "zone_count", PHYSICAL_ZONE_COUNT))
 
     def set_callbacks(
         self,
@@ -438,7 +441,8 @@ class RGBEngine:
                     logger.warning("Engine paused, but HID Hardware Off failed: %s", err_detail)
 
                 with self._state_lock:
-                    self._last_sent_zones = black_phys if turned_off else None
+                    hw_black = black_virt if self.hardware_zone_count == VIRTUAL_ZONE_COUNT else black_phys
+                    self._last_sent_zones = hw_black if turned_off else None
                     self._last_sent_speed = None
                     self._last_preview_zones = black_phys
                     self._last_virtual_zones = black_virt
@@ -516,7 +520,7 @@ class RGBEngine:
                 turned_off = self._driver.turn_off(auto_reconnect=True)
                 if turned_off:
                     with self._state_lock:
-                        self._last_sent_zones = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
+                        self._last_sent_zones = ((0, 0, 0),) * self.hardware_zone_count
                 else:
                     logger.warning(
                         "System resume Hardware Off write failed: %s",
@@ -773,10 +777,15 @@ class RGBEngine:
                 except Exception as exc:
                     logger.debug("Virtual frame callback error: %s", exc)
 
-            # Anti-flicker Frame-Diffing & Hardware Pacing Gate
+            # Anti-flicker Frame-Diffing & Hardware Pacing Gate (4-Zone or native 24-Zone)
+            is_24_zone = self.hardware_zone_count == VIRTUAL_ZONE_COUNT
+            scaled_hw_target: tuple[RGB, ...] = scaled_virtual if is_24_zone else scaled_physical
+            unscaled_hw_target: tuple[RGB, ...] = (
+                smoothed_unscaled_virt if is_24_zone else smoothed_unscaled_phys
+            )
             diff_threshold = 1 if (not mode.is_animated) else min_diff
             color_changed = frames_exceed_threshold(
-                scaled_physical,
+                scaled_hw_target,
                 self._last_sent_zones,
                 threshold=diff_threshold,
             )
@@ -797,17 +806,18 @@ class RGBEngine:
                 or force_send
             )
 
-            is_all_black = all(z == (0, 0, 0) for z in scaled_physical)
+            is_all_black = all(z == (0, 0, 0) for z in scaled_hw_target)
             if should_send and not stop_event.is_set():
                 now = time.perf_counter()
                 # Always allow final transition to true pitch-black Hardware Off without skipping
                 pacing_ready = (
                     self._last_hw_write_time == 0.0
                     or (now - self._last_hw_write_time) >= (frame_interval * 0.85)
-                    or (is_all_black and self._last_sent_zones != scaled_physical)
+                    or (is_all_black and self._last_sent_zones != scaled_hw_target)
                 )
                 if pacing_ready:
-                    zones_for_driver = smoothed_unscaled_phys if lights_on else ((0, 0, 0),) * 4
+                    hw_zone_len = VIRTUAL_ZONE_COUNT if is_24_zone else PHYSICAL_ZONE_COUNT
+                    zones_for_driver = unscaled_hw_target if lights_on else ((0, 0, 0),) * hw_zone_len
                     sent = self._driver.send_frame(
                         zones_for_driver,
                         brightness_level=brightness_level,
@@ -817,7 +827,7 @@ class RGBEngine:
                     )
                     self._last_hw_write_time = time.perf_counter()
                     if sent:
-                        self._last_sent_zones = scaled_physical
+                        self._last_sent_zones = scaled_hw_target
                         self._last_sent_speed = speed_level
                     else:
                         self._last_sent_zones = None

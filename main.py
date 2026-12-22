@@ -59,13 +59,18 @@ from PySide6.QtWidgets import (
 
 from core.autostart import is_autostart_enabled, set_autostart
 from core.config import ConfigManager
+from core.drivers import (
+    DriverManager,
+    LAMP_ARRAY_USAGE,
+    LAMP_ARRAY_USAGE_PAGE,
+)
+from core.drivers.ite_4zone import ITE_4ZONE_PID_MASK, ITE_4ZONE_PID_PREFIX
 from core.engine import RGBEngine
 from core.hid_driver import (
     TARGET_USAGE,
     TARGET_USAGE_PAGE,
     VENDOR_ID,
     DeviceInfo,
-    ITEKeyboardDriver,
     RGB,
     ZoneColors,
 )
@@ -250,7 +255,7 @@ class MainWindow(QMainWindow):
 
         self.config = ConfigManager()
         saved_fps = max(10, min(60, int(self.config.get("fps", 60))))
-        self.driver = ITEKeyboardDriver(reconnect_cooldown=0.5, auto_connect=True)
+        self.driver = DriverManager(reconnect_cooldown=0.5, auto_connect=True)
         self.engine = RGBEngine(self.driver, target_fps=float(saved_fps))
         self.bridge = EngineBridge()
         self.hotkey_bridge = HotkeyBridge()
@@ -399,7 +404,7 @@ class MainWindow(QMainWindow):
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
     ) -> None:
-        label = info.display_label if info else "ITE 4-Zone RGB"
+        label = info.display_label if info else self.driver.driver_name
         self.bridge.connection_changed.emit(connected, label, error or "")
 
     # ------------------------------------------------------------------ UI Layout
@@ -1689,6 +1694,7 @@ class MainWindow(QMainWindow):
             self.preview_widget.set_virtual_zones(v_zones)
 
     def _on_connection_changed(self, connected: bool, label: str, error: str) -> None:
+        self.header.set_zone_count(self.driver.zone_count)
         self.header.set_connection_state(connected, label, error)
 
     def _on_status_changed(self, status_text: str) -> None:
@@ -1951,7 +1957,8 @@ def build_diagnose_report(
         f"System : {sys_model}",
         f"OS     : {os_ver}",
         f"Python : {platform.python_version()} ({'frozen' if is_frozen() else 'source'})",
-        f"Target : VID=0x{VENDOR_ID:04X}, UsagePage=0x{TARGET_USAGE_PAGE:04X}, Usage=0x{TARGET_USAGE:04X}",
+        f"Targets: 24-Zone LampArray (VID=0x{VENDOR_ID:04X}, UsagePage=0x{LAMP_ARRAY_USAGE_PAGE:04X}, Usage=0x{LAMP_ARRAY_USAGE:04X})"
+        f" | 4-Zone ITE (VID=0x{VENDOR_ID:04X}, UsagePage=0x{TARGET_USAGE_PAGE:04X}, Usage=0x{TARGET_USAGE:04X})",
         "",
         "Detected ITE HID Interfaces (VID 0x048D):",
     ]
@@ -1967,23 +1974,35 @@ def build_diagnose_report(
     if not devices:
         lines.append("  (none found — laptop may use white backlight or non-ITE RGB controller)")
     else:
-        matched = 0
+        matched_4 = 0
+        matched_24 = 0
         for d in devices:
             pid = int(d.get("product_id", 0))
             up = int(d.get("usage_page", 0))
             us = int(d.get("usage", 0))
             iface = d.get("interface_number", -1)
             prod = d.get("product_string") or "ITE HID"
-            is_match = (up == TARGET_USAGE_PAGE and us == TARGET_USAGE)
-            if is_match:
-                matched += 1
-            tag = " [MATCH 4-Zone]" if is_match else ""
+            is_24 = (up == LAMP_ARRAY_USAGE_PAGE and us == LAMP_ARRAY_USAGE)
+            is_4 = (
+                up == TARGET_USAGE_PAGE
+                and us == TARGET_USAGE
+                and (pid & ITE_4ZONE_PID_MASK) == ITE_4ZONE_PID_PREFIX
+            )
+            if is_24:
+                matched_24 += 1
+                tag = " [MATCH 24-Zone LampArray]"
+            elif is_4:
+                matched_4 += 1
+                tag = " [MATCH 4-Zone]"
+            else:
+                tag = ""
             lines.append(
                 f"  - {prod} | PID=0x{pid:04X} | UsagePage=0x{up:04X} | Usage=0x{us:04X} | IF={iface}{tag}"
             )
         lines.append("")
         lines.append(
-            f"Summary: {len(devices)} ITE interface(s) found, {matched} matching 4-Zone RGB target."
+            f"Summary: {len(devices)} ITE interface(s) found, "
+            f"{matched_24} matching 24-Zone LampArray, {matched_4} matching 4-Zone RGB target."
         )
 
     return "\n".join(lines) + "\n"

@@ -425,6 +425,7 @@ class AppHeaderWidget(QWidget):
         super().__init__(parent)
         self._fonts = fonts
         self._version = version
+        self._subtitle = "4-Zone Controller"
         self._update_url = ""
         self._zones: ZoneColors = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0))
         self.setFixedHeight(56)
@@ -486,6 +487,12 @@ class AppHeaderWidget(QWidget):
             self._zones = zones
             self.update()
 
+    def set_zone_count(self, zone_count: int) -> None:
+        subtitle = f"{int(zone_count)}-Zone Controller"
+        if subtitle != self._subtitle:
+            self._subtitle = subtitle
+            self.update()
+
     def set_connection_state(self, connected: bool, label: str, error: str) -> None:
         self.status_indicator.set_state(connected, label, error)
 
@@ -542,7 +549,7 @@ class AppHeaderWidget(QWidget):
         sub_font.setWeight(QFont.Weight.Normal)
         p.setFont(sub_font)
         p.setPen(QColor(TEXT_MUTED))
-        p.drawText(QPointF(sub_x + 12.0, 32.0), "4-Zone Controller")
+        p.drawText(QPointF(sub_x + 12.0, 32.0), self._subtitle)
 
         # Quiet 1px hairline with subtle live 4-zone reflection centered along the bottom edge
         p.fillRect(QRectF(0.0, h - 1.0, w, 1.0), QColor(238, 240, 244, 20))
