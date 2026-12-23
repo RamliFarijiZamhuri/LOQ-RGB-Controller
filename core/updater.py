@@ -280,16 +280,16 @@ def check_for_updates_async(
         if delay_sec > 0.0:
             time.sleep(delay_sec)
         info, ok = check_latest_release_with_status(current_version, repo=repo, timeout=timeout)
-        if on_complete is not None:
-            try:
-                on_complete(ok)
-            except Exception as exc:
-                logger.debug("Update complete callback error: %s", exc)
         if info is not None:
             try:
                 on_update(info)
             except Exception as exc:
                 logger.debug("Update callback error: %s", exc)
+        if on_complete is not None:
+            try:
+                on_complete(ok)
+            except Exception as exc:
+                logger.debug("Update complete callback error: %s", exc)
 
     t = threading.Thread(target=_worker, name="LOQ-UpdateCheck", daemon=True)
     t.start()

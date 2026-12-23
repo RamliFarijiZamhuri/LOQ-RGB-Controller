@@ -101,9 +101,17 @@ class TestV130Features(unittest.TestCase):
 
         self.assertIsNone(check_latest_release("v1.3.0", opener=_offline))
 
-    def test_header_update_pill_hidden_by_default_and_emits_url_when_clicked(self) -> None:
+    def test_header_update_pill_checks_manually_and_emits_url_when_available(self) -> None:
         header = AppHeaderWidget(self.fonts, version="v1.3.0")
-        self.assertTrue(header.btn_update.isHidden())
+        self.assertFalse(header.btn_update.isHidden())
+        self.assertEqual(header.btn_update.text(), "Check Update")
+
+        manual_clicks: list[int] = []
+        header.check_update_clicked.connect(lambda: manual_clicks.append(1))
+        header.btn_update.click()
+        self.assertEqual(len(manual_clicks), 1)
+        header.set_check_feedback("Up to date", reset_after_ms=0)
+        self.assertEqual(header.btn_update.text(), "Up to date")
 
         clicked_urls: list[str] = []
         header.update_clicked.connect(clicked_urls.append)

@@ -419,6 +419,23 @@ class AppHeaderWidget(QWidget):
 
     reconnect_clicked = Signal()
     update_clicked = Signal(str)
+    check_update_clicked = Signal()
+
+    _BTN_UPDATE_IDLE_STYLE = (
+        "QPushButton {{ background-color: rgba(238, 240, 244, 0.06); color: {fg}; "
+        "border: 1px solid rgba(238, 240, 244, 0.14); border-radius: 6px; "
+        "padding: 0px 10px; font-family: '{mono}', 'Consolas', monospace; "
+        "font-size: 11px; font-weight: 500; }}"
+        "QPushButton:hover {{ background-color: rgba(238, 240, 244, 0.12); color: {hover_fg}; }}"
+        "QPushButton:disabled {{ color: {fg}; }}"
+    )
+    _BTN_UPDATE_READY_STYLE = (
+        "QPushButton {{ background-color: rgba(59, 130, 246, 0.16); color: #93C5FD; "
+        "border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; "
+        "padding: 0px 10px; font-family: '{mono}', 'Consolas', monospace; "
+        "font-size: 11px; font-weight: 600; }}"
+        "QPushButton:hover {{ background-color: rgba(59, 130, 246, 0.26); color: #DBEAFE; }}"
+    )
 
     def __init__(self, fonts: LoadedFonts, version: str = "v2.0.0-beta.1", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -434,19 +451,22 @@ class AppHeaderWidget(QWidget):
         lay.setSpacing(12)
         lay.addStretch(1)
 
-        self.btn_update = QPushButton("")
+        self._idle_btn_style = self._BTN_UPDATE_IDLE_STYLE.format(
+            fg=TEXT_SECONDARY, hover_fg=TEXT_PRIMARY, mono=fonts.mono_family
+        )
+        self._ready_btn_style = self._BTN_UPDATE_READY_STYLE.format(mono=fonts.mono_family)
+
+        self.btn_update = QPushButton("Check Update")
         self.btn_update.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_update.setFixedHeight(26)
-        self.btn_update.setVisible(False)
-        self.btn_update.setStyleSheet(
-            f"QPushButton {{ background-color: rgba(59, 130, 246, 0.16); color: #93C5FD; "
-            f"border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; "
-            f"padding: 0px 10px; font-family: '{fonts.mono_family}', 'Consolas', monospace; "
-            f"font-size: 11px; font-weight: 600; }}"
-            f"QPushButton:hover {{ background-color: rgba(59, 130, 246, 0.26); color: #DBEAFE; }}"
-        )
+        self.btn_update.setToolTip("Check GitHub Releases for updates")
+        self.btn_update.setStyleSheet(self._idle_btn_style)
         self.btn_update.clicked.connect(self._on_update_clicked)
         lay.addWidget(self.btn_update)
+
+        self._update_reset_timer = QTimer(self)
+        self._update_reset_timer.setSingleShot(True)
+        self._update_reset_timer.timeout.connect(self._reset_update_button)
 
         self.status_indicator = LiveStatusIndicator(fonts, self)
         lay.addWidget(self.status_indicator)
@@ -466,10 +486,22 @@ class AppHeaderWidget(QWidget):
     def _on_update_clicked(self) -> None:
         if self._update_url:
             self.update_clicked.emit(self._update_url)
+        else:
+            self.check_update_clicked.emit()
+
+    def _reset_update_button(self) -> None:
+        if self._update_url:
+            return
+        self.btn_update.setStyleSheet(self._idle_btn_style)
+        self.btn_update.setText("Check Update")
+        self.btn_update.setToolTip("Check GitHub Releases for updates")
+        self.btn_update.setEnabled(True)
 
     def set_update_available(self, version: str, release_url: str) -> None:
-        """Reveal a subtle header pill when a newer GitHub Release is available."""
+        """Highlight the header pill when a newer GitHub Release is available."""
+        self._update_reset_timer.stop()
         self._update_url = release_url
+        self.btn_update.setStyleSheet(self._ready_btn_style)
         self.btn_update.setText(f"Update {version}")
         self.btn_update.setToolTip(f"New release {version} available — click to update")
         self.btn_update.setEnabled(True)
@@ -477,9 +509,20 @@ class AppHeaderWidget(QWidget):
 
     def set_update_status(self, text: str, enabled: bool = False) -> None:
         """Update the header pill during in-app download/verification/install."""
+        self._update_reset_timer.stop()
         self.btn_update.setText(text)
         self.btn_update.setEnabled(enabled)
         self.btn_update.setVisible(True)
+
+    def set_check_feedback(self, text: str, reset_after_ms: int = 0) -> None:
+        """Show brief manual check state on the header update pill."""
+        self._update_reset_timer.stop()
+        if not self._update_url:
+            self.btn_update.setStyleSheet(self._idle_btn_style)
+        self.btn_update.setText(text)
+        self.btn_update.setEnabled(False if reset_after_ms == 0 else True)
+        if reset_after_ms > 0:
+            self._update_reset_timer.start(int(reset_after_ms))
 
     def set_zones(self, zones: ZoneColors) -> None:
         if zones != self._zones:

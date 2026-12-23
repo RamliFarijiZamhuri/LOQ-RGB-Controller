@@ -214,6 +214,7 @@ class HotkeyBridge(QObject):
     restore_requested = Signal()                # Bring window to front on re-launch
     ipc_command_requested = Signal(str)         # CLI IPC command (ON/OFF/TOGGLE/PROFILE/MODE)
     update_available = Signal(object)           # UpdateInfo from background update check
+    update_check_finished = Signal(bool, bool)  # (found_update, network_ok) for manual check
     update_status = Signal(str)                 # Progress text for header update pill
     update_ready = Signal(str)                  # Verified local Setup.exe path ready to launch
     update_failed = Signal(str)                 # Error detail if download/SHA-256 fails
@@ -360,6 +361,7 @@ class MainWindow(QMainWindow):
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
         self.hotkey_bridge.ipc_command_requested.connect(self._on_ipc_command)
         self.hotkey_bridge.update_available.connect(self._on_update_available)
+        self.hotkey_bridge.update_check_finished.connect(self._on_update_check_finished)
         self.hotkey_bridge.update_status.connect(lambda txt: self.header.set_update_status(txt, enabled=False))
         self.hotkey_bridge.update_ready.connect(self._on_update_ready)
         self.hotkey_bridge.update_failed.connect(self._on_update_failed)
@@ -424,6 +426,7 @@ class MainWindow(QMainWindow):
         self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
         self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
         self.header.update_clicked.connect(self._open_update_url)
+        self.header.check_update_clicked.connect(self._on_manual_check_update)
         outer.addWidget(self.header)
 
         # 2. Responsive 2-Column Body on strict 4px spacing grid
@@ -1726,22 +1729,52 @@ class MainWindow(QMainWindow):
         self.shutdown_cleanly()
         QApplication.instance().quit()
 
-    def _maybe_check_for_updates(self, delay_sec: float = 0.0) -> None:
+    def _on_manual_check_update(self) -> None:
+        if self._updating:
+            return
+        if self._pending_update is not None:
+            self._open_update_url(self._pending_update.release_url)
+            return
+        if self._checking_update:
+            return
+        self.header.set_check_feedback("Checking…")
+        self._maybe_check_for_updates(delay_sec=0.0, manual=True)
+
+    def _on_update_check_finished(self, found: bool, ok: bool) -> None:
+        if found:
+            return
+        if ok:
+            self.header.set_check_feedback("Up to date", reset_after_ms=2200)
+        else:
+            self.header.set_check_feedback("Offline", reset_after_ms=2200)
+
+    def _maybe_check_for_updates(self, delay_sec: float = 0.0, manual: bool = False) -> None:
         if self._updating or self._checking_update or self._pending_update is not None:
             return
         now = time.monotonic()
-        if self._last_update_ok_ts > 0.0 and (now - self._last_update_ok_ts) < UPDATE_RECHECK_COOLDOWN_SEC:
+        if (
+            not manual
+            and self._last_update_ok_ts > 0.0
+            and (now - self._last_update_ok_ts) < UPDATE_RECHECK_COOLDOWN_SEC
+        ):
             return
         self._checking_update = True
+        found_flag = [False]
+
+        def _on_found(info: UpdateInfo) -> None:
+            found_flag[0] = True
+            self.hotkey_bridge.update_available.emit(info)
 
         def _done(ok: bool) -> None:
             self._checking_update = False
             if ok:
                 self._last_update_ok_ts = time.monotonic()
+            if manual:
+                self.hotkey_bridge.update_check_finished.emit(found_flag[0], ok)
 
         check_for_updates_async(
             APP_VERSION,
-            lambda info: self.hotkey_bridge.update_available.emit(info),
+            _on_found,
             delay_sec=delay_sec,
             on_complete=_done,
         )
