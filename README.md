@@ -2,18 +2,39 @@
   <img src="assets/app_icon.png" alt="Logo LOQ RGB Controller" width="88" height="88" />
 </p>
 
-<h1 align="center">Lenovo LOQ RGB Controller (4-Zone & 24-Zone)</h1>
+<h1 align="center">Lenovo LOQ RGB Controller</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v2.0.0-38BDF8?style=flat-square" alt="Version" />
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows11" alt="Platform" />
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python" alt="Python" />
-  <img src="https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt" alt="GUI" />
-  <img src="https://img.shields.io/badge/RGB%20Modes-20%20Built--in-A78BFA?style=flat-square" alt="Modes" />
-  <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License" />
+  Kontrol keyboard <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> untuk laptop Lenovo LOQ di Windows.<br />
+  <sub>Ringan, tanpa hak Administrator, tanpa memodifikasi firmware.</sub>
 </p>
 
-Aplikasi desktop Python ringan untuk mengatur keyboard **4-Zone RGB** (teruji di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`) dan **24-Zone RGB LampArray *(Beta)*** pada **Lenovo LOQ Gen 10/11**. Semua kontrol berjalan lewat USB HID Feature Report tanpa hak Administrator dan tanpa mengubah firmware.
+<p align="center">
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=version&labelColor=2B2F36" alt="Version" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/release-date/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=updated&labelColor=2B2F36" alt="Updated" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
+  <br />
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows11&logoColor=white&labelColor=2B2F36" alt="Platform" />
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white&labelColor=2B2F36" alt="Python" />
+  <img src="https://img.shields.io/badge/gui-PySide6-41CD52?style=flat&logo=qt&logoColor=white&labelColor=2B2F36" alt="GUI" />
+  <img src="https://img.shields.io/badge/arch-x64-64748B?style=flat&labelColor=2B2F36" alt="Architecture" />
+  <br />
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/stargazers"><img src="https://img.shields.io/github/stars/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stars&labelColor=2B2F36" alt="Stars" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues"><img src="https://img.shields.io/github/issues/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=issues&labelColor=2B2F36" alt="Issues" /></a>
+  <img src="https://img.shields.io/badge/modes-20%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&label=license&labelColor=2B2F36" alt="License" /></a>
+</p>
+
+<p align="center">
+  <a href="#kompatibilitas-perangkat">Kompatibilitas</a> ·
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md">Laporkan Hardware</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+---
+
+Teruji penuh di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Dukungan **24-Zone LampArray *(Beta)*** untuk **Lenovo LOQ Gen 10/11** aktif otomatis lewat `DriverManager` melalui USB HID Feature Report.
 
 > [!NOTE]
 > **Download rilis terbaru (`v2.0.0`):** Unduh **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Installer ini per-user (tanpa hak Admin), menjaga `config.json` saat upgrade, dan mendukung pembaruan 1-klik langsung dari dalam aplikasi.
