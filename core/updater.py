@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -169,6 +170,14 @@ def check_latest_release(
     return info
 
 
+def get_updates_dir() -> Path:
+    """Return per-user app-private updates folder (%LOCALAPPDATA%\\LOQ-RGB-Controller\\Updates)."""
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / "LOQ-RGB-Controller" / "Updates"
+    return Path(tempfile.gettempdir()) / "LOQ-RGB-Controller" / "Updates"
+
+
 def download_and_verify_installer(
     info: UpdateInfo,
     on_progress: Callable[[int], None] | None = None,
@@ -177,8 +186,8 @@ def download_and_verify_installer(
     opener: Callable[..., Any] | None = None,
 ) -> Path:
     """
-    Download `Setup.exe` + `SHA256SUMS.txt` into `dest_dir` (default `%TEMP%`) and verify SHA-256.
-    Deletes the downloaded file and raises RuntimeError on any verification or network error.
+    Download `Setup.exe` + `SHA256SUMS.txt` into `dest_dir` (default `%LOCALAPPDATA%\\LOQ-RGB-Controller\\Updates`)
+    and verify SHA-256. Deletes the downloaded file and raises RuntimeError on any error.
     """
     if not (_is_trusted_download_url(info.installer_url) and _is_trusted_download_url(info.checksums_url)):
         raise RuntimeError("Release is missing trusted installer or SHA256SUMS.txt asset.")
@@ -195,8 +204,13 @@ def download_and_verify_installer(
     if not expected_hash:
         raise RuntimeError(f"SHA-256 entry for {safe_name} not found in SHA256SUMS.txt.")
 
-    out_dir = Path(dest_dir) if dest_dir is not None else Path(tempfile.gettempdir())
+    out_dir = Path(dest_dir) if dest_dir is not None else get_updates_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_setup in out_dir.glob("*-Setup.exe"):
+        try:
+            old_setup.unlink(missing_ok=True)
+        except OSError:
+            pass
     dest_path = out_dir / safe_name
 
     hasher = hashlib.sha256()

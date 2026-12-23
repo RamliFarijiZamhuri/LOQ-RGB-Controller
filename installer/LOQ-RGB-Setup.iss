@@ -50,6 +50,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\LOQ-RGB-Controller.exe"; Description: "Launch LOQ 4-Zone RGB Controller"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\LOQ-RGB-Controller.exe"; Flags: nowait skipifnotsilent; Check: HasRelaunchParam
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\LOQ-RGB-Controller\Updates"
+
 [Code]
 function HasRelaunchParam(): Boolean;
 begin
