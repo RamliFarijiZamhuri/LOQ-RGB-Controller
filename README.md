@@ -414,4 +414,4 @@ Restart aplikasi agar mode baru muncul di grid.
 ## Disclaimer & Lisensi
 
 - Aplikasi ini mengontrol backlight lewat perintah software USB HID standar dan tidak memodifikasi firmware EC/keyboard. Gunakan dengan risiko Anda sendiri.
-- Berlisensi **[MIT License](LICENSE)** — bebas digunakan, dimodifikasi, dan dibagikan.
+- Berlisensi **[GNU GPLv3](LICENSE)** — bebas digunakan, dimodifikasi, dan dibagikan selama turunan tetap open-source dengan lisensi yang sama. *(Rilis `v1.0.0 – v2.0.0-beta.1` sebelumnya dirilis di bawah MIT.)*
