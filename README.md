@@ -353,7 +353,7 @@ Jalankan seluruh unit test (HID di-mock, tidak memerlukan keyboard fisik terpasa
 
 Workflow GitHub Actions tersedia di `.github/workflows/`:
 - **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall` dan unit test pada matriks **Python `3.10`, `3.12`, dan `3.13`**, membangun & memverifikasi bundle PyInstaller (`build.spec`, aset, font, 20 mode), menjalankan **smoke test executable nyata** (`--minimized` + IPC `--cmd off/show`), serta memverifikasi kompilasi installer Inno Setup (`LOQ-RGB-Setup.iss`) di `windows-latest`.
-- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`/`3.13`, smoke test `.exe`, membangun **Windows Installer (`Setup.exe`)**, paket `--onedir` (`.zip`), dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` dan catatan Release otomatis ke GitHub Release.
+- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`/`3.13`, smoke test `.exe`, membangun **Windows Installer (`Setup.exe`)**, serta menghasilkan `SHA256SUMS.txt` dan catatan Release otomatis ke GitHub Release.
 
 ---
 

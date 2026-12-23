@@ -32,7 +32,7 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Syntax and bytecode compilation check
-        run: python -m compileall -q core modes ui main.py test_hardware.py benchmark_hardware.py tests
+        run: python -m compileall -q core modes ui main.py benchmark_hardware.py tests
 
       - name: Run automated unit tests (HID mocked)
         env:
