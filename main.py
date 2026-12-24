@@ -1,5 +1,5 @@
 """
-LOQ 4-Zone RGB Controller v1.5.0 — Minimalist Animated PySide6 UI.
+LOQ RGB Controller v2.0.0 — Multi-Device (4-Zone & 24-Zone) Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -36,6 +36,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QButtonGroup,
     QColorDialog,
@@ -50,7 +51,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSlider,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -59,13 +59,18 @@ from PySide6.QtWidgets import (
 
 from core.autostart import is_autostart_enabled, set_autostart
 from core.config import ConfigManager
+from core.drivers import (
+    DriverManager,
+    LAMP_ARRAY_USAGE,
+    LAMP_ARRAY_USAGE_PAGE,
+)
+from core.drivers.ite_4zone import ITE_4ZONE_PID_MASK, ITE_4ZONE_PID_PREFIX
 from core.engine import RGBEngine
 from core.hid_driver import (
     TARGET_USAGE,
     TARGET_USAGE_PAGE,
     VENDOR_ID,
     DeviceInfo,
-    ITEKeyboardDriver,
     RGB,
     ZoneColors,
 )
@@ -89,7 +94,6 @@ from ui.theme import (
     TEXT_SECONDARY,
     LoadedFonts,
     build_app_stylesheet,
-    build_palette_pill_style,
     load_local_fonts,
 )
 from ui.widgets import (
@@ -115,7 +119,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v1.5.0"
+APP_VERSION = "v2.0.0"
 UPDATE_RECHECK_COOLDOWN_SEC = 7200.0  # 2h cooldown after a successful check; immediate retry if offline
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
@@ -210,6 +214,7 @@ class HotkeyBridge(QObject):
     restore_requested = Signal()                # Bring window to front on re-launch
     ipc_command_requested = Signal(str)         # CLI IPC command (ON/OFF/TOGGLE/PROFILE/MODE)
     update_available = Signal(object)           # UpdateInfo from background update check
+    update_check_finished = Signal(bool, bool)  # (found_update, network_ok) for manual check
     update_status = Signal(str)                 # Progress text for header update pill
     update_ready = Signal(str)                  # Verified local Setup.exe path ready to launch
     update_failed = Signal(str)                 # Error detail if download/SHA-256 fails
@@ -250,7 +255,7 @@ class MainWindow(QMainWindow):
 
         self.config = ConfigManager()
         saved_fps = max(10, min(60, int(self.config.get("fps", 60))))
-        self.driver = ITEKeyboardDriver(reconnect_cooldown=0.5, auto_connect=True)
+        self.driver = DriverManager(reconnect_cooldown=0.5, auto_connect=True)
         self.engine = RGBEngine(self.driver, target_fps=float(saved_fps))
         self.bridge = EngineBridge()
         self.hotkey_bridge = HotkeyBridge()
@@ -342,6 +347,9 @@ class MainWindow(QMainWindow):
         self._zone_swatch_buttons: list[QPushButton] = []
 
         self._build_ui()
+        # Prevent Space/Enter from triggering focused buttons (e.g. Favorites/Quit) while typing in Ripple/WPM
+        for btn in self.findChildren(QAbstractButton):
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         # Sync header connection badge now that UI exists
         self._emit_connection_signal(
             self.driver.is_connected, self.driver.device_info, self.driver.last_error
@@ -353,6 +361,7 @@ class MainWindow(QMainWindow):
         self.hotkey_bridge.restore_requested.connect(self._restore_from_background)
         self.hotkey_bridge.ipc_command_requested.connect(self._on_ipc_command)
         self.hotkey_bridge.update_available.connect(self._on_update_available)
+        self.hotkey_bridge.update_check_finished.connect(self._on_update_check_finished)
         self.hotkey_bridge.update_status.connect(lambda txt: self.header.set_update_status(txt, enabled=False))
         self.hotkey_bridge.update_ready.connect(self._on_update_ready)
         self.hotkey_bridge.update_failed.connect(self._on_update_failed)
@@ -399,7 +408,7 @@ class MainWindow(QMainWindow):
     def _emit_connection_signal(
         self, connected: bool, info: DeviceInfo | None, error: str | None
     ) -> None:
-        label = info.display_label if info else "ITE 4-Zone RGB"
+        label = info.display_label if info else self.driver.driver_name
         self.bridge.connection_changed.emit(connected, label, error or "")
 
     # ------------------------------------------------------------------ UI Layout
@@ -417,6 +426,7 @@ class MainWindow(QMainWindow):
         self.header = AppHeaderWidget(self._fonts, version=APP_VERSION)
         self.header.reconnect_clicked.connect(self.engine.trigger_reconnect)
         self.header.update_clicked.connect(self._open_update_url)
+        self.header.check_update_clicked.connect(self._on_manual_check_update)
         outer.addWidget(self.header)
 
         # 2. Responsive 2-Column Body on strict 4px spacing grid
@@ -1689,6 +1699,7 @@ class MainWindow(QMainWindow):
             self.preview_widget.set_virtual_zones(v_zones)
 
     def _on_connection_changed(self, connected: bool, label: str, error: str) -> None:
+        self.header.set_zone_count(self.driver.zone_count)
         self.header.set_connection_state(connected, label, error)
 
     def _on_status_changed(self, status_text: str) -> None:
@@ -1718,22 +1729,52 @@ class MainWindow(QMainWindow):
         self.shutdown_cleanly()
         QApplication.instance().quit()
 
-    def _maybe_check_for_updates(self, delay_sec: float = 0.0) -> None:
+    def _on_manual_check_update(self) -> None:
+        if self._updating:
+            return
+        if self._pending_update is not None:
+            self._open_update_url(self._pending_update.release_url)
+            return
+        if self._checking_update:
+            return
+        self.header.set_check_feedback("Checking…")
+        self._maybe_check_for_updates(delay_sec=0.0, manual=True)
+
+    def _on_update_check_finished(self, found: bool, ok: bool) -> None:
+        if found:
+            return
+        if ok:
+            self.header.set_check_feedback("Up to date", reset_after_ms=2200)
+        else:
+            self.header.set_check_feedback("Offline", reset_after_ms=2200)
+
+    def _maybe_check_for_updates(self, delay_sec: float = 0.0, manual: bool = False) -> None:
         if self._updating or self._checking_update or self._pending_update is not None:
             return
         now = time.monotonic()
-        if self._last_update_ok_ts > 0.0 and (now - self._last_update_ok_ts) < UPDATE_RECHECK_COOLDOWN_SEC:
+        if (
+            not manual
+            and self._last_update_ok_ts > 0.0
+            and (now - self._last_update_ok_ts) < UPDATE_RECHECK_COOLDOWN_SEC
+        ):
             return
         self._checking_update = True
+        found_flag = [False]
+
+        def _on_found(info: UpdateInfo) -> None:
+            found_flag[0] = True
+            self.hotkey_bridge.update_available.emit(info)
 
         def _done(ok: bool) -> None:
             self._checking_update = False
             if ok:
                 self._last_update_ok_ts = time.monotonic()
+            if manual:
+                self.hotkey_bridge.update_check_finished.emit(found_flag[0], ok)
 
         check_for_updates_async(
             APP_VERSION,
-            lambda info: self.hotkey_bridge.update_available.emit(info),
+            _on_found,
             delay_sec=delay_sec,
             on_complete=_done,
         )
@@ -1951,7 +1992,8 @@ def build_diagnose_report(
         f"System : {sys_model}",
         f"OS     : {os_ver}",
         f"Python : {platform.python_version()} ({'frozen' if is_frozen() else 'source'})",
-        f"Target : VID=0x{VENDOR_ID:04X}, UsagePage=0x{TARGET_USAGE_PAGE:04X}, Usage=0x{TARGET_USAGE:04X}",
+        f"Targets: 24-Zone LampArray (VID=0x{VENDOR_ID:04X}, UsagePage=0x{LAMP_ARRAY_USAGE_PAGE:04X}, Usage=0x{LAMP_ARRAY_USAGE:04X})"
+        f" | 4-Zone ITE (VID=0x{VENDOR_ID:04X}, UsagePage=0x{TARGET_USAGE_PAGE:04X}, Usage=0x{TARGET_USAGE:04X})",
         "",
         "Detected ITE HID Interfaces (VID 0x048D):",
     ]
@@ -1967,23 +2009,35 @@ def build_diagnose_report(
     if not devices:
         lines.append("  (none found — laptop may use white backlight or non-ITE RGB controller)")
     else:
-        matched = 0
+        matched_4 = 0
+        matched_24 = 0
         for d in devices:
             pid = int(d.get("product_id", 0))
             up = int(d.get("usage_page", 0))
             us = int(d.get("usage", 0))
             iface = d.get("interface_number", -1)
             prod = d.get("product_string") or "ITE HID"
-            is_match = (up == TARGET_USAGE_PAGE and us == TARGET_USAGE)
-            if is_match:
-                matched += 1
-            tag = " [MATCH 4-Zone]" if is_match else ""
+            is_24 = (up == LAMP_ARRAY_USAGE_PAGE and us == LAMP_ARRAY_USAGE)
+            is_4 = (
+                up == TARGET_USAGE_PAGE
+                and us == TARGET_USAGE
+                and (pid & ITE_4ZONE_PID_MASK) == ITE_4ZONE_PID_PREFIX
+            )
+            if is_24:
+                matched_24 += 1
+                tag = " [MATCH 24-Zone LampArray]"
+            elif is_4:
+                matched_4 += 1
+                tag = " [MATCH 4-Zone]"
+            else:
+                tag = ""
             lines.append(
                 f"  - {prod} | PID=0x{pid:04X} | UsagePage=0x{up:04X} | Usage=0x{us:04X} | IF={iface}{tag}"
             )
         lines.append("")
         lines.append(
-            f"Summary: {len(devices)} ITE interface(s) found, {matched} matching 4-Zone RGB target."
+            f"Summary: {len(devices)} ITE interface(s) found, "
+            f"{matched_24} matching 24-Zone LampArray, {matched_4} matching 4-Zone RGB target."
         )
 
     return "\n".join(lines) + "\n"

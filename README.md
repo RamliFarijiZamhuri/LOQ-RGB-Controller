@@ -1,220 +1,244 @@
-# Lenovo LOQ 4-Zone RGB Controller
-
-![Version](https://img.shields.io/badge/Version-v1.5.0-38BDF8?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=flat-square&logo=windows11)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python)
-![GUI](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt)
-![Modes](https://img.shields.io/badge/RGB%20Modes-20%20Built--in-A78BFA?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
-
-Aplikasi desktop ringan berbasis Python untuk mengontrol keyboard **4-Zone RGB** pada laptop **Lenovo LOQ** (teruji penuh di **Lenovo LOQ 15IRX9 — `83DV00A8ID`**, controller `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `VID 0x048D / PID 0xC996`) di Windows 11 — **100% software control via USB HID Feature Report tanpa memodifikasi firmware** dan tanpa memerlukan hak Administrator.
-
-> [!NOTE]
-> **Download Rilis Terbaru (`v1.5.0`):** Unduh **[LOQ-RGB-Controller-v1.5.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (Windows Installer per-user, tanpa hak Admin, otomatis upgrade & jaga `config.json`) atau versi Portable (`.zip` / `.exe`) beserta `SHA256SUMS.txt` di halaman [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v1.5.0). Mulai `v1.4.0`, pembaruan ke versi berikutnya cukup **1-klik langsung dari dalam aplikasi**.
-
-> [!WARNING]
-> **Hindari Konflik dengan Software RGB Lain (Lenovo Vantage, Legion Toolkit, OpenRGB, dll.)!**
-> Aplikasi ini mengirim perintah langsung ke controller USB HID `ITE 8295 (0x048D)`. Karena semua pengendali RGB memakai jalur HID yang sama, menjalankan dua aplikasi RGB bersamaan akan membuat lampu keyboard **berkedip / berebut warna**:
-> - **Lenovo Vantage**: Matikan profil RGB di Vantage (atau nonaktifkan izin background Vantage / gunakan **Lenovo Legion Toolkit** dengan opsi *Disable Lenovo Vantage*). Jika suatu saat Anda membuka Vantage, matikan sementara aplikasi ini lewat `Ctrl + Alt + Space` hingga **Off** agar tidak bentrok.
-> - **Software RGB Pihak Ketiga Lain**: Jangan jalankan bersamaan dengan modul RGB **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, atau utilitas HID ITE lainnya — pastikan hanya satu pengendali RGB yang aktif.
-> - **Windows Dynamic Lighting**: Pastikan `Settings → Personalization → Dynamic Lighting` dalam posisi **Off**.
-> - **Shortcut `Fn + Space`**: Hindari menekan `Fn + Space` (shortcut EC bawaan Lenovo) saat aplikasi aktif — gunakan **`Ctrl + Alt + Space`** milik aplikasi ini.
-
----
-
-## Pratinjau Antarmuka (Screenshots)
-
 <p align="center">
-  <img src="docs/screenshots/dashboard-full.jpg" alt="Tampilan Utama LOQ RGB Controller v1.4.1" width="760" />
-  <br />
-  <sub><b>Tampilan Utama Dashboard (Storm Grey Matte)</b> — Grid 20 mode & profil di kiri, Live Preview miniatur keyboard LOQ + kontrol real-time di kanan, indikator <code>ITE 8295</code> & 1-Click Auto-Update di pojok kanan atas.</sub>
+  <img src="assets/app_icon.png" alt="LOQ RGB Controller Logo" width="88" height="88" />
 </p>
 
-| Grid 20 Mode, Profiles `1–4`, & `Favorites (★)` | Live Preview `24→4` Zona & Kontrol | Opsi Mode, Shortcut Keycaps, & Utilitas |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid 20 Mode dan Profile Tabs" width="320" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview dan Kontrol" width="210" /> | <img src="docs/screenshots/shortcuts-and-actions.jpg" alt="Shortcut dan Utilitas Background" width="320" /> |
-| Simpan 4 profil + `Off`, animasi pratinjau hover di tiap kartu, dan bintang `★` untuk filter & siklus `Ctrl+Alt+Space`. | Miniatur keyboard LOQ (`Z1–Z4`) live 60 FPS, `Brightness`/`Speed` `1–4`, `Smoothness` (`0–100%`), `Refresh rate`, & 4 palet. | Kontrol kontekstual per mode, keycap shortcut interaktif, toggle `Auto-start` & `Tray icon`, serta tombol `Hide` / `Quit`. |
+<h1 align="center">Lenovo LOQ RGB Controller</h1>
 
-> *Klik gambar mana saja untuk melihat ukuran penuh.*
+<p align="center">
+  Control <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> keyboards on Lenovo LOQ laptops for Windows.<br />
+  <sub>Lightweight, no Administrator rights required, zero firmware modifications.</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=version&labelColor=2B2F36" alt="Version" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/release-date/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=updated&labelColor=2B2F36" alt="Updated" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
+  <br />
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows11&logoColor=white&labelColor=2B2F36" alt="Platform" />
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white&labelColor=2B2F36" alt="Python" />
+  <img src="https://img.shields.io/badge/gui-PySide6-41CD52?style=flat&logo=qt&logoColor=white&labelColor=2B2F36" alt="GUI" />
+  <img src="https://img.shields.io/badge/arch-x64-64748B?style=flat&labelColor=2B2F36" alt="Architecture" />
+  <br />
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/stargazers"><img src="https://img.shields.io/github/stars/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stars&labelColor=2B2F36" alt="Stars" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues"><img src="https://img.shields.io/github/issues/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=issues&labelColor=2B2F36" alt="Issues" /></a>
+  <img src="https://img.shields.io/badge/modes-20%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&label=license&labelColor=2B2F36" alt="License" /></a>
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> &nbsp;|&nbsp;
+  <a href="#hardware-compatibility">Compatibility</a> ·
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md">Report Hardware</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
 
 ---
 
-## Kompatibilitas Perangkat (Hardware Compatibility)
+Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
-Aplikasi ini **tidak mengunci PID perangkat** (*Product ID*). Driver di [`core/hid_driver.py`](core/hid_driver.py) secara otomatis memindai semua controller keyboard **ITE 4-Zone RGB Lenovo** yang memiliki `VID 0x048D`, `Usage Page 0xFF89`, dan `Usage 0x00CC` (protokol 33-byte `0xCC 0x16`).
+> [!NOTE]
+> **Latest release (`v2.0.0`):** Download **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). The installer is per-user (no Admin rights needed), preserves `config.json` on upgrades, and supports 1-click in-app updates.
 
-### Status Kompatibilitas (Khusus Lenovo 4-Zone RGB ITE)
+> [!WARNING]
+> **Avoid conflicts with other RGB software.**
+> This app talks directly to the Lenovo ITE USB HID controller (`0x048D`). Running two RGB controllers at the same time causes flickering because both write to the same HID interface.
+> - **Lenovo Vantage / Legion Space:** Turn off the built-in RGB profile or background permissions (or switch to **Lenovo Legion Toolkit** with *Disable Lenovo Vantage*). If you open Vantage, toggle this app to **Off** first with `Ctrl + Alt + Space`.
+> - **Third-party RGB tools:** Do not run simultaneously with the RGB module of **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, or other ITE HID utilities.
+> - **Windows Dynamic Lighting:** Turn off `Settings → Personalization → Dynamic Lighting` (**Off**). Required for 24-Zone models because Windows locks the `0x0059` handle while enabled.
+> - **`Fn + Space` shortcut:** Avoid pressing `Fn + Space` (Lenovo EC shortcut) while this app is running; use `Ctrl + Alt + Space` instead.
 
-| Seri Laptop | Generasi | Status | Keterangan |
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-full.jpg" alt="LOQ RGB Controller Main Dashboard" width="760" />
+  <br />
+  <sub><b>Main dashboard (Storm Grey Matte).</b> 20-mode grid and profiles on the left, live LOQ keyboard preview and controls on the right, controller status and update button at top right.</sub>
+</p>
+
+| 20 Modes, Profiles `1–4`, & `Favorites (★)` | Live Preview `24→4` Zones & Controls | Mode Options, Keycaps, & Utilities |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/modes-and-profiles.jpg" alt="20 Modes Grid and Profile Tabs" width="320" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview and Controls" width="210" /> | <img src="docs/screenshots/shortcuts-and-actions.jpg" alt="Shortcuts and Background Utilities" width="320" /> |
+| Save 4 profiles + `Off`, hover previews on each card, and `★` favorites for filtering and `Ctrl+Alt+Space` cycling. | Live 60 FPS LOQ keyboard preview (`Z1–Z4`), `Brightness`/`Speed` `1–4`, `Smoothness` (`0–100%`), `Refresh rate`, and 4 palettes. | Per-mode controls, interactive shortcut keycaps, `Auto-start` and `Tray icon` toggles, and `Hide` / `Quit`. |
+
+> *Click any screenshot to view it full size.*
+
+---
+
+## Hardware Compatibility
+
+This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/manager.py) scans two Lenovo ITE HID interfaces (`VID 0x048D`) on startup:
+
+1. **24-Zone LampArray (priority 1):** `Usage Page 0x0059`, `Usage 0x0001` (standard 65-byte USB-IF HID LampArray protocol for LOQ Gen 10/11).
+2. **4-Zone ITE (priority 2):** `PID 0xC9xx`, `Usage Page 0xFF89`, `Usage 0x00CC` (33-byte `0xCC 0x16` protocol for LOQ Gen 8/9, Legion 4-Zone, and IdeaPad Gaming 3).
+
+### Support matrix
+
+| Laptop Series | Generation | Status | Notes |
 | :--- | :---: | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`): teruji penuh pada `v1.4.0` — `benchmark_hardware.py` 60 FPS `120/120` paket (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 error`), loop `RGBEngine` idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), Sleep/Wake & `powercfg /requests` bersih (tidak menahan Sleep), soak test stabil, isolasi keyboard eksternal di `Ripple Type`/`WPM Heatmap`, konflik Lenovo Vantage (berkedip/berebut HID bila aktif bersamaan), serta installer `Setup.exe` (install, upgrade, & uninstall bersih). |
-| **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`, protokol `0xCC 0x16`); PID dideteksi otomatis. |
-| **Lenovo LOQ Gen 9 Lainnya** (`15AHP9`, `15ARP9`, `15IAX9` varian 4-Zone) | Gen 9 (2024) | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Khusus SKU **4-Zone RGB** (sebagian SKU `15IAX9` hanya *White Backlight*, cek spesifikasi SKU/PSREF unit Anda). |
-| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` varian 4-Zone) | Gen 6–9 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok khusus varian 4-Zone yang menggunakan controller ITE standar Lenovo (`VID 0x048D`, `0xFF89/0x00CC`). |
-| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Diperkirakan Kompatibel *(Belum Diuji Fisik)* | Diperkirakan cocok pada varian 4-Zone RGB yang memakai chip ITE (`VID 0x048D`, `0xFF89/0x00CC`). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Directly Tested** | **Primary reference unit** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). `benchmark_hardware.py` results: 60 FPS `120/120` packets (`avg 1.02 ms`, `p95 1.22 ms`, `max 1.62 ms`, `0 errors`), idle keep-alive (`1` engine packet) + wake (`12.32 ms`), reconnect (`110.02 ms`), clean Sleep/Wake & `powercfg /requests`, stable soak test, external keyboard isolation in `Ripple Type`/`WPM Heatmap`, and clean `Setup.exe` install/upgrade/uninstall. |
+| **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (not *White Backlight*) with ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, `0xCC 0x16` protocol). PID is detected automatically. |
+| **Other Lenovo LOQ Gen 9** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (some `15IAX9` SKUs ship with *White Backlight*; check your SKU/PSREF). |
+| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(Untested)*** | Uses [`LampArray24ZoneDriver`](core/drivers/lamparray_24zone.py) (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). Disable *Windows Dynamic Lighting* (`Settings → Personalization → Dynamic Lighting → Off`) so Windows does not lock the HID handle. |
+| **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` 4-Zone) | Gen 6–9 | Expected Compatible *(Untested)* | 4-Zone SKUs using the standard Lenovo ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
+| **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Expected Compatible *(Untested)* | 4-Zone RGB SKUs using the ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 
-### TIDAK Didukung
+### Not currently supported
 
-- **Lenovo LOQ Gen 10 & Gen 11 Varian 24-Zone / 1-Zone RGB** — Berdasarkan spesifikasi resmi Lenovo PSREF, seri terbaru seperti **`LOQ 15IRX10`**, **`LOQ 17IRX10`**, **`LOQ 15AHP10`** (24-Zone RGB / White), serta **`LOQ 15AHP11`** (1-Zone RGB / 24-Zone RGB) tidak lagi menggunakan keyboard 4-Zone RGB `0xCC 0x16`, sehingga kemungkinan besar tidak terdeteksi (`Disconnected`).
-- **Lenovo LOQ Essential & Varian White Backlight (Putih Saja / Non-RGB)** — Termasuk **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, dan semua SKU LOQ/Legion dengan lampu putih tunggal atau tanpa backlight (tidak memiliki controller RGB 4-zona).
-- **Lenovo Legion Per-Key RGB (Spectrum Per-Key)** — Memakai protokol paket yang berbeda (bukan 33-byte 4-zone `0xCC 0x16`).
-- **Laptop 4-Zone RGB Merek Non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.) — Setiap merek menggunakan chip dan protokol USB HID / WMI tersendiri (misalnya ASUS HID `0x0B05`, SteelSeries `0x1038`, Acer/HP WMI), sehingga filter ketat `VID 0x048D / 0xFF89 / 0x00CC` berfungsi sebagai pengaman agar paket tidak salah kirim ke hardware lain.
+- **1-Zone RGB, White Backlight, and LOQ Essential.** Includes **1-Zone RGB** SKUs (`LOQ 15AHP11` 1-Zone variant), **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, and all white-only or non-backlit keyboards.
+- **Lenovo Legion Per-Key RGB (Spectrum 960-byte).** Uses a different 960-byte Spectrum protocol (`0x03C0`).
+- **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> **Cara Cek Cepat & Kirim Laporan Model Lain:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` atau buka aplikasi. Jika indikator di pojok kanan atas menyala hijau dengan label controller ITE terdeteksi dan 4 zona lampu merespons, berarti protokol 4-Zone laptop Anda cocok. Punya seri Lenovo LOQ / Legion 4-Zone lain? Bagikan hasil tes Anda lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md) agar model Anda bisa dipindahkan ke status **Teruji Langsung**!
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). If you test another Lenovo LOQ or Legion model, share your `--diagnose` output in a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md).
 
 ---
 
-## Apa yang Baru di v1.5.0
+## What's New in v2.0.0
 
-- **Re-Check Update Otomatis Tanpa Quit (`core/updater.py`, `main.py`):** Aplikasi kini otomatis mengecek rilis baru saat jendela dibuka kembali dari background dengan cooldown standar **2 jam** setelah cek berhasil (aman dari batas rate-limit GitHub), dan langsung mengulang tanpa menunggu jika cek awal saat boot gagal karena Wi-Fi belum tersambung.
-- **Adaptive Sleep untuk `Ripple Type` (`core/engine.py`, `modes/ripple_type.py`):** Saat mode `Ripple Type` dalam kondisi diam total, worker thread otomatis menurunkan polling ke ~5 Hz untuk menghemat CPU background dan langsung bangun dalam `<1 ms` pada ketukan tombol pertama.
-- **Plugin Safety & Fault Isolation (`modes/loader.py`, `core/engine.py`):** Guard `ast.parse()` ringan memblokir import/call berisiko tinggi (`os`, `subprocess`, `socket`, `shutil`, `ctypes`, `sys`, `eval`, `exec`) pada plugin eksternal sebelum dieksekusi (*defense-in-depth*), serta batas **5× error render beruntun** di engine yang otomatis menonaktifkan mode bermasalah dan mengalihkan aman ke mode `static`.
+- **Multi-Device & 24-Zone LampArray *(Beta)* (`core/drivers/`, `core/engine.py`).** `DriverManager` auto-scans **24-Zone USB-IF HID LampArray (`0x0059/0x0001`, 65-byte)** first for LOQ Gen 10/11, then **4-Zone ITE (`PID 0xC9xx`, `0xFF89/0x00CC`, 33-byte)** for LOQ Gen 8/9 and Legion 4-Zone. Includes Report `0x06` active probing, native 24-Zone output in `RGBEngine`, dynamic header subtitle (`4-Zone` / `24-Zone Controller`), and multi-target `--diagnose`.
+- **Auto-Updater Hardening & Manual Check (`core/updater.py`, `ui/widgets.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`).** Downloaded `Setup.exe` installers are now stored in the per-user folder `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates\` (old installers are pruned automatically and the folder is removed on uninstall). A **`Check Update`** button is now always visible in the top-right header (`Checking…` / `Up to date` / `Offline`) and switches to **`Update vX.Y.Z`** when a newer release is found. SemVer comparison was also fixed so pre-release testers (`v2.0.0-beta.1`) automatically get notified for stable `v2.0.0`.
+- **`Space` Key Focus Fix (`main.py`).** Disabled keyboard focus (`NoFocus`) on UI buttons so pressing **Space** inside the window (for example while testing `Ripple Type`) no longer clicks `Favorites` or `Quit`.
+- **Code Cleanup & Streamlined Releases.** Shared HID lifecycle and USB D3-wake retry logic were unified into `PersistentHidDriver`. Removed 2 unused `Rajdhani-*.ttf` fonts (`-791 KB`), dead code/imports, and legacy `test_hardware.py`. GitHub Releases now ship **1 installer (`Setup.exe`) + `SHA256SUMS.txt`** (`67` automated unit tests passing).
 
-### Ringkasan v1.4.1
+<details>
+<summary><b>Previous release history (v1.1.0 – v1.5.0)</b></summary>
 
-- **Diagnostik Hardware `--diagnose` Langsung di `.exe` (`main.py`):** Pengguna `.exe` (tanpa Python) kini bisa menjalankan `LOQ-RGB-Controller.exe --diagnose` untuk mengekspor info model laptop, versi Windows, dan seluruh interface HID `VID 0x048D` (`PID / Usage Page / Usage`) ke `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (100% *read-only*, aman di semua laptop).
-- **Pesan Ramah Karantina Windows Defender (`main.py`):** Jika `Setup.exe` hasil unduhan auto-updater diblokir atau dikarantina Windows Defender/SmartScreen (`WinError 225` / `FileNotFoundError`), aplikasi menampilkan penjelasan yang jelas beserta panduan unduh manual.
-- **Pembaruan Issue Template ([hardware-report.md](.github/ISSUE_TEMPLATE/hardware-report.md)):** Menyertakan instruksi `--diagnose` agar laporan kompatibilitas seri LOQ/Legion lain seragam (`52` unit test otomatis).
+### v1.5.0
+- **Automatic update re-check without quitting (`core/updater.py`, `main.py`):** Re-checks when the window is restored from background with a **2-hour cooldown** after a successful check, and retries immediately if the initial boot check failed offline.
+- **`Ripple Type` adaptive sleep (`core/engine.py`, `modes/ripple_type.py`):** Drops polling to ~5 Hz while completely idle and wakes in `<1 ms` on the first keypress.
+- **Plugin safety (`modes/loader.py`, `core/engine.py`):** Lightweight `ast.parse()` guard blocking high-risk imports/calls (`os`, `subprocess`, `socket`, `shutil`, `ctypes`, `sys`, `eval`, `exec`) as defense-in-depth, plus a **5× consecutive render error** fallback to `static`.
 
-### Ringkasan v1.4.0
+### v1.4.1
+- **CLI `--diagnose` in `.exe` (`main.py`):** Exports laptop model, Windows version, and `VID 0x048D` HID interfaces to `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (read-only).
+- **Windows Defender quarantine message (`main.py`):** Explains `WinError 225` / `FileNotFoundError` when Defender blocks `Setup.exe`, with manual download guidance.
+- **Issue template ([hardware-report.md](.github/ISSUE_TEMPLATE/hardware-report.md)):** Added `--diagnose` instructions (`52` automated unit tests).
 
-- **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`)** — Pill **`Update vX.Y.Z`** di header kanan atas kini langsung mengunduh `Setup.exe` + `SHA256SUMS.txt` dari domain resmi GitHub Release di background (dengan progres `%` di header), memverifikasi kecocokan **SHA-256** secara ketat (`hmac.compare_digest` — otomatis menolak & menghapus file temp bila korup/tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa hak Admin, tanpa menghapus `config.json`, dan langsung membuka ulang aplikasi versi baru.
-- **Fallback Aman Mode Portable & Unit Tests (`tests/test_updater.py`)** — Mendeteksi otomatis instalasi Inno Setup (`unins000.exe`) vs mode Portable/dev (membuka halaman GitHub Release di browser), dilengkapi `50` unit test otomatis yang lulus pada Python `3.10`, `3.12`, dan `3.13`.
+### v1.4.0
+- **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`):** The **`Update vX.Y.Z`** pill downloads `Setup.exe` + `SHA256SUMS.txt` from official GitHub domains with `%` progress, verifies SHA-256 (`hmac.compare_digest`, deletes temp file on mismatch), and runs a silent upgrade (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) preserving `config.json`.
+- **Portable fallback & unit tests (`tests/test_updater.py`):** Automatically detects Inno Setup installs (`unins000.exe`) vs portable/dev runs (`50` unit tests on Python `3.10`, `3.12`, `3.13`).
 
-### Ringkasan v1.3.0
+### v1.3.0
+- **In-App Update Checker (`core/updater.py`):** Non-blocking stdlib-only GitHub Releases API check (offline-safe).
+- **Optional System Tray toggle (`Show tray icon`):** Off by default (full silent background); adds a quick right-click menu (*Open*, *Profile 1–4*, *Toggle LEDs On/Off*, *Quit*) when enabled.
+- **Audit fixes:** Native Win32 `HWND` on `--minimized` (for `WM_POWERBROADCAST` & `WM_ENDSESSION`), paused UI timers while hidden, `AnimatedFadeStack` animation leak fix, XML Task Scheduler autostart & uninstaller cleanup, `Screen Ambilight` & `InternalKeyboardMonitor` hardening, `SO_EXCLUSIVEADDRUSE` IPC, thread-safe `ConfigManager.save()`, flicker-free cold-start `Off`, `--cmd on`/`toggle` restoring `last_active_mode`, debounced slider saves, and real `RGBEngine` keep-alive benchmarking (`45` unit tests).
 
-- **In-App Update Checker (`core/updater.py`)** — Pemeriksaan versi terbaru ke GitHub Releases API secara non-blocking di background (0 ms penundaan startup, 100% aman saat offline, memakai stdlib tanpa library tambahan). Jika ada rilis baru, muncul pill halus **`Update vX.Y.Z`** di header kanan atas yang langsung membuka halaman Release dengan 1 klik.
-- **Toggle System Tray Opsional (`Show tray icon`)** — Default tetap **OFF** (*full silent background* seperti sebelumnya). Saat dinyalakan, muncul ikon di System Tray Windows dengan klik kiri/double-click untuk buka/sembunyikan GUI serta menu klik-kanan cepat (*Open*, *Profile 1–4*, *Toggle LEDs On/Off*, *Quit*).
-- **Perbaikan Bug & Efisiensi Background (Hasil Audit Menyeluruh)**:
-  - **Sleep/Wake saat `--minimized`:** Native Win32 `HWND` kini dibuat saat startup sehingga `WM_POWERBROADCAST` & `WM_ENDSESSION` selalu diterima walau GUI belum pernah dibuka.
-  - **0% Background UI Timer Wake-ups:** Menghentikan 6 timer `AnimatedPaletteButton` (45ms) & `LiveStatusIndicator` (50ms) saat jendela disembunyikan/diminimize, serta menghentikan leak `QPropertyAnimation` di `AnimatedFadeStack`.
-  - **Hardening Core, Autostart & Uninstaller:** Task Scheduler `ONLOGON` kini memakai XML (aman untuk path berspasi), uninstaller ikut membersihkan Scheduled Task & `HKCU\...\Run`, `Screen Ambilight` kebal `IndexError` & rate-limit log Lock Screen/UAC, `InternalKeyboardMonitor` mencegah blacklist permanen pada kegagalan transien (`0xFFFFFFFF`), `RGBEngine` selalu refresh setelah reconnect/resume, `SingleInstanceGuard` memakai `SO_EXCLUSIVEADDRUSE`, dan `ConfigManager.save()` kini thread-safe dengan temp file unik.
-  - **UI & Kontrol Polish:** Cold-start `Off` bebas kedipan LED, `--cmd on`/`toggle` dari `Off` memulihkan `last_active_mode`, slider `Smoothness`/`Vibrance` tersimpan dengan debounce pada klik track/scroll/panah, pemilihan warna `Accent` di `Ripple Type` otomatis mematikan `Palette`, dan *restore* mempertahankan status Maximize.
-  - **Benchmark `RGBEngine` Keep-Alive Sungguhan (`benchmark_hardware.py`):** Tahap keep-alive & wake kini menjalankan loop `RGBEngine` aktual terhadap hardware `ITE 8295` (`45` unit test otomatis).
+### v1.2.2
+- **Per-mode click & ambient FX (`ui/fx.py`):** Click-through overlay (0% CPU idle, respects `prefers-reduced-motion`), cursor sheen, neighbor micro-nudge, `#F59E0B` star bounce, and solo **`Ctrl` & `Alt`** support in `Ripple Type`.
+- **Faster startup (`main.py`, `core/autostart.py`):** Starts HID engine before building Qt widgets, with `ONLOGON` Task Scheduler support and `HKCU\...\Run` fallback.
+- **Benchmark & CI:** Added `benchmark_hardware.py`, CI `.exe` smoke test (`--minimized` + IPC `--cmd off/show`), Python `3.10 / 3.12 / 3.13` matrix, and automatic release notes with `SHA256SUMS.txt`.
 
-### Ringkasan v1.2.2
+### v1.2.1
+- Added Inno Setup 6 per-user Windows Installer (`installer/LOQ-RGB-Setup.iss`), Python `3.10` & `3.12` CI matrix, LOQ 15IRX9 hardware test results, external plugin security warning, and clarification of target FPS vs effective HID write rate.
 
-- **Animasi Klik & Ambient Unik 20 Mode (`ui/fx.py`)** — Overlay ambient *click-through* (0% CPU saat diam, menghormati `prefers-reduced-motion`) dengan efek klik khas per mode (bara naik `Campfire`, tetesan turun `Aurora`/`Matrix`, kilat ganda `Lightning Storm`, *chromatic split* `Glitch Cyber`, *lub-dub* `Heartbeat`, dll.), *cursor sheen*, *neighbor micro-nudge*, pantulan pegas bintang emas `#F59E0B`, serta dukungan tombol **`Ctrl` & `Alt` tunggal** di mode `Ripple Type`.
-- **Startup Lebih Cepat (`main.py` & `core/autostart.py`)** — Engine HID mulai lebih dulu sebelum widget Qt selesai dibangun, dengan dukungan Task Scheduler `ONLOGON` dan fallback otomatis ke `HKCU\...\Run`.
-- **Skrip Benchmark Hardware Reproducible (`benchmark_hardware.py`)** — Skrip CLI untuk mengukur throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect()` dengan output laporan Markdown siap salin.
-- **CI EXE Smoke Test, Matriks Python `3.10 / 3.12 / 3.13`, & Auto Release Notes** — Runner `windows-latest` kini menjalankan binary hasil build (`--minimized` + `--cmd off/show`) di CI, menguji 3 versi Python, serta otomatis menghasilkan catatan Release lengkap beserta tabel download & `SHA256SUMS.txt`.
+### v1.2.0
+- Added local IPC CLI controls (`--cmd on/off/toggle`, `--profile`, `--mode`), HID/engine/config/plugin hardening (`config.json.corrupt.bak`), 20 unit tests, GitHub Actions CI/Release workflows, and dynamic controller badge.
 
-### Ringkasan v1.2.1
+### v1.1.0
+- Added 12 new modes (20 total), Storm Grey Matte design with miniature LOQ 15IRX9 preview, responsive 2/3-column layout, Win32 `RegisterHotKey` (`MOD_NOREPEAT`), Profiles `1–4` & Favorites (`★`), and bundled local `Montserrat` fonts.
 
-- **Windows Installer (`Setup.exe`, Per-User Tanpa Admin)** — Menambahkan [installer/LOQ-RGB-Setup.iss](installer/LOQ-RGB-Setup.iss) (Inno Setup 6) yang memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, menjaga `config.json`, membuat shortcut Start Menu + uninstaller Windows, serta ikut dibangun otomatis di GitHub Actions Release.
-- **Matriks CI Python `3.10` & `3.12` + Verifikasi Installer** — Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) kini menguji versi minimum Python `3.10` sekaligus `3.12`, plus memverifikasi kompilasi installer Inno Setup di `windows-latest`.
-- **Validasi Hardware Fisik & Klarifikasi Dokumentasi** — Menambahkan hasil pengukuran fisik aktual pada Lenovo LOQ 15IRX9 (`Windows 11 Build 26300`), peringatan keamanan plugin Python eksternal, serta pemisahan jelas antara **target refresh rate (`15–60 FPS`)** dan **laju pengiriman HID efektif**.
-
-### Ringkasan v1.2.0
-
-- **Kontrol CLI Harian via IPC Lokal** — Kini mendukung `--cmd on`, `--cmd off`, `--cmd toggle`, `--profile profile_1..4`, dan `--mode <mode_id>` yang langsung diteruskan ke instance background aktif lewat socket lokal `127.0.0.1:49152`.
-- **Hardening Keandalan HID, Engine, Config, & Plugin** — Kegagalan perintah HID (`send_feature_report` / `turn_off`), error `render()` mode, dan kegagalan registrasi hotkey kini terlihat jelas di log/status; file `config.json` korup otomatis di-backup (`config.json.corrupt.bak`) dan field rusak divalidasi per-field tanpa menghapus profil/favorit pengguna; plugin eksternal rusak, duplikat, atau `mode_id` reserved (`off`) diisolasi bersih.
-- **Automated Unit Tests & GitHub Actions CI/Release** — 20 unit test otomatis (`unittest`, HID di-mock) serta workflow `.github/workflows/ci.yml` dan `.github/workflows/release.yml` (build otomatis `--onedir` `.zip` + `--onefile` `.exe` + `SHA256SUMS.txt`).
-- **Indikator Controller Dinamis & Dokumentasi Akurat** — Badge status header kini menampilkan model/PID ITE yang terdeteksi secara aktual, dan tabel kompatibilitas membedakan tegas perangkat **Teruji Langsung** dari **Diperkirakan Kompatibel *(Belum Diuji Fisik)***.
-
-### Ringkasan v1.1.0
-
-- **20 Mode Pencahayaan Bawaan (12 Mode Baru)** — Ditambahkan **Breathing Glow** (kurva sinus + gamma correction `2.2`), **WPM Heatmap**, **Campfire**, **Lightning Storm**, **Heartbeat**, **Matrix Pulse**, **Starlight**, **Police Strobe**, **Glitch Cyber**, **Party Burst**, **Meteor Shower**, dan **Dual Clash**.
-- **Desain Storm Grey Matte & Animasi Interaktif** — Antarmuka PySide6 bertema sasis matte **Lenovo LOQ Storm Grey** dengan dek `Live preview` miniatur keyboard LOQ 15IRX9, pratinjau animasi RGB langsung saat hover di tiap kartu mode, *click ripple*, *flowing palette swatches*, angka metrik *tweened*, kontrol *sliding segmented*, dan **keycap fisik interaktif** yang ikut tertekan saat shortcut dipicu.
-- **Responsive Fullscreen / Maximized Layout** — Grid 20 mode otomatis beradaptasi dari 2 kolom (windowed) menjadi 3 kolom lega saat maximize/fullscreen, dengan skala visualizer dan kontrol yang proporsional tanpa elemen terpotong.
-- **Win32 Native `RegisterHotKey` + Profiles 1–4 & Favorites (★)** — Global shortcut kini memakai Windows Native API `user32.RegisterHotKey` (`MOD_NOREPEAT`) di dedicated thread sehingga ketukan cepat beruntun sambil menahan `Ctrl + Alt` 100% responsif tanpa pernah macet. `Ctrl + Alt + Space` memutar **mode Favorite → Off** (jika `>= 2` favorit dibintangi) atau **seluruh 20 mode → Off** (jika `< 2` favorit).
-- **Tipografi Lokal Bundled** — Memuat font Google Fonts lokal (`Montserrat`) + monospace tabular secara offline dengan helper path `sys._MEIPASS` (aman untuk PyInstaller) dan fallback otomatis ke `Segoe UI`.
+</details>
 
 ---
 
-## Fitur Utama
+## Key Features
 
-- **Auto-Detect Hardware ITE (`VID 0x048D`)** — Tidak me-hardcode PID; otomatis memindai interface HID dengan `usage_page == 0xFF89` dan `usage == 0x00CC` serta membedakannya dari chip ITE lain.
-- **Virtual 24-Zone Canvas → 4 Zona Fisik** — Engine merender animasi pada kanvas virtual 24 zona lalu men-downsample rata-rata tiap 6 zona menjadi 1 zona fisik, ditambah layer **Exponential Smoothing (Lerp)** dengan **target refresh rate `15 / 30 / 45 / 60 FPS`** yang bisa diubah live. *Catatan:* angka FPS tersebut adalah target loop render; laju pengiriman paket USB HID efektif ke hardware bisa lebih rendah karena **frame-diffing** melewati frame dengan perubahan channel kecil/identik agar MCU tidak dibanjiri paket berulang.
-- **20 Mode Plugin Modular (Strategy Pattern)** — Mendukung pemuatan plugin otomatis dari `modes/` maupun folder eksternal `plugins/` di sebelah `.exe`.
-- **Internal Keyboard Only (Win32 Raw Input API)** — Mode **Ripple Type** dan **WPM Heatmap** memfilter perangkat berdasarkan `hDevice` (`ACPI#` / `VID_048D`), sehingga **keyboard eksternal (USB / Bluetooth) diabaikan total** dan tidak memicu efek ketikan.
-- **Global Shortcuts Native Windows (`RegisterHotKey`)** — Berjalan pada thread message-loop `GetMessageW` khusus dengan `MOD_NOREPEAT`, tetap aktif saat diminimize ke background dan mendukung ketukan cepat beruntun tanpa macet.
-- **Full Silent Background, System Tray Opsional, & Single-Instance IPC** — Default tanpa ikon di System Tray maupun Taskbar saat diminimize (`--minimized` atau tombol `X` / `Hide`), dengan opsi toggle **`Tray icon`** bagi pengguna yang menginginkan menu cepat klik-kanan. Membuka `.exe` kedua kalinya otomatis mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim sinyal `"SHOW"` ke socket lokal `127.0.0.1:49152`, lalu memunculkan kembali GUI yang sudah berjalan.
-- **1-Click Auto-Updater (Verifikasi SHA-256)** — Mengecek rilis terbaru GitHub secara non-blocking di background dan mendukung pembaruan 1-klik langsung dari header aplikasi dengan verifikasi `SHA256SUMS.txt` otomatis.
-- **True Hardware Off & Hardware-Safe Brightness (1–4)** — Level brightness `1–4` (`25% / 50% / 75% / 100%`) dilakukan lewat software RGB scaling dengan `byte[4]` dikunci aman ke `2` (High); saat mode **Off** atau **Ripple Type** diam, driver mengirim paket Hardware Off (`byte[2]=0x00, byte[4]=0x00`) agar lampu padam 100% tanpa cahaya sisa.
-- **Auto-Reconnect Setelah Sleep/Wake** — Mendeteksi bangun dari Sleep lewat `WM_POWERBROADCAST` (respon cepat `0.4 detik`) maupun lonjakan waktu loop `> 1 detik`, otomatis menutup handle USB yang basi, re-enumerate dengan backoff `0.5 detik`, dan langsung mengirim ulang profil warna terakhir.
-- **Persistent Config & Start with Windows** — Seluruh pengaturan (termasuk Profile 1–4, Favorites, state `Off`, palet, brightness, speed, smoothness, FPS) tersimpan secara atomic di `%APPDATA%\LOQ-RGB-Controller\config.json` dengan toggle 1-klik untuk auto-start senyap (`--minimized`) di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- **ITE hardware auto-detection (`VID 0x048D`).** `DriverManager` probes **24-Zone LampArray** (`0x0059/0x0001`) first, then **4-Zone ITE** (`PID 0xC9xx`, `0xFF89/0x00CC`), avoiding hardcoded PIDs and preventing misconnection to other ITE devices.
+- **Native 24-Zone & `24 → 4` downsampling.** Effects render on a 24-zone virtual canvas: sent 1:1 on 24-Zone hardware *(Beta)* or averaged in groups of 6 on 4-Zone hardware. Adjustable live refresh rate (`15 / 30 / 45 / 60 FPS`), exponential smoothing (lerp), and frame-diffing to skip unchanged frames.
+- **20 modular plugin modes.** Loaded from `modes/` or external `plugins/` placed next to the executable.
+- **Internal keyboard only (`Win32 Raw Input`).** **Ripple Type** and **WPM Heatmap** filter `hDevice` (`ACPI#` / `VID_048D`) so external USB/Bluetooth keyboards are ignored.
+- **Native global shortcuts (`RegisterHotKey`).** Runs on a dedicated `GetMessageW` thread with `MOD_NOREPEAT`, staying responsive during rapid repeated taps while hidden in the background.
+- **Silent background, optional tray, & single-instance IPC.** Hidden with no taskbar or tray icon by default (`--minimized`, `X`, or `Hide`), with an optional `Tray icon` toggle. Launching a second instance detects the Windows Mutex (`ERROR_ALREADY_EXISTS`), sends `"SHOW"` over `127.0.0.1:49152`, and restores the running window.
+- **1-click auto-updater (SHA-256).** Checks GitHub Releases in the background (non-blocking, 2-hour cooldown) plus manual **`Check Update`** button, verifying `SHA256SUMS.txt` before running `Setup.exe` from `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates\`.
+- **True Hardware Off & safe brightness (`1–4`).** Levels `1–4` (`25% / 50% / 75% / 100%`) use software RGB scaling with `byte[4]` locked to `2` (High). When **Off** or **Ripple Type** is idle, the driver sends a Hardware Off report (`byte[2]=0x00, byte[4]=0x00`) for complete blackout.
+- **Sleep/Wake auto-reconnect.** Detects resume via `WM_POWERBROADCAST` (`0.4s`) or loop gap `> 1s`, closes stale handles, re-enumerates with `0.5s` backoff, and re-applies the active lighting state.
+- **Persistent config & auto-start.** Saves atomically to `%APPDATA%\LOQ-RGB-Controller\config.json`. `Start with Windows` uses a Task Scheduler XML `ONLOGON` task (with `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` fallback) to launch silently with `--minimized`.
 
 ---
 
-## Mode Pencahayaan Bawaan (20 Plugin)
+## Built-in Lighting Modes (20 Plugins)
 
-| # | Mode | File Plugin | Kanvas | Deskripsi |
+| # | Mode | Plugin File | Canvas | Description |
 | :-: | :--- | :--- | :---: | :--- |
-| 1 | **Static** | `modes/static.py` | 4-Zone | Warna solid kustom per zona (klik langsung di preview atau swatch), *Sync all*, preset cepat, dan Color Palette. |
-| 2 | **Smooth Wave** | `modes/smooth_wave.py` | 24-Zone | Gelombang warna mulus (`Left → Right` / `Right → Left`) mengikuti Color Palette aktif (`Rainbow`, `Cyberpunk`, `Vaporwave`, `Pastel`). |
-| 3 | **Cyberpunk Wave** | `modes/cyberpunk_wave.py` | 24-Zone | Gelombang neon khas Cyan → Electric Blue → Ultraviolet → Hot Magenta. |
-| 4 | **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reaktif ketikan **khusus keyboard internal LOQ 15IRX9** (Zona 1 kiri, Zona 2 tengah-kiri, Zona 3 tengah-kanan, Zona 4 Numpad & Panah). Default gelap total saat diam, langsung menyala & merambat saat tombol ditekan. |
-| 5 | **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | Sub-mode **Pulse Center** (memancar dari tengah ke pinggir) dan **Cylon Scanner** (sorotan bolak-balik halus). |
-| 6 | **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | Sub-mode **Aurora Borealis** (gradasi organik pelan) dan **Raindrop Shimmer** (kilatan tetesan cahaya acak dengan decay lembut). |
-| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Mengambil warna dominan dari 4 potongan vertikal layar via `mss` dengan downscale ringan (`48×24` sampel, ~1 ms CPU, **0 beban GPU**) + slider *Vibrance*. |
-| 8 | **System Monitor** | `modes/system_monitor.py` | 4-Zone | Memantau beban **CPU** di Zona 1–2 (Hijau → Kuning → Merah) dan **RAM** di Zona 3–4 (Cyan → Ungu → Magenta) via `psutil` non-blocking. |
-| 9 | **Breathing Glow** | `modes/breathing_glow.py` | 24-Zone | Efek redup-terang klasik super halus memakai kurva sinus + *gamma correction* (`pow(v, 2.2)`), otomatis berganti warna dari Color Palette aktif di titik paling redup. |
-| 10 | **WPM Heatmap** | `modes/wpm_heatmap.py` | 24-Zone | Menghitung kecepatan ketikan (WPM) real-time dari keyboard internal, menggeser suhu warna dari biru dingin → hijau → oranye → merah menyala. |
-| 11 | **Campfire** | `modes/campfire.py` | 24-Zone | Bara api unggun organik dengan flicker hangat merah, oranye, dan percikan kuning keemasan. |
-| 12 | **Lightning Storm** | `modes/lightning_storm.py` | 24-Zone | Awan badai biru tua/ungu gelap dengan sambaran kilat putih-cyan acak yang meredup cepat. |
-| 13 | **Heartbeat** | `modes/heartbeat.py` | 24-Zone | Pola denyut jantung (*double-pulse*) halus memancar dari tengah menggunakan warna dari Color Palette aktif. |
-| 14 | **Matrix Pulse** | `modes/matrix_pulse.py` | 24-Zone | Aliran pulse hijau siber bergaya Matrix melintasi kanvas 24 zona. |
-| 15 | **Starlight** | `modes/starlight.py` | 24-Zone | Latar langit malam gelap dengan kerlip bintang acak ber-decay lembut mengikuti Color Palette aktif. |
-| 16 | **Police Strobe** | `modes/police_strobe.py` | 24-Zone | Strobo darurat tegas bergantian Zona 1–2 (merah) dan Zona 3–4 (biru). |
-| 17 | **Glitch Cyber** | `modes/glitch_cyber.py` | 24-Zone | Dasar warna tenang yang sesekali memicu kilatan *glitch* neon acak super cepat di salah satu zona lalu kembali normal. |
-| 18 | **Party Burst** | `modes/party_burst.py` | 24-Zone | Ledakan warna acak penuh energi di seluruh zona dengan ritme cepat dan flicker dinamis mengikuti kontrol Speed. |
-| 19 | **Meteor Shower** | `modes/meteor_shower.py` | 24-Zone | Kilatan meteor terang meluncur cepat melintasi 24 zona dengan jejak ekor (*trail*) yang meredup halus secara eksponensial. |
-| 20 | **Dual Clash** | `modes/dual_clash.py` | 24-Zone | Dua bola cahaya warna kontras meluncur dari ujung kiri & kanan, bertabrakan di tengah (Zona 2–3) dengan kilatan terang, lalu memantul balik. |
+| 1 | **Static** | `modes/static.py` | 4-Zone | Custom solid color per zone (click preview or swatches), *Sync all*, quick presets, and Color Palette. |
+| 2 | **Smooth Wave** | `modes/smooth_wave.py` | 24-Zone | Color wave (`Left → Right` / `Right → Left`) following the active palette (`Rainbow`, `Cyberpunk`, `Vaporwave`, `Pastel`). |
+| 3 | **Cyberpunk Wave** | `modes/cyberpunk_wave.py` | 24-Zone | Neon wave sweeping Cyan → Electric Blue → Ultraviolet → Hot Magenta. |
+| 4 | **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reactive typing for the internal keyboard (Zone 1 left, Zone 2 mid-left, Zone 3 mid-right, Zone 4 numpad & arrows). Dark when idle, radiates on keypress. |
+| 5 | **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | **Pulse Center** (outward from center) and **Cylon Scanner** (back-and-forth beam) sub-modes. |
+| 6 | **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | **Aurora Borealis** (slow organic gradient) and **Raindrop Shimmer** (random soft-decay drops) sub-modes. |
+| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Samples dominant colors from 4 vertical screen strips via `mss` (`48×24` downscale, ~1 ms CPU, 0 GPU load) + *Vibrance* slider. |
+| 8 | **System Monitor** | `modes/system_monitor.py` | 4-Zone | Displays **CPU** load on Zones 1–2 (Green → Yellow → Red) and **RAM** load on Zones 3–4 (Cyan → Purple → Magenta) via `psutil`. |
+| 9 | **Breathing Glow** | `modes/breathing_glow.py` | 24-Zone | Sine-curve fade with gamma correction (`pow(v, 2.2)`), cycling palette colors at the dimmest point. |
+| 10 | **WPM Heatmap** | `modes/wpm_heatmap.py` | 24-Zone | Measures internal keyboard typing speed (WPM) and shifts color from cool blue → green → orange → red. |
+| 11 | **Campfire** | `modes/campfire.py` | 24-Zone | Warm red, orange, and yellow ember flicker. |
+| 12 | **Lightning Storm** | `modes/lightning_storm.py` | 24-Zone | Dark blue/purple storm base with fast-decaying white-cyan lightning flashes. |
+| 13 | **Heartbeat** | `modes/heartbeat.py` | 24-Zone | Double-pulse rhythm radiating from the center using the active palette. |
+| 14 | **Matrix Pulse** | `modes/matrix_pulse.py` | 24-Zone | Matrix-style green pulse stream across all 24 zones. |
+| 15 | **Starlight** | `modes/starlight.py` | 24-Zone | Dark sky base with random soft-decay star twinkles from the active palette. |
+| 16 | **Police Strobe** | `modes/police_strobe.py` | 24-Zone | Alternating emergency strobe across Zones 1–2 (red) and Zones 3–4 (blue). |
+| 17 | **Glitch Cyber** | `modes/glitch_cyber.py` | 24-Zone | Calm base color punctuated by quick random neon glitch flashes. |
+| 18 | **Party Burst** | `modes/party_burst.py` | 24-Zone | Rapid random color changes across zones scaled by Speed. |
+| 19 | **Meteor Shower** | `modes/meteor_shower.py` | 24-Zone | Bright meteors streaking across 24 zones with exponentially fading trails. |
+| 20 | **Dual Clash** | `modes/dual_clash.py` | 24-Zone | Two contrasting orbs launch from left and right, clash at the center (Zones 2–3), and bounce back. |
 
 ---
 
 ## Global Keyboard Shortcuts (Win32 `RegisterHotKey`)
 
-Shortcut tetap aktif meski jendela GUI disembunyikan ke background (`X` / `Hide` / `--minimized`) dan mendukung ketukan beruntun sambil menahan `Ctrl + Alt`:
+Shortcuts stay active while the GUI is hidden (`X` / `Hide` / `--minimized`) and support rapid taps while holding `Ctrl + Alt`:
 
-| Shortcut | Fungsi |
+| Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + Alt + Space` | Jika `>= 2` mode difavoritkan (★): cycle **Favorites → Off → Favorite pertama**. Jika `< 2` favorit: cycle seluruh **20 mode → Off → Static**. |
-| `Ctrl + Alt + ↑` | Naikkan **Brightness** (+1, skala `1–4`) |
-| `Ctrl + Alt + ↓` | Turunkan **Brightness** (-1, skala `1–4`) |
+| `Ctrl + Alt + Space` | With `>= 2` starred favorites (★): cycles **Favorites → Off → first Favorite**. With `< 2` favorites: cycles **all 20 modes → Off → Static**. |
+| `Ctrl + Alt + ↑` | Increase **Brightness** (+1, levels `1–4`). |
+| `Ctrl + Alt + ↓` | Decrease **Brightness** (-1, levels `1–4`). |
 
-> **Catatan:** Pengaturan **Profiles 1–4**, **Favorites (★)**, **Speed (1–4)**, **Smoothness**, **Refresh rate (15/30/45/60 FPS)**, dan **Palette** diatur melalui GUI aplikasi. Untuk menutup proses background secara total, klik tombol **`Quit`** di pojok kanan bawah GUI.
+**Profiles 1–4**, **Favorites (★)**, **Speed (1–4)**, **Smoothness**, **Refresh rate (`15/30/45/60 FPS`)**, and **Palette** are configured in the GUI. To exit the background process completely, click **`Quit`** at the bottom right.
 
 ---
 
-## Arsitektur & Struktur Proyek
+## Architecture & Project Layout
 
 ```text
 loq-rgb-controller/
-├── main.py                     # Entry point, PySide6 GUI responsif, silent background & power events
-├── build.spec                  # Konfigurasi PyInstaller --onedir (fast-startup, direkomendasikan)
-├── build_exe.spec              # Konfigurasi PyInstaller --onefile portable .exe (tanpa WebEngine)
+├── main.py                     # Entry point, PySide6 GUI, silent background & power events
+├── build.spec                  # PyInstaller --onedir config (fast-startup)
+├── build_exe.spec              # PyInstaller --onefile config (optional local build)
 ├── installer/
-│   └── LOQ-RGB-Setup.iss       # Script Inno Setup 6 untuk Windows Installer per-user (Setup.exe)
-├── requirements.txt            # Daftar dependensi Python (hidapi, PySide6, psutil, mss)
-├── test_hardware.py            # Skrip CLI diagnostik Fase 1 untuk verifikasi hardware ITE
-├── benchmark_hardware.py       # Skrip benchmark hardware reproducible (throughput, latency, keepalive, reconnect)
+│   └── LOQ-RGB-Setup.iss       # Inno Setup 6 per-user Windows Installer (Setup.exe)
+├── requirements.txt            # Python dependencies (hidapi, PySide6, psutil, mss)
+├── benchmark_hardware.py       # Hardware benchmark tool (throughput, latency, keepalive, reconnect)
 ├── assets/
-│   ├── app_icon.ico            # Ikon aplikasi multi-resolusi (Windows .exe & GUI)
-│   ├── app_icon.png
-│   └── fonts/                  # Google Fonts lokal (Montserrat) untuk offline & PyInstaller
+│   ├── app_icon.ico            # Multi-resolution app icon (Windows .exe & GUI)
+│   ├── app_icon.png            # PNG logo (256x256)
+│   └── fonts/                  # Bundled local fonts (Montserrat)
 ├── ui/
 │   ├── __init__.py
-│   ├── fx.py                   # Ambient click-through FX overlay & animasi klik/ambient unik 20 mode
-│   ├── theme.py                # Tema Storm Grey Matte, loader font lokal & stylesheet 4px grid
-│   └── widgets.py              # Widget animasi (LOQ Deck Visualizer, ModeTile, Glowing Wave Slider, Keycaps)
+│   ├── fx.py                   # Click-through ambient FX overlay & 20 unique mode effects
+│   ├── theme.py                # Storm Grey Matte theme, local font loader & 4px grid styles
+│   └── widgets.py              # LOQ Deck Visualizer, ModeTile, Glowing Wave Slider & Keycaps
 ├── core/
-│   ├── paths.py                # Helper path PyInstaller-safe (mendukung sys._MEIPASS)
-│   ├── config.py               # Persistensi atomic thread-safe ke %APPDATA% (Profiles 1-4, Favorites & migrasi aman)
-│   ├── autostart.py            # Toggle Auto-start (Task Scheduler XML ONLOGON + fallback HKCU\...\Run)
-│   ├── updater.py              # 1-Click GitHub Releases auto-updater + verifikasi SHA-256 (stdlib murni)
+│   ├── paths.py                # PyInstaller-safe resource path helper (sys._MEIPASS)
+│   ├── config.py               # Thread-safe atomic config persistence in %APPDATA%
+│   ├── autostart.py            # Task Scheduler XML ONLOGON + HKCU\...\Run fallback
+│   ├── updater.py              # 1-Click GitHub Releases auto-updater + SHA-256 verification
 │   ├── single_instance.py      # Windows Kernel Mutex + Socket IPC 127.0.0.1:49152
-│   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) filter internal-only (Ripple & WPM)
-│   ├── hotkeys.py              # Win32 Native RegisterHotKey (MOD_NOREPEAT) dedicated message-loop thread
-│   ├── palettes.py             # Palet Rainbow, Cyberpunk, Vaporwave, Pastel
-│   ├── hid_driver.py           # Wrapper hidapi thread-safe (persistent handle, 0.5s backoff)
-│   └── engine.py               # Background worker (24->4 downsampling, lerp, frame-diff, sleep recovery)
+│   ├── internal_keyboard.py    # Win32 Raw Input (RIDEV_INPUTSINK) internal-only filter
+│   ├── hotkeys.py              # Win32 RegisterHotKey (MOD_NOREPEAT) dedicated thread
+│   ├── palettes.py             # Rainbow, Cyberpunk, Vaporwave, Pastel palettes
+│   ├── hid_driver.py           # Backward-compatible re-export for 4-Zone ITE driver
+│   ├── drivers/
+│   │   ├── base.py             # BaseRGBDriver & PersistentHidDriver (lock, backoff, D3 retry)
+│   │   ├── ite_4zone.py        # 4-Zone ITE 8295 driver (PID 0xC9xx, 33-byte 0xCC 0x16)
+│   │   ├── lamparray_24zone.py # 24-Zone USB-IF HID LampArray driver (0x0059/0x0001, 65-byte)
+│   │   └── manager.py          # DriverManager auto-detect (24-Zone first, then 4-Zone)
+│   └── engine.py               # Background worker (native 24-Zone / 24->4, lerp, frame-diff)
 └── modes/
-    ├── __init__.py             # Ekspor eksplisit 20 plugin bawaan untuk PyInstaller
-    ├── base.py                 # Kontrak abstrak BaseMode & RenderContext
-    ├── loader.py               # Hybrid plugin discovery (built-in + folder eksternal plugins/)
+    ├── __init__.py             # Explicit export of 20 built-in modes for PyInstaller
+    ├── base.py                 # BaseMode & RenderContext contract
+    ├── loader.py               # Hybrid plugin discovery (built-in + external plugins/)
     ├── static.py
     ├── smooth_wave.py
     ├── cyberpunk_wave.py
@@ -239,34 +263,39 @@ loq-rgb-controller/
 
 ---
 
-## Protokol Hardware (USB HID 33-Byte Feature Report)
+## Hardware Protocol
 
-Komunikasi menggunakan `hidapi` (`send_feature_report`) ke perangkat dengan:
-- **Vendor ID**: `0x048D` (ITE Tech. Inc.)
-- **Usage Page**: `0xFF89`
-- **Usage**: `0x00CC`
+### 4-Zone (USB HID 33-Byte Feature Report)
 
-### Struktur Paket 33 Byte
+Target: `VID 0x048D`, `PID 0xC9xx`, `Usage Page 0xFF89`, `Usage 0x00CC` (`send_feature_report`).
 
-| Byte Index | Nilai (Aktif) | Nilai (Hardware Off) | Keterangan |
+| Byte Index | Active | Hardware Off | Description |
 | :---: | :---: | :---: | :--- |
 | `0` | `0xCC` | `0xCC` | Report ID |
 | `1` | `0x16` | `0x16` | RGB Control Header |
-| `2` | `0x01` | `0x00` | Mode (`0x01` = Static software-driven, `0x00` = Off) |
+| `2` | `0x01` | `0x00` | Mode (`0x01` = software-driven Static, `0x00` = Off) |
 | `3` | `0x01`–`0x04` | `0x01` | Speed level (`1–4`, default `4`) |
-| `4` | `0x02` | `0x00` | Hardware Brightness (`0x02` = High dikunci aman; skala 1–4 via RGB scaling `25/50/75/100%`) |
-| `5..16` | `12 byte RGB` | `0x00` | `Z1_R, Z1_G, Z1_B, ..., Z4_R, Z4_G, Z4_B` (integer `0–255`) |
+| `4` | `0x02` | `0x00` | Hardware Brightness (locked to `0x02` High; levels 1–4 scaled in RGB `25/50/75/100%`) |
+| `5..16` | `12 RGB bytes` | `0x00` | `Z1_R, Z1_G, Z1_B, ..., Z4_R, Z4_G, Z4_B` (integer `0–255`) |
 | `17..32` | `0x00` | `0x00` | Zero padding |
+
+### 24-Zone (USB-IF HID LampArray 65-Byte Feature Report — Beta)
+
+Target: `VID 0x048D`, `Usage Page 0x0059`, `Usage 0x0001`.
+
+- **Control (`0x06`, 2 bytes):** `[0x06, 0x00]` acquires host control (disables firmware autonomous mode).
+- **Range Update (`0x05`, 65 bytes):** Single packet for solid colors or *Turn Off* (`start=0`, `end=23`, `R, G, B, 0x01`).
+- **Multi Update (`0x04`, 3 × 65 bytes):** Three packets × 8 zones (`0..7`, `8..15`, `16..23`) with `commit_flag=0x01` on the third packet for independent 24-zone animations.
 
 ---
 
-## Instalasi & Menjalankan dari Source Code
+## Running from Source
 
-### Prasyarat
-- **Windows 11** (64-bit) dengan laptop Lenovo LOQ / Legion 4-Zone RGB berbasis ITE (`VID 0x048D`).
-- **Python 3.10+** (teruji pada Python 3.14).
+### Prerequisites
+- **Windows 11** (64-bit, tested) or **Windows 10** (64-bit 1809+, expected compatible, untested) on a Lenovo LOQ / Legion 4-Zone or 24-Zone RGB laptop (`VID 0x048D`).
+- **Python 3.10+** (tested on Python 3.14).
 
-### 1. Clone & Siapkan Virtual Environment
+### 1. Clone & set up virtual environment
 ```powershell
 git clone https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller.git
 cd LOQ-RGB-Controller
@@ -275,83 +304,82 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. Verifikasi & Benchmark Hardware (Opsional)
-Jalankan tes cepat untuk memastikan controller ITE terdeteksi dan 4 zona merespons:
+### 2. Diagnostics & benchmark (optional)
+Read-only check to list detected ITE interfaces (4-Zone or 24-Zone LampArray):
 ```powershell
-.\.venv\Scripts\python.exe test_hardware.py
+.\.venv\Scripts\python.exe main.py --diagnose
 ```
-Untuk menghasilkan laporan benchmark reproducible (throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect`):
+Benchmark 60 FPS throughput, `avg/p95/max` latency, idle keep-alive/wake, and `force_reconnect`:
 ```powershell
 .\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 4.0
 ```
 
-### 3. Jalankan Aplikasi GUI & Kontrol CLI (IPC)
+### 3. Launch GUI & CLI commands (IPC)
 ```powershell
-# Normal (menampilkan jendela GUI, atau memunculkan jendela yang sudah berjalan)
+# Show GUI (or bring the running instance to front)
 .\.venv\Scripts\python.exe main.py
 
-# Mode senyap penuh di background (tanpa taskbar / system tray)
+# Start silently in background (no taskbar / tray)
 .\.venv\Scripts\python.exe main.py --minimized
 
-# Kontrol cepat lewat CLI (otomatis diteruskan ke instance yang sedang berjalan via IPC lokal)
+# CLI controls (forwarded to running instance over local IPC)
 .\.venv\Scripts\python.exe main.py --cmd on
 .\.venv\Scripts\python.exe main.py --cmd off
 .\.venv\Scripts\python.exe main.py --cmd toggle
 .\.venv\Scripts\python.exe main.py --profile profile_2
 .\.venv\Scripts\python.exe main.py --mode breathing_glow
 ```
-Perintah CLI yang sama juga berfungsi langsung pada `LOQ-RGB-Controller.exe` (mis. `LOQ-RGB-Controller.exe --cmd toggle`).
+The same CLI flags work directly with `LOQ-RGB-Controller.exe` (e.g. `LOQ-RGB-Controller.exe --cmd toggle`).
 
 ---
 
-## Build Executable Windows (PyInstaller)
+## Building Windows Binaries (PyInstaller)
 
-Tersedia dua konfigurasi PyInstaller yang keduanya menyertakan folder `assets/` (ikon + font lokal `Montserrat`), seluruh 20 mode bawaan (`collect_submodules("modes")`), dan mengecualikan modul Qt berat (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, dll.):
+Both PyInstaller specs bundle `assets/` (icons and local `Montserrat` fonts) and all 20 built-in modes (`collect_submodules("modes")`), while excluding unused Qt modules (`QtWebEngine`, `QtPdf`, `QtQuick`, `Qt3D`, etc.).
 
-1. **Fast Startup (`--onedir`, direkomendasikan untuk pemakaian harian)** via [`build.spec`](build.spec):
+1. **`--onedir` bundle (fast startup)** via [`build.spec`](build.spec):
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm build.spec
 ```
-Hasil build tersedia di `dist\LOQ-RGB-Controller\` (`LOQ-RGB-Controller.exe` + `_internal\`).
+Output: `dist\LOQ-RGB-Controller\` (`LOQ-RGB-Controller.exe` + `_internal\`).
 
-2. **Portable Single-File (`--onefile`)** via [`build_exe.spec`](build_exe.spec):
+2. **Portable `--onefile` (optional local build)** via [`build_exe.spec`](build_exe.spec):
 ```powershell
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm build_exe.spec
 ```
-Hasil build tersedia di `dist\LOQ-RGB-Controller.exe`.
+Output: `dist\LOQ-RGB-Controller.exe`.
 
-3. **Windows Installer (`Setup.exe` — Per-User, Tanpa Hak Admin)** via [`installer/LOQ-RGB-Setup.iss`](installer/LOQ-RGB-Setup.iss) (membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php) setelah menjalankan `build.spec`):
+3. **Windows Installer (`Setup.exe`, per-user without Admin)** via [`installer/LOQ-RGB-Setup.iss`](installer/LOQ-RGB-Setup.iss) (requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) after running `build.spec`):
 ```powershell
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.4.0 installer\LOQ-RGB-Setup.iss
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=2.0.0 installer\LOQ-RGB-Setup.iss
 ```
-Hasil installer tersedia di `dist\LOQ-RGB-Controller-v1.4.0-Setup.exe`. Installer memasang ke `%LOCALAPPDATA%\Programs\LOQ-RGB-Controller`, otomatis menutup instance lama saat upgrade, membuat shortcut Start Menu + entri Uninstall Windows, dan mempertahankan `config.json`.
+Output: `dist\LOQ-RGB-Controller-v2.0.0-Setup.exe`.
 
-> **Catatan Windows SmartScreen:** Karena installer maupun `.exe` belum memiliki *code-signing certificate* berbayar, Windows SmartScreen dapat menampilkan peringatan saat pertama dijalankan. Verifikasi integritas file menggunakan `SHA256SUMS.txt` di halaman GitHub Release atau bangun sendiri dari source code.
+> Because the installer and executable are not signed with a paid code-signing certificate, Windows SmartScreen may show a warning on first launch. Verify file integrity with `SHA256SUMS.txt` or build from source.
 
 ---
 
 ## Automated Tests & CI
 
-Jalankan seluruh unit test (HID di-mock, tidak memerlukan keyboard fisik terpasang):
+Run all unit tests (HID is mocked, no physical keyboard required):
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Workflow GitHub Actions tersedia di `.github/workflows/`:
-- **[ci.yml](.github/workflows/ci.yml):** Menjalankan `compileall` dan unit test pada matriks **Python `3.10`, `3.12`, dan `3.13`**, membangun & memverifikasi bundle PyInstaller (`build.spec`, aset, font, 20 mode), menjalankan **smoke test executable nyata** (`--minimized` + IPC `--cmd off/show`), serta memverifikasi kompilasi installer Inno Setup (`LOQ-RGB-Setup.iss`) di `windows-latest`.
-- **[release.yml](.github/workflows/release.yml):** Dipicu otomatis oleh tag versi (`v*.*.*`) untuk menjalankan test Python `3.10`/`3.12`/`3.13`, smoke test `.exe`, membangun **Windows Installer (`Setup.exe`)**, paket `--onedir` (`.zip`), dan `--onefile` (`.exe`), serta menghasilkan `SHA256SUMS.txt` dan catatan Release otomatis ke GitHub Release.
+- **[ci.yml](.github/workflows/ci.yml):** Runs `compileall` and unit tests on Python `3.10`, `3.12`, and `3.13`, verifies the `build.spec` bundle (assets, fonts, 20 modes), runs an `.exe` smoke test (`--minimized` + IPC `--cmd off/show`), and verifies `LOQ-RGB-Setup.iss` compilation on `windows-latest`.
+- **[release.yml](.github/workflows/release.yml):** Triggered by pushing a `v*.*.*` tag to test Python `3.10`/`3.12`/`3.13`, smoke-test the `.exe`, build **`Setup.exe`**, and publish `Setup.exe` + `SHA256SUMS.txt` to GitHub Releases.
 
 ---
 
-## Membuat Plugin Mode Kustom
+## Writing Custom Mode Plugins
 
 > [!CAUTION]
-> **Peringatan Keamanan Plugin Eksternal:** File `.py` di folder `plugins/` dimuat dan **dieksekusi sebagai kode Python penuh** dengan hak akses akun Windows Anda (tanpa sandbox). **Hanya pasang plugin eksternal dari sumber yang Anda percaya** dan tinjau isi kodenya sebelum meletakkannya di folder `plugins/`.
+> `.py` files inside `plugins/` execute as full Python code under your Windows user account (no sandbox). Only install plugins from sources you trust and review the code first.
 
-Anda dapat menambahkan mode baru **tanpa perlu mengubah core engine atau me-rebuild `.exe`**:
-1. Buat folder `plugins\` di sebelah `LOQ-RGB-Controller.exe` (atau taruh file `.py` baru di folder `modes/` saat development).
-2. Buat kelas turunan `BaseMode` yang mengembalikan **24 tuple RGB** (Virtual 24-Zone Canvas) atau **4 tuple RGB** (langsung ke 4 zona fisik):
+Add custom lighting modes without touching the core engine or rebuilding the `.exe`:
+1. Create a `plugins\` folder next to `LOQ-RGB-Controller.exe` (or place a `.py` file in `modes/` during development).
+2. Subclass `BaseMode` and return **24 RGB tuples** (24-Zone canvas) or **4 RGB tuples** (4 physical zones):
 
 ```python
 from modes.base import BaseMode, RenderContext, VIRTUAL_ZONE_COUNT
@@ -371,20 +399,20 @@ class CustomPulseMode(BaseMode):
         return [col] * VIRTUAL_ZONE_COUNT
 ```
 
-Restart aplikasi dan mode baru otomatis muncul di grid GUI!
+Restart the app and the new mode appears automatically in the grid.
 
 ---
 
 ## Troubleshooting
 
-- **Popup Windows SmartScreen ("Windows protected your PC"):** Wajar muncul pada `.exe` open-source yang belum memiliki *code-signing certificate* berbayar. Klik **More info → Run anyway**, atau bangun sendiri `.exe`-nya langsung dari source code di repositori ini.
-- **Lampu berkedip atau berebut warna:** Pastikan efek RGB bawaan di **Lenovo Vantage** tidak sedang berjalan bersamaan, dan matikan **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting → Off`).
-- **Device HID tidak terdeteksi:** Jalankan `.\.venv\Scripts\python.exe test_hardware.py` untuk melihat daftar interface `VID 0x048D` yang terpasang di laptop Anda.
-- **Aplikasi tidak muncul saat dibuka lagi:** Jika sudah berjalan senyap di background, membuka `.exe` kedua kalinya otomatis memunculkan GUI lewat socket lokal `127.0.0.1:49152`. Pastikan tidak ada firewall lokal yang memblokir koneksi loopback `127.0.0.1`.
+- **Windows SmartScreen ("Windows protected your PC"):** Click **More info → Run anyway** (unsigned open-source build), or verify the download against `SHA256SUMS.txt`.
+- **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space** and turn **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting`) to **Off**.
+- **HID device not detected / 24-Zone fails to connect:** Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose`) to inspect `VID 0x048D` interfaces. On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** off and click **Reconnect** in the top-right header.
+- **Window does not reopen:** While running silently in the background, launching the `.exe` again restores the GUI via `127.0.0.1:49152`. Make sure local firewall software does not block `127.0.0.1` loopback connections.
 
 ---
 
-## Disclaimer & Lisensi
+## Disclaimer & License
 
-- Proyek ini mengontrol backlight **murni melalui perintah software HID standar** dan **tidak memodifikasi firmware EC/keyboard**. Gunakan dengan risiko Anda sendiri.
-- Dirilis di bawah lisensi **[MIT License](LICENSE)** — bebas digunakan, dimodifikasi, dan dibagikan.
+- This app controls keyboard backlighting using standard USB HID software reports and does not modify EC/keyboard firmware. Use at your own risk.
+- Licensed under the **[GNU GPLv3](LICENSE)** — free to use, modify, and share as long as derivatives remain open-source under the same license. *(Prior releases `v1.0.0 – v2.0.0-beta.1` were released under MIT.)*
