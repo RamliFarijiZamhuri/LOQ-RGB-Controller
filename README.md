@@ -29,7 +29,7 @@
 <p align="center">
   <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> &nbsp;|&nbsp;
   <a href="#hardware-compatibility">Compatibility</a> ·
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml">Report Hardware</a> ·
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml">Report Hardware</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#support">Support</a>
 </p>
@@ -93,7 +93,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). If you test another Lenovo LOQ or Legion model, share your `--diagnose` output in a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml).
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). If you test another Lenovo LOQ or Legion model, share your `--diagnose` output in a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
@@ -115,7 +115,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 ### v1.4.1
 - **CLI `--diagnose` in `.exe` (`main.py`):** Exports laptop model, Windows version, and `VID 0x048D` HID interfaces to `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (read-only).
 - **Windows Defender quarantine message (`main.py`):** Explains `WinError 225` / `FileNotFoundError` when Defender blocks `Setup.exe`, with manual download guidance.
-- **Issue template ([keyboard-support.yml](.github/ISSUE_TEMPLATE/keyboard-support.yml)):** Added `--diagnose` instructions (`52` automated unit tests).
+- **Issue template ([3_compatibility_request.yml](.github/ISSUE_TEMPLATE/3_compatibility_request.yml)):** Added `--diagnose` instructions (`52` automated unit tests).
 
 ### v1.4.0
 - **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`):** The **`Update vX.Y.Z`** pill downloads `Setup.exe` + `SHA256SUMS.txt` from official GitHub domains with `%` progress, verifies SHA-256 (`hmac.compare_digest`, deletes temp file on mismatch), and runs a silent upgrade (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) preserving `config.json`.
