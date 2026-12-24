@@ -77,7 +77,7 @@ body:
     id: additional_context
     attributes:
       label: Diagnostic Output / Additional Context
-      description: Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, or attach screenshots/logs.
+      description: "Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt`, or attach screenshots/logs."
       placeholder: Leave a comment or paste --diagnose output here
     validations:
       required: false
@@ -86,7 +86,7 @@ body:
     id: checks
     attributes:
       label: Acknowledgments
-      description: Please confirm the following before submitting:
+      description: "Please confirm the following before submitting:"
       options:
         - label: RGB effects in Lenovo Vantage / Legion Space are disabled.
           required: false

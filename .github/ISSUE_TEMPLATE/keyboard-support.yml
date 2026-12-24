@@ -14,8 +14,8 @@ body:
   - type: textarea
     id: diagnose_output
     attributes:
-      label: Diagnostic Output (`--diagnose`)
-      description: Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (shows VID/PID, Usage Page, and Usage).
+      label: "Diagnostic Output (`--diagnose`)"
+      description: "Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` (shows VID/PID, Usage Page, and Usage)."
       placeholder: |
         LOQ RGB Controller Diagnostic Report (v2.0.0)
         System : ...
@@ -90,7 +90,7 @@ body:
     id: checks
     attributes:
       label: Acknowledgments
-      description: Please confirm what applies to your laptop:
+      description: "Please confirm what applies to your laptop:"
       options:
         - label: My laptop has an RGB keyboard (not white-only backlight).
           required: true
