@@ -30,7 +30,8 @@
   <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> &nbsp;|&nbsp;
   <a href="#hardware-compatibility">Compatibility</a> ·
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml">Report Hardware</a> ·
-  <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#support">Support</a>
 </p>
 
 ---
@@ -409,6 +410,14 @@ Restart the app and the new mode appears automatically in the grid.
 - **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space** and turn **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting`) to **Off**.
 - **HID device not detected / 24-Zone fails to connect:** Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose`) to inspect `VID 0x048D` interfaces. On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** off and click **Reconnect** in the top-right header.
 - **Window does not reopen:** While running silently in the background, launching the `.exe` again restores the GUI via `127.0.0.1:49152`. Make sure local firewall software does not block `127.0.0.1` loopback connections.
+
+---
+
+## Support
+
+This project is free and open-source. If it has been useful on your laptop and you'd like to chip in, you can leave a small tip on [Saweria](https://saweria.co/FarrAway) (Indonesian payment methods: QRIS, e-wallets, local bank transfer).
+
+Starring the repo, reporting bugs, or sharing your `--diagnose` output from another laptop model helps just as much.
 
 ---
 

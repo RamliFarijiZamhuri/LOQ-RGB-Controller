@@ -30,7 +30,8 @@
   <a href="README.md">English</a> · <b>Bahasa Indonesia</b> &nbsp;|&nbsp;
   <a href="#kompatibilitas-perangkat">Kompatibilitas</a> ·
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml">Laporkan Hardware</a> ·
-  <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#dukung-proyek">Dukung</a>
 </p>
 
 ---
@@ -409,6 +410,14 @@ Restart aplikasi agar mode baru muncul di grid.
 - **Lampu berkedip atau berebut warna:** Matikan efek RGB di **Lenovo Vantage** / **Legion Space** dan pastikan **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting`) dalam posisi **Off**.
 - **Device HID tidak terdeteksi / 24-Zone gagal tersambung:** Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose`) untuk melihat interface `VID 0x048D`. Khusus **24-Zone (LOQ Gen 10/11)**, matikan **Windows Dynamic Lighting** lalu klik tombol **Reconnect** di kanan atas.
 - **Jendela tidak muncul saat dibuka lagi:** Saat berjalan di background, membuka `.exe` kedua kali memunculkan GUI lewat socket `127.0.0.1:49152`. Pastikan firewall lokal tidak memblokir loopback `127.0.0.1`.
+
+---
+
+## Dukung Proyek
+
+Aplikasi ini gratis dan open-source. Kalau bermanfaat di laptopmu dan kebetulan ingin traktir kopi, kamu bisa mampir ke [Saweria](https://saweria.co/FarrAway).
+
+Memberi bintang di repo ini, melaporkan bug, atau mengirim hasil `--diagnose` dari seri laptop lain juga sudah sangat membantu.
 
 ---
 
