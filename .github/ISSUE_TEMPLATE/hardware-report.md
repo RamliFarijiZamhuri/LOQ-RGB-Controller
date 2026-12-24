@@ -1,28 +1,37 @@
 ---
-name: Hardware Compatibility Report
-about: Laporkan hasil uji coba di model Lenovo LOQ / Legion / IdeaPad 4-Zone RGB
-title: "[Hardware Report] <Model Laptop, mis. Lenovo LOQ 15APH8>"
+name: Keyboard Support & Compatibility Report
+about: Report whether your Lenovo laptop works (4-Zone / 24-Zone) or request support for a new model
+title: "[Keyboard Support] <Laptop Model, e.g. Lenovo LOQ 15IRX10>"
 labels: hardware-compatibility
 assignees: ""
 ---
 
-Terima kasih sudah membantu menguji **LOQ RGB Controller** di perangkat lain! Isi informasi berikut agar model laptop Anda bisa ditambahkan ke daftar **Teruji Langsung** di `README.md`.
+Thanks for helping test or request support in **LOQ RGB Controller**!
 
-### Informasi Perangkat
-- **Model Laptop & MTM:** *(contoh: Lenovo LOQ 15APH8 — 82XT...)*
-- **Versi Windows & Build:** *(contoh: Windows 11 24H2 Build 26100)*
-- **Versi LOQ RGB Controller:** *(contoh: v1.4.1 — Setup.exe / Portable)*
-- **Controller HID yang Terdeteksi:** *(jalankan `LOQ-RGB-Controller.exe --diagnose` lalu tempel isi `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` di bagian bawah, atau lihat badge kanan atas app)*
+### Device Information
+- **Laptop model & MTM:** *(e.g., Lenovo LOQ 15IRX10 — 83JE...)*
+- **Keyboard RGB type:** *(1-Zone RGB / 4-Zone RGB / 24-Zone RGB / Per-Key)*
+- **Windows version & build:** *(e.g., Windows 11 24H2 Build 26100)*
+- **App version:** *(e.g., v2.0.0)*
+- **Status badge in top-right corner:** *(e.g., green `ITE 8295`, `24-Zone Controller`, or red/error message)*
 
-### Hasil Pengujian
-- [ ] Koneksi HID terdeteksi otomatis (indikator hijau)
-- [ ] Ke-4 zona keyboard (`Z1–Z4`) merespons warna dengan benar
-- [ ] Mode animasi berjalan mulus (`Smooth Wave`, `Breathing Glow`, dll.)
-- [ ] Mode `Off` benar-benar mematikan lampu (*True Hardware Off*)
-- [ ] `Brightness 1–4` & `Speed 1–4` bekerja normal
-- [ ] Global shortcut (`Ctrl + Alt + Space`, `Ctrl + Alt + ↑/↓`) bekerja normal
-- [ ] `Ripple Type` merespons keyboard internal (dan mengabaikan keyboard eksternal jika diuji)
-- [ ] Pemulihan setelah *Sleep → Wake* berjalan normal
+### Test Results (if already tested)
+- [ ] **Windows Dynamic Lighting** turned **Off** *(required for 24-Zone)*
+- [ ] Controller detected automatically (green dot + `4-Zone` or `24-Zone Controller` header)
+- [ ] Colors & animations respond smoothly (`Static`, `Smooth Wave`, `Breathing Glow`, etc.)
+- [ ] For **24-Zone**: wave flows cleanly left-to-right across all 24 zones
+- [ ] `Off` mode turns LEDs completely off
+- [ ] `Brightness 1–4` & `Speed 1–4` work as expected
+- [ ] Global shortcuts (`Ctrl + Alt + Space`, `Ctrl + Alt + ↑/↓`) work
+- [ ] `Ripple Type` reacts to the internal keyboard (and ignores external keyboards if tested)
+- [ ] Recovers cleanly after *Sleep → Wake*
 
-### Catatan Tambahan / Output `benchmark_hardware.py` (Opsional)
-*(Tempelkan output `python benchmark_hardware.py --markdown` atau catatan kendala jika ada)*
+### `--diagnose` Output (highly recommended)
+Run `LOQ-RGB-Controller.exe --diagnose` and paste the contents of `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` below:
+
+```text
+(paste diagnostic output here)
+```
+
+### Additional Notes (optional)
+*(Any quirks, flickering, or `benchmark_hardware.py --markdown` results.)*
