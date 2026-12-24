@@ -1,0 +1,96 @@
+name: Bug Report
+description: Report a crash, flickering, connection problem, or unexpected behavior
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Provide a clear sequence of steps to reproduce the issue.
+      placeholder: |
+        1. Open the app
+        2. Select mode ...
+        3. Observe the behavior
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: Describe what you expected to happen.
+      placeholder: The keyboard should switch to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: Describe what actually happened.
+      placeholder: The lights flickered / stayed off / failed to connect.
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Shown in the top-right corner of the app.
+      placeholder: v2.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS Version
+      description: Include your Windows version and build.
+      placeholder: Windows 11 24H2 (Build 26100)
+    validations:
+      required: true
+
+  - type: input
+    id: laptop_model
+    attributes:
+      label: Laptop Model
+      description: Include your exact Lenovo model (and MTM if known).
+      placeholder: Lenovo LOQ 15IRX9 (83DV00A8ID)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: keyboard_type
+    attributes:
+      label: Keyboard RGB Type
+      options:
+        - 4-Zone RGB
+        - 24-Zone RGB
+        - 1-Zone RGB
+        - Per-Key RGB
+        - Unknown
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Diagnostic Output / Additional Context
+      description: Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, or attach screenshots/logs.
+      placeholder: Leave a comment or paste --diagnose output here
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgments
+      description: Please confirm the following before submitting:
+      options:
+        - label: RGB effects in Lenovo Vantage / Legion Space are disabled.
+          required: false
+        - label: Windows Dynamic Lighting is turned Off (required for 24-Zone).
+          required: false
+        - label: No other RGB HID tool (OpenRGB, LLT RGB, L5P-Keyboard-RGB) is running.
+          required: false

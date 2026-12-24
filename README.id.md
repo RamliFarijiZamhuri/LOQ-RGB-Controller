@@ -29,7 +29,7 @@
 <p align="center">
   <a href="README.md">English</a> · <b>Bahasa Indonesia</b> &nbsp;|&nbsp;
   <a href="#kompatibilitas-perangkat">Kompatibilitas</a> ·
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md">Laporkan Hardware</a> ·
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml">Laporkan Hardware</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
@@ -92,7 +92,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` menjaga paket tidak salah kirim ke hardware merek lain.
 
 > [!TIP]
-> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose` dari source) untuk melihat interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Jika Anda mencoba di seri Lenovo LOQ atau Legion lain, kirim hasil `--diagnose` lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=hardware-report.md).
+> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose` dari source) untuk melihat interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Jika Anda mencoba di seri Lenovo LOQ atau Legion lain, kirim hasil `--diagnose` lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=keyboard-support.yml).
 
 ---
 
@@ -114,7 +114,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 ### v1.4.1
 - **CLI `--diagnose` di `.exe` (`main.py`):** Mengekspor model laptop, versi Windows, dan daftar interface HID `VID 0x048D` ke `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` secara *read-only*.
 - **Pesan karantina Windows Defender (`main.py`):** Menjelaskan `WinError 225` / `FileNotFoundError` saat `Setup.exe` diblokir Defender beserta langkah unduh manual.
-- **Issue template ([hardware-report.md](.github/ISSUE_TEMPLATE/hardware-report.md)):** Menambahkan instruksi `--diagnose`. (`52` unit test otomatis.)
+- **Issue template ([keyboard-support.yml](.github/ISSUE_TEMPLATE/keyboard-support.yml)):** Menambahkan instruksi `--diagnose`. (`52` unit test otomatis.)
 
 ### v1.4.0
 - **1-Click In-App Auto-Updater (`core/updater.py`, `main.py`, `installer/LOQ-RGB-Setup.iss`):** Pill **`Update vX.Y.Z`** mengunduh `Setup.exe` + `SHA256SUMS.txt` dari domain resmi GitHub dengan progres `%`, memverifikasi SHA-256 (`hmac.compare_digest`, file temp dihapus jika tidak cocok), lalu menjalankan upgrade senyap (`/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1`) tanpa menghapus `config.json`.

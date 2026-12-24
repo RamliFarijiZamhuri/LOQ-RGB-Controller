@@ -1,0 +1,100 @@
+name: Keyboard Support
+description: Report compatibility on your Lenovo laptop (4-Zone / 24-Zone) or request support for a new model
+title: "[Keyboard Support] "
+labels: ["hardware-compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Before submitting
+        - Disable RGB effects in **Lenovo Vantage / Legion Space** and any other RGB tools.
+        - On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** **Off** (`Settings → Personalization → Dynamic Lighting`).
+        - White-only or non-backlit keyboards are hardware-limited and cannot be controlled as RGB.
+
+  - type: textarea
+    id: diagnose_output
+    attributes:
+      label: Diagnostic Output (`--diagnose`)
+      description: Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (shows VID/PID, Usage Page, and Usage).
+      placeholder: |
+        LOQ RGB Controller Diagnostic Report (v2.0.0)
+        System : ...
+        Detected ITE HID Interfaces (VID 0x048D):
+          - ...
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Shown in the top-right corner of the app.
+      placeholder: v2.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS Version
+      description: Include your Windows version and build.
+      placeholder: Windows 11 24H2 (Build 26100)
+    validations:
+      required: true
+
+  - type: input
+    id: laptop_model
+    attributes:
+      label: Laptop Model
+      description: Include your exact Lenovo model and MTM if known.
+      placeholder: Lenovo LOQ 15IRX10 (83JE...)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: keyboard_type
+    attributes:
+      label: Keyboard RGB Type
+      options:
+        - 4-Zone RGB
+        - 24-Zone RGB
+        - 1-Zone RGB
+        - Per-Key RGB
+        - Unknown
+    validations:
+      required: true
+
+  - type: dropdown
+    id: result
+    attributes:
+      label: Current Status
+      options:
+        - Works completely
+        - Works partially (minor issues)
+        - Not detected / fails to connect
+        - Requesting support (not tested yet)
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional Context
+      description: Share the header badge status, screenshots, or any notes (e.g., wave direction on 24-Zone or Sleep/Wake behavior).
+      placeholder: Leave a comment
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgments
+      description: Please confirm what applies to your laptop:
+      options:
+        - label: My laptop has an RGB keyboard (not white-only backlight).
+          required: true
+        - label: Windows Dynamic Lighting is turned Off (required for 24-Zone).
+          required: false
+        - label: Lenovo Vantage / Legion Space can control my keyboard normally.
+          required: false

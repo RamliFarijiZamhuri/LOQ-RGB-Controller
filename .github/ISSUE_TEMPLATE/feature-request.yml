@@ -1,0 +1,49 @@
+name: Feature Request
+description: Suggest a new lighting mode, UI improvement, or feature
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Feature Description
+      description: Provide a clear and concise description of the feature or lighting mode you would like.
+      placeholder: Leave a comment
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Behavior
+      description: How should it look or behave on 4-Zone and/or 24-Zone keyboards?
+      placeholder: Leave a comment
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Have you considered any workarounds or existing modes?
+      placeholder: Leave a comment
+    validations:
+      required: false
+
+  - type: input
+    id: use_case
+    attributes:
+      label: Use Case
+      description: Describe how you would use this feature.
+      placeholder: e.g., "As a user, I want to be able to..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional Context
+      description: Include any examples, color ideas, links, or mockups.
+      placeholder: Leave a comment
+    validations:
+      required: false
