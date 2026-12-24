@@ -437,7 +437,7 @@ class AppHeaderWidget(QWidget):
         "QPushButton:hover {{ background-color: rgba(59, 130, 246, 0.26); color: #DBEAFE; }}"
     )
 
-    def __init__(self, fonts: LoadedFonts, version: str = "v2.0.0-beta.1", parent: QWidget | None = None) -> None:
+    def __init__(self, fonts: LoadedFonts, version: str = "v2.0.0", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._fonts = fonts
         self._version = version

@@ -1,5 +1,5 @@
 """
-LOQ RGB Controller v2.0.0-beta.1 — Multi-Device (4-Zone & 24-Zone) Animated PySide6 UI.
+LOQ RGB Controller v2.0.0 — Multi-Device (4-Zone & 24-Zone) Animated PySide6 UI.
 Features:
 - Integrated dark live-RGB header ("LOQ RGB · 4-Zone Controller") with breathing status indicator
 - Smooth sliding-pill segmented controls, animated toggle switches, and live-accent mode cards
@@ -119,7 +119,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v2.0.0-beta.1"
+APP_VERSION = "v2.0.0"
 UPDATE_RECHECK_COOLDOWN_SEC = 7200.0  # 2h cooldown after a successful check; immediate retry if offline
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
