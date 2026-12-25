@@ -27,6 +27,7 @@ class AudioVisualizerMode(BaseMode):
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 230, 255)
+        self._style: str = "center_out"  # "center_out" | "left_right"
         self._env_l: float = 0.0
         self._env_r: float = 0.0
         self._slow_avg: float = 0.0
@@ -37,6 +38,7 @@ class AudioVisualizerMode(BaseMode):
     def configure(self, settings: dict[str, Any]) -> None:
         aup = settings.get("accent_use_palette")
         ac = settings.get("accent_colors")
+        style = settings.get("audio_style")
         with self._lock:
             if isinstance(aup, dict) and self.mode_id in aup:
                 self._use_palette = bool(aup[self.mode_id])
@@ -44,6 +46,8 @@ class AudioVisualizerMode(BaseMode):
                 col = ac.get(self.mode_id)
                 if isinstance(col, (list, tuple)) and len(col) == 3:
                     self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            if style in ("center_out", "left_right"):
+                self._style = style
 
     def on_activate(self) -> None:
         self._env_l = 0.0
@@ -97,24 +101,33 @@ class AudioVisualizerMode(BaseMode):
         with self._lock:
             use_palette = self._use_palette
             accent = self._accent_color
+            style = self._style
 
         half = VIRTUAL_ZONE_COUNT / 2.0  # 12.0
+        max_idx = float(VIRTUAL_ZONE_COUNT - 1)
         canvas: list[RGB] = []
         for i in range(VIRTUAL_ZONE_COUNT):
-            if i < 12:
+            if style == "left_right":
+                dist = i / max_idx
+                lit = (lit_l + lit_r) * 0.5
+            elif i < 12:
                 dist = (11.0 - i) / (half - 1.0)
                 lit = lit_l
             else:
                 dist = (i - 12.0) / (half - 1.0)
                 lit = lit_r
 
-            if dist <= lit:
-                # Pulse brightness with beat so center zones visibly breathe on drops
-                base = 0.28 + 0.42 * (1.0 - dist * 0.45)
-                intensity = min(1.0, base + beat * 0.45)
-            elif dist <= lit + 0.18:
-                fall = 1.0 - (dist - lit) / 0.18
-                intensity = 0.03 + 0.48 * (fall ** 2.0)
+            if dist <= lit - 0.10:
+                # Filled body stays smooth and steady (no flickering)
+                intensity = 0.78
+            elif dist <= lit + 0.08:
+                # Only the active leading tip reacts softly to the level/beat
+                tip_t = 1.0 - max(0.0, (dist - (lit - 0.10)) / 0.18)
+                intensity = 0.12 + 0.88 * (tip_t ** 1.35)
+            elif dist <= lit + 0.24:
+                # Slight spillover dims smoothly instead of blinking
+                fall = 1.0 - (dist - (lit + 0.08)) / 0.16
+                intensity = 0.03 + 0.09 * (fall ** 2.0)
             else:
                 intensity = 0.03
 

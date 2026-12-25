@@ -1026,14 +1026,44 @@ class MainWindow(QMainWindow):
         self.btn_dual_right_accent.setVisible(False)
         lay.addLayout(swatch_row)
 
+        self.audio_style_row = QWidget()
+        as_lay = QHBoxLayout(self.audio_style_row)
+        as_lay.setContentsMargins(0, 0, 0, 0)
+        as_lay.setSpacing(10)
+        as_lbl = QLabel("Style")
+        as_lbl.setObjectName("SectionLabel")
+        as_lay.addWidget(as_lbl)
+        self.audio_style_bar = SlidingSegmentBar(
+            items=[
+                ("center_out", "Center Out"),
+                ("left_right", "Left → Right"),
+            ],
+            fonts=self._fonts,
+            height=28,
+            font_size=11,
+        )
+        self.audio_style_bar.setFixedWidth(210)
+        cur_as = str(self.config.get("audio_style", "center_out"))
+        self.audio_style_bar.set_selected_key(
+            "left_right" if cur_as == "left_right" else "center_out",
+            animate=False,
+        )
+        self.audio_style_bar.selection_changed.connect(lambda s: self._set_audio_style(str(s)))
+        as_lay.addWidget(self.audio_style_bar)
+        as_lay.addStretch(1)
+        self.audio_style_row.setVisible(False)
+        lay.addWidget(self.audio_style_row)
+
         preset_row = QHBoxLayout()
         preset_row.setSpacing(6)
+        self._accent_preset_buttons: list[QPushButton] = []
         for preset_name in STATIC_PRESETS:
             pbtn = QPushButton(preset_name)
             pbtn.setObjectName("SmallPill")
             pbtn.setFixedHeight(28)
             pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             pbtn.clicked.connect(lambda _c=False, name=preset_name: self._apply_accent_preset(name))
+            self._accent_preset_buttons.append(pbtn)
             preset_row.addWidget(pbtn)
         preset_row.addStretch(1)
         lay.addLayout(preset_row)
@@ -1408,7 +1438,7 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
-        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder")
+        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer", "mic_reactive")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1439,7 +1469,7 @@ class MainWindow(QMainWindow):
                 "Shifts from cool blue through green and orange to red as typing speed climbs"
             )
             self.lbl_status_banner.setVisible(True)
-        elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight"):
+        elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight", "audio_visualizer", "mic_reactive"):
             self.lbl_status_banner.setVisible(True)
         else:
             self.lbl_generic_info.setText(
@@ -1664,14 +1694,33 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.setChecked(use_pal)
         self.chk_mode_accent_palette.blockSignals(False)
         is_dual = mode_id == "dual_clash"
-        self.lbl_accent_section.setText("Dual Clash colors" if is_dual else "Custom color")
+        is_audio = mode_id == "audio_visualizer"
+        self.lbl_accent_section.setText(
+            "Dual Clash colors" if is_dual else ("Music Visualizer color" if is_audio else "Custom color")
+        )
         self.chk_dual_sync_both.setVisible(is_dual)
         self.btn_dual_right_accent.setVisible(is_dual)
+        self.audio_style_row.setVisible(is_audio)
         if is_dual:
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(bool(self.config.get("dual_clash_sync_both", False)))
             self.chk_dual_sync_both.blockSignals(False)
+        elif is_audio:
+            cur_as = str(self.config.get("audio_style", "center_out"))
+            self.audio_style_bar.set_selected_key(
+                "left_right" if cur_as == "left_right" else "center_out",
+                animate=False,
+            )
         self._refresh_accent_page_swatches(mode_id)
+
+    def _set_audio_style(self, style: str) -> None:
+        if style not in ("center_out", "left_right"):
+            return
+        self.config.set("audio_style", style, autosave=True)
+        mode = self.engine.get_mode("audio_visualizer")
+        if mode is not None:
+            mode.configure({"audio_style": style})
+            self.engine.request_refresh()
 
     def _on_dual_sync_toggled(self, synced: bool) -> None:
         self.config.set("dual_clash_sync_both", bool(synced), autosave=False)
@@ -1721,12 +1770,28 @@ class MainWindow(QMainWindow):
             enabled = use_pal
             hint = "" if enabled else "(Custom)"
             tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom Accent color)"
-        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder"):
+            if hasattr(self, "btn_reactive_color"):
+                self.btn_reactive_color.setEnabled(not use_pal)
+                self.btn_reactive_color.setToolTip(
+                    "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
+                )
+        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer", "mic_reactive"):
             aup = self.config.get("accent_use_palette", {})
             use_pal = bool(aup.get(mid, mid != "matrix_pulse")) if isinstance(aup, dict) else (mid != "matrix_pulse")
             enabled = use_pal
             hint = "" if enabled else "(Custom)"
             tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom color)"
+            custom_on = not use_pal
+            if mid == "pulse_scanner" and hasattr(self, "btn_pulse_accent"):
+                self.btn_pulse_accent.setEnabled(custom_on)
+                self.btn_pulse_accent.setToolTip(
+                    "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
+                )
+            elif hasattr(self, "btn_mode_accent"):
+                self.btn_mode_accent.setEnabled(custom_on)
+                self.btn_dual_right_accent.setEnabled(custom_on)
+                for pbtn in getattr(self, "_accent_preset_buttons", ()):
+                    pbtn.setEnabled(custom_on)
         else:
             enabled = bool(mode.supports_palette)
             hint = "" if enabled else "(Auto)"
