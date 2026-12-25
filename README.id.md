@@ -415,9 +415,12 @@ Restart aplikasi agar mode baru muncul di grid.
 
 ## Dukung Proyek
 
-Aplikasi ini gratis dan open-source. Kalau bermanfaat di laptopmu dan kebetulan ingin traktir kopi, kamu bisa mampir ke [Saweria](https://saweria.co/FarrAway).
+Aplikasi ini gratis dan open-source. Kalau bermanfaat di laptopmu, kamu bisa ikut mendukung pengembangannya lewat:
 
-Memberi bintang di repo ini, melaporkan bug, atau mengirim hasil `--diagnose` dari seri laptop lain juga sudah sangat membantu.
+- **Saweria:** [saweria.co/FarrAway](https://saweria.co/FarrAway) *(QRIS, e-wallet, transfer bank)*
+- **Tanpa donasi:** Beri bintang di repo, laporkan bug, atau kirim hasil `--diagnose` dari seri laptop lain
+
+Tombol **Sponsor** di bagian atas halaman repo juga mengarah ke link yang sama.
 
 ---
 

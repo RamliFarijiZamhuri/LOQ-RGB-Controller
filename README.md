@@ -415,9 +415,12 @@ Restart the app and the new mode appears automatically in the grid.
 
 ## Support
 
-This project is free and open-source. If it has been useful on your laptop and you'd like to chip in, you can leave a small tip on [Saweria](https://saweria.co/FarrAway) (Indonesian payment methods: QRIS, e-wallets, local bank transfer).
+This project is free and open-source. If it's been useful on your laptop, you're welcome to leave a tip or support future updates:
 
-Starring the repo, reporting bugs, or sharing your `--diagnose` output from another laptop model helps just as much.
+- **Saweria:** [saweria.co/FarrAway](https://saweria.co/FarrAway) *(QRIS, e-wallets, local bank transfer)*
+- **Non-monetary:** Star the repo, report bugs, or share a `--diagnose` report from another model
+
+You can also use the **Sponsor** button at the top of the repository page.
 
 ---
 
