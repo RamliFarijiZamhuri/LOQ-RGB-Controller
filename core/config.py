@@ -94,7 +94,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "dual_clash": True,
         "step_ladder": True,
         "audio_visualizer": True,
-        "mic_reactive": True,
     },
     "accent_colors": {
         "pulse_scanner": [0, 230, 255],
@@ -104,13 +103,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "dual_clash": [0, 210, 255],
         "step_ladder": [0, 212, 255],
         "audio_visualizer": [0, 230, 255],
-        "mic_reactive": [0, 255, 160],
     },
     "dual_clash_right_color": [255, 40, 180],
     "dual_clash_sync_both": False,
-    # Music Visualizer & Mic Reactive style: "center_out" | "left_right"
+    # Music Visualizer style: "center_out" | "left_right"
     "audio_style": "center_out",
-    "mic_style": "center_out",
 }
 
 

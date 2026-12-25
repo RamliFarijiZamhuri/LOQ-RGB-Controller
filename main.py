@@ -1438,7 +1438,7 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
-        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer", "mic_reactive")
+        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1469,7 +1469,7 @@ class MainWindow(QMainWindow):
                 "Shifts from cool blue through green and orange to red as typing speed climbs"
             )
             self.lbl_status_banner.setVisible(True)
-        elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight", "audio_visualizer", "mic_reactive"):
+        elif mode_id in ("ripple_type", "pulse_scanner", "aurora_rain", "screen_ambilight", "audio_visualizer"):
             self.lbl_status_banner.setVisible(True)
         else:
             self.lbl_generic_info.setText(
@@ -1695,22 +1695,18 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.blockSignals(False)
         is_dual = mode_id == "dual_clash"
         is_audio = mode_id == "audio_visualizer"
-        is_mic = mode_id == "mic_reactive"
         self.lbl_accent_section.setText(
-            "Dual Clash colors"
-            if is_dual
-            else ("Music Visualizer color" if is_audio else ("Mic Reactive color" if is_mic else "Custom color"))
+            "Dual Clash colors" if is_dual else ("Music Visualizer color" if is_audio else "Custom color")
         )
         self.chk_dual_sync_both.setVisible(is_dual)
         self.btn_dual_right_accent.setVisible(is_dual)
-        self.audio_style_row.setVisible(is_audio or is_mic)
+        self.audio_style_row.setVisible(is_audio)
         if is_dual:
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(bool(self.config.get("dual_clash_sync_both", False)))
             self.chk_dual_sync_both.blockSignals(False)
-        elif is_audio or is_mic:
-            key = "mic_style" if is_mic else "audio_style"
-            cur_as = str(self.config.get(key, "center_out"))
+        elif is_audio:
+            cur_as = str(self.config.get("audio_style", "center_out"))
             self.audio_style_bar.set_selected_key(
                 "left_right" if cur_as == "left_right" else "center_out",
                 animate=False,
@@ -1720,19 +1716,11 @@ class MainWindow(QMainWindow):
     def _set_audio_style(self, style: str) -> None:
         if style not in ("center_out", "left_right"):
             return
-        mid = self._active_accent_mode_id
-        if mid == "mic_reactive":
-            self.config.set("mic_style", style, autosave=True)
-            mode = self.engine.get_mode("mic_reactive")
-            if mode is not None:
-                mode.configure({"mic_style": style})
-                self.engine.request_refresh()
-        else:
-            self.config.set("audio_style", style, autosave=True)
-            mode = self.engine.get_mode("audio_visualizer")
-            if mode is not None:
-                mode.configure({"audio_style": style})
-                self.engine.request_refresh()
+        self.config.set("audio_style", style, autosave=True)
+        mode = self.engine.get_mode("audio_visualizer")
+        if mode is not None:
+            mode.configure({"audio_style": style})
+            self.engine.request_refresh()
 
     def _on_dual_sync_toggled(self, synced: bool) -> None:
         self.config.set("dual_clash_sync_both", bool(synced), autosave=False)
@@ -1787,7 +1775,7 @@ class MainWindow(QMainWindow):
                 self.btn_reactive_color.setToolTip(
                     "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
                 )
-        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer", "mic_reactive"):
+        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer"):
             aup = self.config.get("accent_use_palette", {})
             use_pal = bool(aup.get(mid, mid != "matrix_pulse")) if isinstance(aup, dict) else (mid != "matrix_pulse")
             enabled = use_pal

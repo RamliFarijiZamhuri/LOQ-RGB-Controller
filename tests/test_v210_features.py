@@ -8,7 +8,6 @@ from modes.breathing_glow import BreathingGlowMode
 from modes.dual_clash import DualClashMode
 from modes.heartbeat import HeartbeatMode
 from modes.matrix_pulse import MatrixPulseMode
-from modes.mic_reactive import MicReactiveMode
 from modes.pulse_scanner import PulseScannerMode
 from modes.quantum_ripple import QuantumRippleMode
 from modes.step_ladder import StepLadderMode
@@ -76,9 +75,8 @@ class TestV210Features(unittest.TestCase):
             for r, g, b in out:
                 self.assertTrue(0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255)
 
-    def test_audio_and_mic_modes_react_to_meter_and_fallback(self) -> None:
+    def test_audio_mode_reacts_to_meter_and_fallback(self) -> None:
         loud = _FakeMeter(0.9, 0.9, 0.8, available=True)
-        quiet = _FakeMeter(0.0, 0.0, 0.0, available=False)
 
         vis = AudioVisualizerMode(meter=loud)  # type: ignore[arg-type]
         vis.on_activate()
@@ -88,12 +86,6 @@ class TestV210Features(unittest.TestCase):
         self.assertGreater(sum(sum(c) for c in out_loud), 500)
         vis.on_deactivate()
         self.assertTrue(loud.closed)
-
-        mic = MicReactiveMode(meter=quiet)  # type: ignore[arg-type]
-        mic.on_activate()
-        out_quiet = mic.render(self._ctx(dt=0.2))
-        self.assertEqual(len(out_quiet), VIRTUAL_ZONE_COUNT)
-        self.assertIn("No active microphone", mic.get_status_text())
 
 
 if __name__ == "__main__":
