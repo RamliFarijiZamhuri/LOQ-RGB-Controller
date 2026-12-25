@@ -1397,14 +1397,7 @@ class MainWindow(QMainWindow):
         self.speed_bar.set_enabled_state(mode.supports_speed)
         self.lbl_speed_val.setEnabled(mode.supports_speed)
 
-        for pbtn in self._palette_buttons.values():
-            pbtn.setEnabled(mode.supports_palette)
-            pbtn.setToolTip(
-                "Click to switch active color palette"
-                if mode.supports_palette
-                else "Auto-colored mode"
-            )
-        self.lbl_palette_hint.setText("" if mode.supports_palette else "(Auto)")
+        self._sync_palette_buttons_enabled(mode)
 
         is_static = mode_id == "static"
         self.preview_widget.set_interactive(is_static)
@@ -1693,6 +1686,7 @@ class MainWindow(QMainWindow):
             self.chk_mode_accent_palette.setChecked(False)
             self.chk_mode_accent_palette.blockSignals(False)
             self._refresh_accent_page_swatches("dual_clash")
+            self._sync_palette_buttons_enabled()
             mode = self.engine.get_mode("dual_clash")
             if mode is not None:
                 mode.configure(self.config.snapshot())
@@ -1704,10 +1698,37 @@ class MainWindow(QMainWindow):
         aup = dict(self.config.get("accent_use_palette", {}))
         aup[mode_id] = bool(use_palette)
         self.config.set("accent_use_palette", aup, autosave=True)
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode(mode_id)
         if mode is not None:
             mode.configure(self.config.snapshot())
             self.engine.request_refresh()
+
+    def _sync_palette_buttons_enabled(self, mode: Any = None) -> None:
+        if mode is None:
+            mode = self.engine.active_mode
+        if mode is None:
+            return
+        mid = mode.mode_id
+        if mid == "ripple_type":
+            use_pal = bool(self.config.get("reactive_use_palette", True))
+            enabled = use_pal
+            hint = "" if enabled else "(Custom)"
+            tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom Accent color)"
+        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash"):
+            aup = self.config.get("accent_use_palette", {})
+            use_pal = bool(aup.get(mid, mid != "matrix_pulse")) if isinstance(aup, dict) else (mid != "matrix_pulse")
+            enabled = use_pal
+            hint = "" if enabled else "(Custom)"
+            tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom color)"
+        else:
+            enabled = bool(mode.supports_palette)
+            hint = "" if enabled else "(Auto)"
+            tip = "Click to switch active color palette" if enabled else "Auto-colored mode"
+        for pbtn in self._palette_buttons.values():
+            pbtn.setEnabled(enabled)
+            pbtn.setToolTip(tip)
+        self.lbl_palette_hint.setText(hint)
 
     def _pick_mode_accent_color(self, mode_id: str) -> None:
         ac = dict(self.config.get("accent_colors", {}))
@@ -1733,6 +1754,7 @@ class MainWindow(QMainWindow):
             self.chk_mode_accent_palette.setChecked(False)
             self.chk_mode_accent_palette.blockSignals(False)
             self._refresh_accent_page_swatches(mode_id)
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode(mode_id)
         if mode is not None:
             mode.configure(self.config.snapshot())
@@ -1756,6 +1778,7 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.setChecked(False)
         self.chk_mode_accent_palette.blockSignals(False)
         self._refresh_accent_page_swatches("dual_clash")
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode("dual_clash")
         if mode is not None:
             mode.configure(self.config.snapshot())
@@ -1779,6 +1802,7 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.setChecked(False)
         self.chk_mode_accent_palette.blockSignals(False)
         self._refresh_accent_page_swatches(mode_id)
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode(mode_id)
         if mode is not None:
             mode.configure(self.config.snapshot())
@@ -1889,6 +1913,7 @@ class MainWindow(QMainWindow):
         base_glow = self.chk_reactive_glow.isChecked()
         self.config.set("reactive_use_palette", use_palette, autosave=False)
         self.config.set("reactive_base_glow", base_glow, autosave=True)
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode("ripple_type")
         if mode is not None:
             mode.configure(self.config.snapshot())
@@ -1907,6 +1932,7 @@ class MainWindow(QMainWindow):
             self.config.set("reactive_use_palette", False, autosave=False)
         self.config.set("reactive_color", rgb, autosave=True)
         self._refresh_reactive_accent_button()
+        self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode("ripple_type")
         if mode is not None:
             mode.configure(self.config.snapshot())
