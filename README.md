@@ -415,7 +415,7 @@ Restart the app and the new mode appears automatically in the grid.
 
 ## Support
 
-This project is free and open-source. If it has been useful on your laptop and you'd like to chip in, you can leave a small tip on [Saweria](https://saweria.co/FarrAway) (Indonesian payment methods: QRIS, e-wallets, local bank transfer).
+This project is free and open-source. If it has been useful on your laptop and you'd like to chip in, you can leave a small tip on [Here](https://saweria.co/FarrAway) (Indonesian payment methods: QRIS, e-wallets, local bank transfer).
 
 Starring the repo, reporting bugs, or sharing your `--diagnose` output from another laptop model helps just as much.
 
