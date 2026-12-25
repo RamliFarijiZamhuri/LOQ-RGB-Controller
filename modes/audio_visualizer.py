@@ -7,7 +7,7 @@ import threading
 from typing import Any
 
 from core.audio_meter import AudioPeakMeter
-from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
+from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
 class AudioVisualizerMode(BaseMode):
@@ -23,7 +23,7 @@ class AudioVisualizerMode(BaseMode):
     bypass_smoothing = True
 
     def __init__(self, meter: AudioPeakMeter | None = None) -> None:
-        self._meter = meter or AudioPeakMeter(flow="render")
+        self._meter = meter or AudioPeakMeter()
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 230, 255)
@@ -36,16 +36,11 @@ class AudioVisualizerMode(BaseMode):
         self._status: str = "Listening to system audio…"
 
     def configure(self, settings: dict[str, Any]) -> None:
-        aup = settings.get("accent_use_palette")
-        ac = settings.get("accent_colors")
         style = settings.get("audio_style")
         with self._lock:
-            if isinstance(aup, dict) and self.mode_id in aup:
-                self._use_palette = bool(aup[self.mode_id])
-            if isinstance(ac, dict):
-                col = ac.get(self.mode_id)
-                if isinstance(col, (list, tuple)) and len(col) == 3:
-                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            self._use_palette, self._accent_color = parse_accent(
+                self.mode_id, settings, self._use_palette, self._accent_color
+            )
             if style in ("center_out", "left_right"):
                 self._style = style
 

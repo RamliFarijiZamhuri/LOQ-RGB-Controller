@@ -34,6 +34,24 @@ def lerp_rgb(a: RGB, b: RGB, t: float) -> RGB:
     )
 
 
+def parse_accent(
+    mode_id: str,
+    settings: dict[str, Any],
+    use_palette: bool,
+    accent_color: RGB,
+) -> tuple[bool, RGB]:
+    """Read per-mode Palette toggle and custom Accent RGB safely from settings."""
+    aup = settings.get("accent_use_palette")
+    ac = settings.get("accent_colors")
+    if isinstance(aup, dict) and mode_id in aup:
+        use_palette = bool(aup[mode_id])
+    if isinstance(ac, dict):
+        col = ac.get(mode_id)
+        if isinstance(col, (list, tuple)) and len(col) == 3:
+            accent_color = clamp_rgb(col[0], col[1], col[2])
+    return use_palette, accent_color
+
+
 @dataclass
 class RenderContext:
     """Shared per-frame state passed from the RGB engine to the active mode."""

@@ -1702,8 +1702,9 @@ class MainWindow(QMainWindow):
         self.btn_dual_right_accent.setVisible(is_dual)
         self.audio_style_row.setVisible(is_audio)
         if is_dual:
+            sync_val = False if use_pal else bool(self.config.get("dual_clash_sync_both", False))
             self.chk_dual_sync_both.blockSignals(True)
-            self.chk_dual_sync_both.setChecked(bool(self.config.get("dual_clash_sync_both", False)))
+            self.chk_dual_sync_both.setChecked(sync_val)
             self.chk_dual_sync_both.blockSignals(False)
         elif is_audio:
             cur_as = str(self.config.get("audio_style", "center_out"))
@@ -1888,31 +1889,32 @@ class MainWindow(QMainWindow):
             right_rgb = self.config.get("dual_clash_right_color", [255, 40, 180])
             self._style_swatch_button(self.btn_dual_right_accent, right_rgb, "Right Orb")
 
-    def _style_swatch_button(self, btn: QPushButton, rgb: Any, label: str) -> None:
+    def _style_swatch_button(
+        self,
+        btn: QPushButton,
+        rgb: Any,
+        label: str | None = None,
+        pad_x: int = 0,
+        weight: int = 700,
+    ) -> None:
         r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
         lum = 0.299 * r + 0.587 * g + 0.114 * b
         fg = "#090D16" if lum > 145 else "#F1F5F9"
         dr, dg, db = int(r * 0.28 + 18), int(g * 0.28 + 18), int(b * 0.28 + 22)
-        btn.setText(f"{label}  •  #{r:02X}{g:02X}{b:02X}")
-        btn.setToolTip(f"{label}: #{r:02X}{g:02X}{b:02X} (click to pick color)")
+        if label is not None:
+            btn.setText(f"{label}  •  #{r:02X}{g:02X}{b:02X}")
+            btn.setToolTip(f"{label}: #{r:02X}{g:02X}{b:02X} (click to pick color)")
+        pad_css = f"padding: 0px {pad_x}px; " if pad_x else ""
         btn.setStyleSheet(
             f"QPushButton {{ background-color: rgb({r},{g},{b}); color: {fg}; "
-            f"border: none; border-radius: 7px; font-weight: 700; font-size: 11px; }} "
+            f"border: none; border-radius: 7px; {pad_css}font-weight: {weight}; font-size: 11px; }} "
             f"QPushButton:disabled {{ background-color: rgb({dr},{dg},{db}); color: #64748B; }}"
         )
 
     def _refresh_mode_accent_button(self, btn: QPushButton, mode_id: str) -> None:
         ac = self.config.get("accent_colors", {})
         rgb = ac.get(mode_id, [0, 230, 255]) if isinstance(ac, dict) else [0, 230, 255]
-        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
-        lum = 0.299 * r + 0.587 * g + 0.114 * b
-        fg = "#090D16" if lum > 145 else "#F1F5F9"
-        dr, dg, db = int(r * 0.28 + 18), int(g * 0.28 + 18), int(b * 0.28 + 22)
-        btn.setStyleSheet(
-            f"QPushButton {{ background-color: rgb({r},{g},{b}); color: {fg}; "
-            f"border: none; border-radius: 7px; padding: 0px 12px; font-weight: 600; font-size: 11px; }} "
-            f"QPushButton:disabled {{ background-color: rgb({dr},{dg},{db}); color: #64748B; }}"
-        )
+        self._style_swatch_button(btn, rgb, label=None, pad_x=12, weight=600)
 
     def _set_aurora_submode(self, submode: str) -> None:
         self.config.set("aurora_submode", submode, autosave=True)
@@ -2014,14 +2016,12 @@ class MainWindow(QMainWindow):
             self.engine.request_refresh()
 
     def _refresh_reactive_accent_button(self) -> None:
-        r, g, b = self.config.get("reactive_color", [0, 230, 255])
-        lum = 0.299 * r + 0.587 * g + 0.114 * b
-        fg = "#090D16" if lum > 145 else "#F1F5F9"
-        dr, dg, db = int(r * 0.28 + 18), int(g * 0.28 + 18), int(b * 0.28 + 22)
-        self.btn_reactive_color.setStyleSheet(
-            f"QPushButton {{ background-color: rgb({r},{g},{b}); color: {fg}; "
-            f"border: none; border-radius: 7px; padding: 0px 12px; font-weight: 600; font-size: 11px; }} "
-            f"QPushButton:disabled {{ background-color: rgb({dr},{dg},{db}); color: #64748B; }}"
+        self._style_swatch_button(
+            self.btn_reactive_color,
+            self.config.get("reactive_color", [0, 230, 255]),
+            label=None,
+            pad_x=12,
+            weight=600,
         )
 
     # ------------------------------------------------------------ Engine Signals

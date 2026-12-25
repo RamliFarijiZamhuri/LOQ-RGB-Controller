@@ -6,7 +6,7 @@ import math
 import threading
 from typing import Any
 
-from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
+from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
 class PulseScannerMode(BaseMode):
@@ -35,17 +35,12 @@ class PulseScannerMode(BaseMode):
 
     def configure(self, settings: dict[str, Any]) -> None:
         sub = settings.get("pulse_submode")
-        aup = settings.get("accent_use_palette")
-        ac = settings.get("accent_colors")
         with self._lock:
             if sub in ("pulse_center", "cylon_scanner"):
                 self._submode = sub
-            if isinstance(aup, dict) and self.mode_id in aup:
-                self._use_palette = bool(aup[self.mode_id])
-            if isinstance(ac, dict):
-                col = ac.get(self.mode_id)
-                if isinstance(col, (list, tuple)) and len(col) == 3:
-                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            self._use_palette, self._accent_color = parse_accent(
+                self.mode_id, settings, self._use_palette, self._accent_color
+            )
 
     def on_activate(self) -> None:
         self._phase = 0.0

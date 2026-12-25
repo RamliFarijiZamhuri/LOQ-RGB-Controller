@@ -8,7 +8,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any
 
-from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
+from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
 @dataclass
@@ -39,15 +39,10 @@ class MatrixPulseMode(BaseMode):
         self._spawn_accum = 0.0
 
     def configure(self, settings: dict[str, Any]) -> None:
-        aup = settings.get("accent_use_palette")
-        ac = settings.get("accent_colors")
         with self._lock:
-            if isinstance(aup, dict) and self.mode_id in aup:
-                self._use_palette = bool(aup[self.mode_id])
-            if isinstance(ac, dict):
-                col = ac.get(self.mode_id)
-                if isinstance(col, (list, tuple)) and len(col) == 3:
-                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            self._use_palette, self._accent_color = parse_accent(
+                self.mode_id, settings, self._use_palette, self._accent_color
+            )
 
     def on_activate(self) -> None:
         self._time = 0.0

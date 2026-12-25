@@ -10,7 +10,7 @@ import math
 import threading
 from typing import Any
 
-from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
+from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
 class DualClashMode(BaseMode):
@@ -35,16 +35,11 @@ class DualClashMode(BaseMode):
         self._round: int = 0
 
     def configure(self, settings: dict[str, Any]) -> None:
-        aup = settings.get("accent_use_palette")
-        ac = settings.get("accent_colors")
         rc = settings.get("dual_clash_right_color")
         with self._lock:
-            if isinstance(aup, dict) and self.mode_id in aup:
-                self._use_palette = bool(aup[self.mode_id])
-            if isinstance(ac, dict):
-                col = ac.get(self.mode_id)
-                if isinstance(col, (list, tuple)) and len(col) == 3:
-                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            self._use_palette, self._accent_color = parse_accent(
+                self.mode_id, settings, self._use_palette, self._accent_color
+            )
             if isinstance(rc, (list, tuple)) and len(rc) == 3:
                 self._right_color = clamp_rgb(rc[0], rc[1], rc[2])
 

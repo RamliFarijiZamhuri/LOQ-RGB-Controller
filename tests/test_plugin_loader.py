@@ -10,7 +10,7 @@ from modes.loader import discover_modes
 
 
 class TestPluginLoader(unittest.TestCase):
-    def test_builtin_20_modes_discovered_with_unique_ids_and_valid_render(self) -> None:
+    def test_builtin_modes_discovered_with_unique_ids_and_valid_render(self) -> None:
         errors: list[str] = []
         modes = discover_modes(search_dirs=[], errors=errors)
         self.assertEqual(errors, [])

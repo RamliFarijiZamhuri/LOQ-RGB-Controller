@@ -22,7 +22,7 @@
   <br />
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/stargazers"><img src="https://img.shields.io/github/stars/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stars&labelColor=2B2F36" alt="Stars" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues"><img src="https://img.shields.io/github/issues/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=issues&labelColor=2B2F36" alt="Issues" /></a>
-  <img src="https://img.shields.io/badge/modes-20%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
+  <img src="https://img.shields.io/badge/modes-24%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&label=license&labelColor=2B2F36" alt="License" /></a>
 </p>
 
@@ -148,7 +148,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 
 - **ITE hardware auto-detection (`VID 0x048D`).** `DriverManager` probes **24-Zone LampArray** (`0x0059/0x0001`) first, then **4-Zone ITE** (`PID 0xC9xx`, `0xFF89/0x00CC`), avoiding hardcoded PIDs and preventing misconnection to other ITE devices.
 - **Native 24-Zone & `24 → 4` downsampling.** Effects render on a 24-zone virtual canvas: sent 1:1 on 24-Zone hardware *(Beta)* or averaged in groups of 6 on 4-Zone hardware. Adjustable live refresh rate (`15 / 30 / 45 / 60 FPS`), exponential smoothing (lerp), and frame-diffing to skip unchanged frames.
-- **20 modular plugin modes.** Loaded from `modes/` or external `plugins/` placed next to the executable.
+- **24 modular plugin modes.** Loaded from `modes/` or external `plugins/` placed next to the executable.
 - **Internal keyboard only (`Win32 Raw Input`).** **Ripple Type** and **WPM Heatmap** filter `hDevice` (`ACPI#` / `VID_048D`) so external USB/Bluetooth keyboards are ignored.
 - **Native global shortcuts (`RegisterHotKey`).** Runs on a dedicated `GetMessageW` thread with `MOD_NOREPEAT`, staying responsive during rapid repeated taps while hidden in the background.
 - **Silent background, optional tray, & single-instance IPC.** Hidden with no taskbar or tray icon by default (`--minimized`, `X`, or `Hide`), with an optional `Tray icon` toggle. Launching a second instance detects the Windows Mutex (`ERROR_ALREADY_EXISTS`), sends `"SHOW"` over `127.0.0.1:49152`, and restores the running window.
@@ -192,7 +192,7 @@ Shortcuts stay active while the GUI is hidden (`X` / `Hide` / `--minimized`) and
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + Alt + Space` | With `>= 2` starred favorites (★): cycles **Favorites → Off → first Favorite**. With `< 2` favorites: cycles **all 20 modes → Off → Static**. |
+| `Ctrl + Alt + Space` | With `>= 2` starred favorites (★): cycles **Favorites → Off → first Favorite**. With `< 2` favorites: cycles **all 24 modes → Off → Static**. |
 | `Ctrl + Alt + ↑` | Increase **Brightness** (+1, levels `1–4`). |
 | `Ctrl + Alt + ↓` | Decrease **Brightness** (-1, levels `1–4`). |
 

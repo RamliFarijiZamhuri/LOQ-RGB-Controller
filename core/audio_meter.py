@@ -73,7 +73,7 @@ class _ComObj:
 class AudioPeakMeter:
     """Thread-safe Windows Core Audio peak reader (master, left, right in [0.0, 1.0])."""
 
-    def __init__(self, flow: str = "render") -> None:
+    def __init__(self) -> None:
         self._flow = _E_RENDER
         self._lock = threading.Lock()
         self._meter: _ComObj | None = None
@@ -98,8 +98,9 @@ class AudioPeakMeter:
         try:
             ole32 = ctypes.windll.ole32
             if not self._com_inited:
-                ole32.CoInitializeEx(None, _COINIT_MULTITHREADED)
-                self._com_inited = True
+                hr_com = ole32.CoInitializeEx(None, _COINIT_MULTITHREADED)
+                # Only own CoUninitialize when S_OK (0) or S_FALSE (1), never on RPC_E_CHANGED_MODE
+                self._com_inited = hr_com in (0, 1)
 
             enum_ptr = ctypes.c_void_p()
             hr = ole32.CoCreateInstance(
@@ -189,7 +190,8 @@ class AudioPeakMeter:
                         right = max(0.0, min(1.0, float(buf[1])))
                         return (master, left, right)
                 return (master, master, master)
-            except Exception:
+            except Exception as exc:
+                logger.debug("AudioPeakMeter read failed: %s", exc)
                 self._close_locked()
                 return (0.0, 0.0, 0.0)
 

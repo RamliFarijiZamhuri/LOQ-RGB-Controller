@@ -20,7 +20,7 @@ block_cipher = None
 project_root = Path(SPECPATH)
 icon_path = project_root / "assets" / "app_icon.ico"
 
-# Dynamically collect all 20 built-in modes + UI submodules so no mode is ever missed
+# Dynamically collect all 24 built-in modes + UI submodules so no mode is ever missed
 hidden_modes = collect_submodules("modes")
 hidden_ui = collect_submodules("ui")
 

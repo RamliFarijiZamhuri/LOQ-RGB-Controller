@@ -22,7 +22,7 @@
   <br />
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/stargazers"><img src="https://img.shields.io/github/stars/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stars&labelColor=2B2F36" alt="Stars" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues"><img src="https://img.shields.io/github/issues/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=issues&labelColor=2B2F36" alt="Issues" /></a>
-  <img src="https://img.shields.io/badge/modes-20%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
+  <img src="https://img.shields.io/badge/modes-24%20built--in-8B5CF6?style=flat&labelColor=2B2F36" alt="Modes" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&label=license&labelColor=2B2F36" alt="License" /></a>
 </p>
 
@@ -148,7 +148,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 
 - **Auto-detect hardware ITE (`VID 0x048D`).** `DriverManager` memindai **24-Zone LampArray** (`0x0059/0x0001`) lebih dulu, lalu **4-Zone ITE** (`PID 0xC9xx`, `0xFF89/0x00CC`), sehingga tidak mengunci satu PID dan tidak salah menyambung ke perangkat ITE lain.
 - **Native 24-Zone dan downsampling `24 → 4`.** Animasi dirender pada kanvas virtual 24 zona: dikirim 1:1 ke hardware 24-Zone *(Beta)* atau dirata-rata per 6 zona ke 4 zona fisik. Target refresh rate bisa diatur live (`15 / 30 / 45 / 60 FPS`) dengan *exponential smoothing* (lerp) dan *frame-diffing* untuk melewati paket yang perubahannya kecil/identik agar MCU tidak terbebani.
-- **20 mode plugin modular.** Dimuat otomatis dari `modes/` atau folder eksternal `plugins/` di sebelah `.exe`.
+- **24 mode plugin modular.** Dimuat otomatis dari `modes/` atau folder eksternal `plugins/` di sebelah `.exe`.
 - **Khusus keyboard internal (`Win32 Raw Input`).** Mode **Ripple Type** dan **WPM Heatmap** memfilter `hDevice` (`ACPI#` / `VID_048D`), sehingga ketikan dari keyboard eksternal (USB / Bluetooth) diabaikan.
 - **Shortcut global native (`RegisterHotKey`).** Berjalan di thread message-loop `GetMessageW` khusus dengan `MOD_NOREPEAT`, tetap aktif di background dan tahan ketukan cepat beruntun.
 - **Background senyap, tray opsional, dan single-instance IPC.** Default tanpa ikon tray maupun taskbar saat disembunyikan (`--minimized`, `X`, atau `Hide`), dengan opsi toggle `Tray icon`. Membuka `.exe` kedua kalinya mendeteksi Windows Mutex (`ERROR_ALREADY_EXISTS`), mengirim `"SHOW"` lewat `127.0.0.1:49152`, lalu menampilkan jendela yang sudah aktif.
@@ -192,7 +192,7 @@ Shortcut tetap aktif saat jendela disembunyikan (`X` / `Hide` / `--minimized`) d
 
 | Shortcut | Fungsi |
 | :--- | :--- |
-| `Ctrl + Alt + Space` | Jika `>= 2` mode difavoritkan (★): cycle **Favorites → Off → Favorite pertama**. Jika `< 2` favorit: cycle **20 mode → Off → Static**. |
+| `Ctrl + Alt + Space` | Jika `>= 2` mode difavoritkan (★): cycle **Favorites → Off → Favorite pertama**. Jika `< 2` favorit: cycle **24 mode → Off → Static**. |
 | `Ctrl + Alt + ↑` | Naikkan **Brightness** (+1, skala `1–4`). |
 | `Ctrl + Alt + ↓` | Turunkan **Brightness** (-1, skala `1–4`). |
 

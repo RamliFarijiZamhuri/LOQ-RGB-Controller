@@ -5,6 +5,7 @@ import unittest
 from modes.audio_visualizer import AudioVisualizerMode
 from modes.base import VIRTUAL_ZONE_COUNT, RenderContext
 from modes.breathing_glow import BreathingGlowMode
+from modes.color_cycle import ColorCycleMode
 from modes.dual_clash import DualClashMode
 from modes.heartbeat import HeartbeatMode
 from modes.matrix_pulse import MatrixPulseMode
@@ -30,8 +31,9 @@ class TestV210Features(unittest.TestCase):
     def _ctx(self, dt: float = 0.05) -> RenderContext:
         return RenderContext(dt=dt, elapsed=0.5, speed=2.0, speed_percent=65, brightness_scale=1.0)
 
-    def test_custom_accent_overrides_palette_on_all_five_modes(self) -> None:
+    def test_custom_accent_overrides_palette_on_all_accent_modes(self) -> None:
         red_only = [255, 0, 0]
+        blue_only = [0, 0, 255]
         settings = {
             "accent_use_palette": {
                 "pulse_scanner": False,
@@ -39,6 +41,8 @@ class TestV210Features(unittest.TestCase):
                 "heartbeat": False,
                 "matrix_pulse": False,
                 "dual_clash": False,
+                "step_ladder": False,
+                "audio_visualizer": False,
             },
             "accent_colors": {
                 "pulse_scanner": red_only,
@@ -46,16 +50,18 @@ class TestV210Features(unittest.TestCase):
                 "heartbeat": red_only,
                 "matrix_pulse": red_only,
                 "dual_clash": red_only,
+                "step_ladder": red_only,
+                "audio_visualizer": red_only,
             },
+            "dual_clash_right_color": blue_only,
         }
 
-        for cls in (PulseScannerMode, BreathingGlowMode, HeartbeatMode, MatrixPulseMode):
+        for cls in (PulseScannerMode, BreathingGlowMode, HeartbeatMode, MatrixPulseMode, StepLadderMode):
             mode = cls()
             mode.on_activate()
             mode.configure(settings)
             out = mode.render(self._ctx(dt=0.4))
             self.assertEqual(len(out), VIRTUAL_ZONE_COUNT, msg=mode.mode_id)
-            # Dominant channel must be red when Accent is pure red
             self.assertGreater(sum(c[0] for c in out), sum(c[2] for c in out), msg=mode.mode_id)
 
         dual = DualClashMode()
@@ -63,11 +69,17 @@ class TestV210Features(unittest.TestCase):
         dual.configure(settings)
         out_dual = dual.render(self._ctx(dt=0.1))
         self.assertEqual(len(out_dual), VIRTUAL_ZONE_COUNT)
-        # Left orb uses pure red accent
         self.assertGreater(out_dual[0][0], out_dual[0][2])
+        self.assertGreater(out_dual[-1][2], out_dual[-1][0])
 
-    def test_quantum_ripple_and_step_ladder_render_24_zones(self) -> None:
-        for cls in (QuantumRippleMode, StepLadderMode):
+        vis = AudioVisualizerMode(meter=_FakeMeter(0.8, 0.8, 0.8, available=True))  # type: ignore[arg-type]
+        vis.on_activate()
+        vis.configure({**settings, "audio_style": "left_right"})
+        out_vis = vis.render(self._ctx(dt=0.25))
+        self.assertGreater(sum(c[0] for c in out_vis), sum(c[2] for c in out_vis))
+
+    def test_new_modes_render_24_zones(self) -> None:
+        for cls in (QuantumRippleMode, StepLadderMode, ColorCycleMode):
             mode = cls()
             mode.on_activate()
             out = mode.render(self._ctx(dt=0.25))
