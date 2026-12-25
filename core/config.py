@@ -108,8 +108,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "dual_clash_right_color": [255, 40, 180],
     "dual_clash_sync_both": False,
-    # Music Visualizer style: "center_out" | "left_right"
+    # Music Visualizer & Mic Reactive style: "center_out" | "left_right"
     "audio_style": "center_out",
+    "mic_style": "center_out",
 }
 
 

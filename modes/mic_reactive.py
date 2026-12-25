@@ -27,6 +27,7 @@ class MicReactiveMode(BaseMode):
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 255, 160)
+        self._style: str = "center_out"  # "center_out" | "left_right"
         self._env: float = 0.0
         self._phase: float = 0.0
         self._status: str = "Listening to microphone…"
@@ -34,6 +35,7 @@ class MicReactiveMode(BaseMode):
     def configure(self, settings: dict[str, Any]) -> None:
         aup = settings.get("accent_use_palette")
         ac = settings.get("accent_colors")
+        style = settings.get("mic_style")
         with self._lock:
             if isinstance(aup, dict) and self.mode_id in aup:
                 self._use_palette = bool(aup[self.mode_id])
@@ -41,6 +43,8 @@ class MicReactiveMode(BaseMode):
                 col = ac.get(self.mode_id)
                 if isinstance(col, (list, tuple)) and len(col) == 3:
                     self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            if style in ("center_out", "left_right"):
+                self._style = style
 
     def on_activate(self) -> None:
         self._env = 0.0
@@ -69,16 +73,24 @@ class MicReactiveMode(BaseMode):
         with self._lock:
             use_palette = self._use_palette
             accent = self._accent_color
+            style = self._style
 
         center = (VIRTUAL_ZONE_COUNT - 1) / 2.0
+        max_idx = float(VIRTUAL_ZONE_COUNT - 1)
         canvas: list[RGB] = []
+        lit = self._env
         for i in range(VIRTUAL_ZONE_COUNT):
-            dist = abs(i - center) / center
-            if dist <= self._env:
-                intensity = 0.45 + 0.55 * (1.0 - dist * 0.35)
-            elif dist <= self._env + 0.16:
-                fall = 1.0 - (dist - self._env) / 0.16
-                intensity = 0.03 + 0.42 * (fall ** 2.0)
+            dist = (i / max_idx) if style == "left_right" else (abs(i - center) / center)
+            if lit <= 0.01:
+                intensity = 0.03
+            elif dist <= lit - 0.10:
+                intensity = 0.78
+            elif dist <= lit + 0.08:
+                tip_t = 1.0 - max(0.0, (dist - (lit - 0.10)) / 0.18)
+                intensity = 0.12 + 0.88 * (tip_t ** 1.35)
+            elif dist <= lit + 0.24:
+                fall = 1.0 - (dist - (lit + 0.08)) / 0.16
+                intensity = 0.03 + 0.09 * (fall ** 2.0)
             else:
                 intensity = 0.03
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import struct
 import sys
 import threading
 import time
@@ -74,11 +75,173 @@ class _ComObj:
             self.ptr = ctypes.c_void_p(None)
 
 
+# winmm waveIn structures for active microphone capture (needed because
+# IAudioMeterInformation returns 0.0 on idle capture endpoints without a stream).
+_WAVE_MAPPER = wintypes.UINT(-1)
+_WAVE_FORMAT_PCM = 1
+_CALLBACK_NULL = 0
+_WHDR_DONE = 0x00000001
+
+
+class _WAVEFORMATEX(ctypes.Structure):
+    _fields_ = [
+        ("wFormatTag", wintypes.WORD),
+        ("nChannels", wintypes.WORD),
+        ("nSamplesPerSec", wintypes.DWORD),
+        ("nAvgBytesPerSec", wintypes.DWORD),
+        ("nBlockAlign", wintypes.WORD),
+        ("wBitsPerSample", wintypes.WORD),
+        ("cbSize", wintypes.WORD),
+    ]
+
+
+class _WAVEHDR(ctypes.Structure):
+    _fields_ = [
+        ("lpData", ctypes.c_char_p),
+        ("dwBufferLength", wintypes.DWORD),
+        ("dwBytesRecorded", wintypes.DWORD),
+        ("dwUser", ctypes.c_size_t),
+        ("dwFlags", wintypes.DWORD),
+        ("dwLoops", wintypes.DWORD),
+        ("lpNext", ctypes.c_void_p),
+        ("reserved", ctypes.c_size_t),
+    ]
+
+
+class _WinmmMicReader:
+    """Lightweight shared-mode winmm PCM capture reader returning live peak [0.0..1.0]."""
+
+    _SAMPLE_RATE = 16000
+    _CHUNK_SAMPLES = 512  # ~32 ms per chunk
+    _NUM_BUFS = 3
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._hwi = ctypes.c_void_p(None)
+        self._buffers: list[ctypes.Array[ctypes.c_char]] = []
+        self._headers: list[_WAVEHDR] = []
+        self._available = False
+        self._last_init_try = 0.0
+        self._peak = 0.0
+
+    @property
+    def available(self) -> bool:
+        return self._available
+
+    def _ensure_open_locked(self) -> bool:
+        if sys.platform != "win32":
+            return False
+        if self._hwi.value:
+            return True
+        now = time.monotonic()
+        if (now - self._last_init_try) < 2.0:
+            return False
+        self._last_init_try = now
+
+        try:
+            winmm = ctypes.windll.winmm
+            fmt = _WAVEFORMATEX(
+                wFormatTag=_WAVE_FORMAT_PCM,
+                nChannels=1,
+                nSamplesPerSec=self._SAMPLE_RATE,
+                nAvgBytesPerSec=self._SAMPLE_RATE * 2,
+                nBlockAlign=2,
+                wBitsPerSample=16,
+                cbSize=0,
+            )
+            hwi = ctypes.c_void_p()
+            rc = winmm.waveInOpen(
+                ctypes.byref(hwi),
+                _WAVE_MAPPER,
+                ctypes.byref(fmt),
+                0,
+                0,
+                _CALLBACK_NULL,
+            )
+            if rc != 0 or not hwi.value:
+                self._available = False
+                return False
+
+            buf_bytes = self._CHUNK_SAMPLES * 2
+            self._buffers = []
+            self._headers = []
+            for _ in range(self._NUM_BUFS):
+                buf = ctypes.create_string_buffer(buf_bytes)
+                hdr = _WAVEHDR(lpData=ctypes.cast(buf, ctypes.c_char_p), dwBufferLength=buf_bytes)
+                winmm.waveInPrepareHeader(hwi, ctypes.byref(hdr), ctypes.sizeof(hdr))
+                winmm.waveInAddBuffer(hwi, ctypes.byref(hdr), ctypes.sizeof(hdr))
+                self._buffers.append(buf)
+                self._headers.append(hdr)
+
+            winmm.waveInStart(hwi)
+            self._hwi = hwi
+            self._available = True
+            return True
+        except Exception as exc:
+            logger.debug("Winmm mic capture open failed: %s", exc)
+            self._close_locked()
+            return False
+
+    def read(self) -> tuple[float, float, float]:
+        with self._lock:
+            if not self._ensure_open_locked():
+                return (0.0, 0.0, 0.0)
+            try:
+                winmm = ctypes.windll.winmm
+                frame_peak = 0.0
+                got_chunk = False
+                for idx, hdr in enumerate(self._headers):
+                    if hdr.dwFlags & _WHDR_DONE:
+                        got_chunk = True
+                        n_bytes = min(int(hdr.dwBytesRecorded), int(hdr.dwBufferLength))
+                        n_bytes -= n_bytes % 2
+                        if n_bytes >= 2:
+                            raw = self._buffers[idx].raw[:n_bytes]
+                            samples = struct.unpack(f"<{n_bytes // 2}h", raw)[::2]
+                            if samples:
+                                mx = max(abs(s) for s in samples) / 32768.0
+                                if mx > frame_peak:
+                                    frame_peak = mx
+                        hdr.dwBytesRecorded = 0
+                        winmm.waveInAddBuffer(self._hwi, ctypes.byref(hdr), ctypes.sizeof(hdr))
+                if got_chunk:
+                    self._peak = max(0.0, min(1.0, frame_peak))
+                return (self._peak, self._peak, self._peak)
+            except Exception as exc:
+                logger.debug("Winmm mic read failed: %s", exc)
+                self._close_locked()
+                return (0.0, 0.0, 0.0)
+
+    def _close_locked(self) -> None:
+        if self._hwi.value and sys.platform == "win32":
+            winmm = ctypes.windll.winmm
+            try:
+                winmm.waveInReset(self._hwi)
+                for hdr in self._headers:
+                    try:
+                        winmm.waveInUnprepareHeader(self._hwi, ctypes.byref(hdr), ctypes.sizeof(hdr))
+                    except Exception:
+                        pass
+                winmm.waveInClose(self._hwi)
+            except Exception:
+                pass
+        self._hwi = ctypes.c_void_p(None)
+        self._buffers.clear()
+        self._headers.clear()
+        self._available = False
+        self._peak = 0.0
+
+    def close(self) -> None:
+        with self._lock:
+            self._close_locked()
+
+
 class AudioPeakMeter:
     """Thread-safe Windows Core Audio peak reader (master, left, right in [0.0, 1.0])."""
 
     def __init__(self, flow: str = "render") -> None:
         self._flow = _E_CAPTURE if flow == "capture" else _E_RENDER
+        self._mic: _WinmmMicReader | None = _WinmmMicReader() if self._flow == _E_CAPTURE else None
         self._lock = threading.Lock()
         self._meter: _ComObj | None = None
         self._last_init_try: float = 0.0
@@ -87,6 +250,8 @@ class AudioPeakMeter:
 
     @property
     def available(self) -> bool:
+        if self._mic is not None:
+            return self._mic.available
         return self._available
 
     def _ensure_meter(self) -> _ComObj | None:
@@ -163,6 +328,8 @@ class AudioPeakMeter:
 
     def read(self) -> tuple[float, float, float]:
         """Return (peak_master, peak_left, peak_right) normalized to [0.0, 1.0]."""
+        if self._mic is not None:
+            return self._mic.read()
         with self._lock:
             meter = self._ensure_meter()
             if meter is None:
@@ -204,6 +371,9 @@ class AudioPeakMeter:
         self._available = False
 
     def close(self) -> None:
+        if self._mic is not None:
+            self._mic.close()
+            return
         with self._lock:
             self._close_locked()
             if self._com_inited and sys.platform == "win32":

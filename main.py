@@ -1695,18 +1695,22 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.blockSignals(False)
         is_dual = mode_id == "dual_clash"
         is_audio = mode_id == "audio_visualizer"
+        is_mic = mode_id == "mic_reactive"
         self.lbl_accent_section.setText(
-            "Dual Clash colors" if is_dual else ("Music Visualizer color" if is_audio else "Custom color")
+            "Dual Clash colors"
+            if is_dual
+            else ("Music Visualizer color" if is_audio else ("Mic Reactive color" if is_mic else "Custom color"))
         )
         self.chk_dual_sync_both.setVisible(is_dual)
         self.btn_dual_right_accent.setVisible(is_dual)
-        self.audio_style_row.setVisible(is_audio)
+        self.audio_style_row.setVisible(is_audio or is_mic)
         if is_dual:
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(bool(self.config.get("dual_clash_sync_both", False)))
             self.chk_dual_sync_both.blockSignals(False)
-        elif is_audio:
-            cur_as = str(self.config.get("audio_style", "center_out"))
+        elif is_audio or is_mic:
+            key = "mic_style" if is_mic else "audio_style"
+            cur_as = str(self.config.get(key, "center_out"))
             self.audio_style_bar.set_selected_key(
                 "left_right" if cur_as == "left_right" else "center_out",
                 animate=False,
@@ -1716,11 +1720,19 @@ class MainWindow(QMainWindow):
     def _set_audio_style(self, style: str) -> None:
         if style not in ("center_out", "left_right"):
             return
-        self.config.set("audio_style", style, autosave=True)
-        mode = self.engine.get_mode("audio_visualizer")
-        if mode is not None:
-            mode.configure({"audio_style": style})
-            self.engine.request_refresh()
+        mid = self._active_accent_mode_id
+        if mid == "mic_reactive":
+            self.config.set("mic_style", style, autosave=True)
+            mode = self.engine.get_mode("mic_reactive")
+            if mode is not None:
+                mode.configure({"mic_style": style})
+                self.engine.request_refresh()
+        else:
+            self.config.set("audio_style", style, autosave=True)
+            mode = self.engine.get_mode("audio_visualizer")
+            if mode is not None:
+                mode.configure({"audio_style": style})
+                self.engine.request_refresh()
 
     def _on_dual_sync_toggled(self, synced: bool) -> None:
         self.config.set("dual_clash_sync_both", bool(synced), autosave=False)
