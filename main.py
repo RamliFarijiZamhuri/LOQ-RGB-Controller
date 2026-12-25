@@ -1697,7 +1697,13 @@ class MainWindow(QMainWindow):
     def _on_mode_accent_toggle(self, mode_id: str, use_palette: bool) -> None:
         aup = dict(self.config.get("accent_use_palette", {}))
         aup[mode_id] = bool(use_palette)
-        self.config.set("accent_use_palette", aup, autosave=True)
+        self.config.set("accent_use_palette", aup, autosave=False)
+        if mode_id == "dual_clash" and use_palette and self.chk_dual_sync_both.isChecked():
+            self.chk_dual_sync_both.blockSignals(True)
+            self.chk_dual_sync_both.setChecked(False)
+            self.chk_dual_sync_both.blockSignals(False)
+            self.config.set("dual_clash_sync_both", False, autosave=False)
+        self.config.save()
         self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode(mode_id)
         if mode is not None:
