@@ -100,6 +100,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "matrix_pulse": [0, 255, 85],
         "dual_clash": [0, 210, 255],
     },
+    "dual_clash_right_color": [255, 40, 180],
+    "dual_clash_sync_both": False,
 }
 
 
@@ -261,7 +263,7 @@ class ConfigManager:
                 self._data[key] = val
                 migrated = True
 
-        for bkey in ("start_with_windows", "show_tray_icon", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette"):
+        for bkey in ("start_with_windows", "show_tray_icon", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette", "dual_clash_sync_both"):
             raw_b = self._data.get(bkey)
             if not isinstance(raw_b, bool):
                 if isinstance(raw_b, str):
@@ -311,6 +313,14 @@ class ConfigManager:
             migrated = True
         if clean_ac != raw_ac:
             self._data["accent_colors"] = clean_ac
+            migrated = True
+
+        dc_right, dc_changed = _safe_rgb(
+            self._data.get("dual_clash_right_color"),
+            DEFAULT_CONFIG["dual_clash_right_color"],
+        )
+        if dc_changed:
+            self._data["dual_clash_right_color"] = dc_right
             migrated = True
 
         # Ensure all 4 profiles exist cleanly without overwriting valid user customizations

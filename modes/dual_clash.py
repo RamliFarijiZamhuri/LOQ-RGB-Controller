@@ -30,12 +30,14 @@ class DualClashMode(BaseMode):
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 210, 255)
+        self._right_color: RGB = (255, 40, 180)
         self._phase: float = 0.0
         self._round: int = 0
 
     def configure(self, settings: dict[str, Any]) -> None:
         aup = settings.get("accent_use_palette")
         ac = settings.get("accent_colors")
+        rc = settings.get("dual_clash_right_color")
         with self._lock:
             if isinstance(aup, dict) and self.mode_id in aup:
                 self._use_palette = bool(aup[self.mode_id])
@@ -43,6 +45,8 @@ class DualClashMode(BaseMode):
                 col = ac.get(self.mode_id)
                 if isinstance(col, (list, tuple)) and len(col) == 3:
                     self._accent_color = clamp_rgb(col[0], col[1], col[2])
+            if isinstance(rc, (list, tuple)) and len(rc) == 3:
+                self._right_color = clamp_rgb(rc[0], rc[1], rc[2])
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -59,6 +63,7 @@ class DualClashMode(BaseMode):
         with self._lock:
             use_palette = self._use_palette
             accent = self._accent_color
+            right_accent = self._right_color
 
         if use_palette:
             base_offset = (self._round * 0.19) % 1.0
@@ -66,8 +71,7 @@ class DualClashMode(BaseMode):
             right_col = ctx.sample_palette((base_offset + 0.50) % 1.0)
         else:
             left_col = accent
-            # Crisp complementary-tinted partner for clear visual clash
-            right_col = clamp_rgb(255 - accent[0] * 0.55, 255 - accent[1] * 0.55, 255 - accent[2] * 0.55)
+            right_col = right_accent
 
         center = (VIRTUAL_ZONE_COUNT - 1) / 2.0  # 11.5 (between Zone 2 and Zone 3)
         p = self._phase

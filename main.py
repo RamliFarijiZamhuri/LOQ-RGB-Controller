@@ -981,32 +981,65 @@ class MainWindow(QMainWindow):
 
     def _build_accent_options_page(self) -> QWidget:
         page = QWidget()
-        lay = QHBoxLayout(page)
+        lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(14)
+        lay.setSpacing(8)
 
+        top = QHBoxLayout()
+        self.lbl_accent_section = QLabel("Custom color")
+        self.lbl_accent_section.setObjectName("SectionLabel")
+        self.chk_dual_sync_both = AnimatedToggleSwitch(
+            "Sync both", checked=bool(self.config.get("dual_clash_sync_both", False))
+        )
+        self.chk_dual_sync_both.setFixedWidth(112)
+        self.chk_dual_sync_both.setToolTip("Keep Left Orb and Right Orb the same color")
+        self.chk_dual_sync_both.toggled.connect(self._on_dual_sync_toggled)
+        self.chk_dual_sync_both.setVisible(False)
         self.chk_mode_accent_palette = AnimatedToggleSwitch("Palette", checked=True)
         self.chk_mode_accent_palette.setFixedWidth(104)
-        self.chk_mode_accent_palette.setToolTip("Use active color palette (off uses custom Accent color)")
+        self.chk_mode_accent_palette.setToolTip("On = cycle active color palette; Off = lock to your custom color(s)")
         self.chk_mode_accent_palette.toggled.connect(
             lambda c: self._on_mode_accent_toggle(self._active_accent_mode_id, c)
         )
-        lay.addWidget(self.chk_mode_accent_palette)
+        top.addWidget(self.lbl_accent_section)
+        top.addStretch(1)
+        top.addWidget(self.chk_dual_sync_both)
+        top.addSpacing(12)
+        top.addWidget(self.chk_mode_accent_palette)
+        lay.addLayout(top)
 
-        self.lbl_mode_accent_hint = QLabel("Off uses your single custom Accent color")
-        self.lbl_mode_accent_hint.setObjectName("MutedHint")
-        lay.addWidget(self.lbl_mode_accent_hint, 1)
-
+        swatch_row = QHBoxLayout()
+        swatch_row.setSpacing(8)
         self.btn_mode_accent = QPushButton("Accent")
-        self.btn_mode_accent.setObjectName("SmallPill")
         self.btn_mode_accent.setFixedHeight(28)
         self.btn_mode_accent.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_mode_accent.clicked.connect(
             lambda: self._pick_mode_accent_color(self._active_accent_mode_id)
         )
-        lay.addWidget(self.btn_mode_accent)
+        swatch_row.addWidget(self.btn_mode_accent, 1)
+
+        self.btn_dual_right_accent = QPushButton("Right Orb")
+        self.btn_dual_right_accent.setFixedHeight(28)
+        self.btn_dual_right_accent.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_dual_right_accent.clicked.connect(self._pick_dual_clash_right_color)
+        swatch_row.addWidget(self.btn_dual_right_accent, 1)
+        self.btn_dual_right_accent.setVisible(False)
+        lay.addLayout(swatch_row)
+
+        preset_row = QHBoxLayout()
+        preset_row.setSpacing(6)
+        for preset_name in STATIC_PRESETS:
+            pbtn = QPushButton(preset_name)
+            pbtn.setObjectName("SmallPill")
+            pbtn.setFixedHeight(28)
+            pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            pbtn.clicked.connect(lambda _c=False, name=preset_name: self._apply_accent_preset(name))
+            preset_row.addWidget(pbtn)
+        preset_row.addStretch(1)
+        lay.addLayout(preset_row)
+
         self._active_accent_mode_id = "breathing_glow"
-        self._refresh_mode_accent_button(self.btn_mode_accent, self._active_accent_mode_id)
+        self._refresh_accent_page_swatches(self._active_accent_mode_id)
         return page
 
     def _build_aurora_options_page(self) -> QWidget:
@@ -1637,7 +1670,35 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.blockSignals(True)
         self.chk_mode_accent_palette.setChecked(use_pal)
         self.chk_mode_accent_palette.blockSignals(False)
-        self._refresh_mode_accent_button(self.btn_mode_accent, mode_id)
+        is_dual = mode_id == "dual_clash"
+        self.lbl_accent_section.setText("Dual Clash colors" if is_dual else "Custom color")
+        self.chk_dual_sync_both.setVisible(is_dual)
+        self.btn_dual_right_accent.setVisible(is_dual)
+        if is_dual:
+            self.chk_dual_sync_both.blockSignals(True)
+            self.chk_dual_sync_both.setChecked(bool(self.config.get("dual_clash_sync_both", False)))
+            self.chk_dual_sync_both.blockSignals(False)
+        self._refresh_accent_page_swatches(mode_id)
+
+    def _on_dual_sync_toggled(self, synced: bool) -> None:
+        self.config.set("dual_clash_sync_both", bool(synced), autosave=False)
+        if synced:
+            ac = dict(self.config.get("accent_colors", {}))
+            left = list(ac.get("dual_clash", [0, 210, 255]))
+            aup = dict(self.config.get("accent_use_palette", {}))
+            aup["dual_clash"] = False
+            self.config.set("dual_clash_right_color", left, autosave=False)
+            self.config.set("accent_use_palette", aup, autosave=True)
+            self.chk_mode_accent_palette.blockSignals(True)
+            self.chk_mode_accent_palette.setChecked(False)
+            self.chk_mode_accent_palette.blockSignals(False)
+            self._refresh_accent_page_swatches("dual_clash")
+            mode = self.engine.get_mode("dual_clash")
+            if mode is not None:
+                mode.configure(self.config.snapshot())
+                self.engine.request_refresh()
+        else:
+            self.config.save()
 
     def _on_mode_accent_toggle(self, mode_id: str, use_palette: bool) -> None:
         aup = dict(self.config.get("accent_use_palette", {}))
@@ -1654,10 +1715,13 @@ class MainWindow(QMainWindow):
         chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, "Select Accent Color")
         if not chosen.isValid():
             return
-        ac[mode_id] = [chosen.red(), chosen.green(), chosen.blue()]
+        rgb = [chosen.red(), chosen.green(), chosen.blue()]
+        ac[mode_id] = rgb
         aup = dict(self.config.get("accent_use_palette", {}))
         aup[mode_id] = False
         self.config.set("accent_colors", ac, autosave=False)
+        if mode_id == "dual_clash" and self.chk_dual_sync_both.isChecked():
+            self.config.set("dual_clash_right_color", list(rgb), autosave=False)
         self.config.set("accent_use_palette", aup, autosave=True)
         if mode_id == "pulse_scanner":
             self.chk_pulse_palette.blockSignals(True)
@@ -1668,11 +1732,77 @@ class MainWindow(QMainWindow):
             self.chk_mode_accent_palette.blockSignals(True)
             self.chk_mode_accent_palette.setChecked(False)
             self.chk_mode_accent_palette.blockSignals(False)
-            self._refresh_mode_accent_button(self.btn_mode_accent, mode_id)
+            self._refresh_accent_page_swatches(mode_id)
         mode = self.engine.get_mode(mode_id)
         if mode is not None:
             mode.configure(self.config.snapshot())
             self.engine.request_refresh()
+
+    def _pick_dual_clash_right_color(self) -> None:
+        cur = self.config.get("dual_clash_right_color", [255, 40, 180])
+        chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, "Select Right Orb Color")
+        if not chosen.isValid():
+            return
+        rgb = [chosen.red(), chosen.green(), chosen.blue()]
+        aup = dict(self.config.get("accent_use_palette", {}))
+        aup["dual_clash"] = False
+        if self.chk_dual_sync_both.isChecked():
+            ac = dict(self.config.get("accent_colors", {}))
+            ac["dual_clash"] = list(rgb)
+            self.config.set("accent_colors", ac, autosave=False)
+        self.config.set("dual_clash_right_color", rgb, autosave=False)
+        self.config.set("accent_use_palette", aup, autosave=True)
+        self.chk_mode_accent_palette.blockSignals(True)
+        self.chk_mode_accent_palette.setChecked(False)
+        self.chk_mode_accent_palette.blockSignals(False)
+        self._refresh_accent_page_swatches("dual_clash")
+        mode = self.engine.get_mode("dual_clash")
+        if mode is not None:
+            mode.configure(self.config.snapshot())
+            self.engine.request_refresh()
+
+    def _apply_accent_preset(self, preset_name: str) -> None:
+        preset = STATIC_PRESETS.get(preset_name)
+        if not preset:
+            return
+        mode_id = self._active_accent_mode_id
+        ac = dict(self.config.get("accent_colors", {}))
+        ac[mode_id] = list(preset[0])
+        aup = dict(self.config.get("accent_use_palette", {}))
+        aup[mode_id] = False
+        self.config.set("accent_colors", ac, autosave=False)
+        if mode_id == "dual_clash":
+            right_rgb = list(preset[0]) if self.chk_dual_sync_both.isChecked() else list(preset[3])
+            self.config.set("dual_clash_right_color", right_rgb, autosave=False)
+        self.config.set("accent_use_palette", aup, autosave=True)
+        self.chk_mode_accent_palette.blockSignals(True)
+        self.chk_mode_accent_palette.setChecked(False)
+        self.chk_mode_accent_palette.blockSignals(False)
+        self._refresh_accent_page_swatches(mode_id)
+        mode = self.engine.get_mode(mode_id)
+        if mode is not None:
+            mode.configure(self.config.snapshot())
+            self.engine.request_refresh()
+
+    def _refresh_accent_page_swatches(self, mode_id: str) -> None:
+        ac = self.config.get("accent_colors", {})
+        left_rgb = ac.get(mode_id, [0, 230, 255]) if isinstance(ac, dict) else [0, 230, 255]
+        label = "Left Orb" if mode_id == "dual_clash" else "Accent Color"
+        self._style_swatch_button(self.btn_mode_accent, left_rgb, label)
+        if mode_id == "dual_clash":
+            right_rgb = self.config.get("dual_clash_right_color", [255, 40, 180])
+            self._style_swatch_button(self.btn_dual_right_accent, right_rgb, "Right Orb")
+
+    def _style_swatch_button(self, btn: QPushButton, rgb: Any, label: str) -> None:
+        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        fg = "#090D16" if lum > 145 else "#F1F5F9"
+        btn.setText(f"{label}  •  #{r:02X}{g:02X}{b:02X}")
+        btn.setToolTip(f"{label}: #{r:02X}{g:02X}{b:02X} (click to pick color)")
+        btn.setStyleSheet(
+            f"background-color: rgb({r},{g},{b}); color: {fg}; "
+            f"border: none; border-radius: 7px; font-weight: 700; font-size: 11px;"
+        )
 
     def _refresh_mode_accent_button(self, btn: QPushButton, mode_id: str) -> None:
         ac = self.config.get("accent_colors", {})
