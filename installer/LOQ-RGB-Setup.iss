@@ -1,16 +1,16 @@
-; Inno Setup 6 per-user Windows Installer for LOQ 4-Zone RGB Controller
+; Inno Setup 6 per-user Windows Installer for LOQ RGB Controller
 ; Compiles dist\LOQ-RGB-Controller\ (--onedir) into dist\LOQ-RGB-Controller-v<ver>-Setup.exe
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.1.0"
 #endif
 
 [Setup]
 AppId={{B4F8A61C-9E73-4F2A-8C19-5E2B7A1D9042}
-AppName=LOQ 4-Zone RGB Controller
+AppName=LOQ RGB Controller
 AppVersion={#MyAppVersion}
-AppVerName=LOQ 4-Zone RGB Controller v{#MyAppVersion}
+AppVerName=LOQ RGB Controller v{#MyAppVersion}
 AppPublisher=RamliFarijiZamhuri
 AppPublisherURL=https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller
 AppSupportURL=https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues
@@ -40,14 +40,14 @@ Name: "autostart"; Description: "Start silently in background with &Windows (--m
 Source: "..\dist\LOQ-RGB-Controller\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\LOQ 4-Zone RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\LOQ 4-Zone RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userprograms}\LOQ RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\LOQ RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LOQ-RGB-Controller"; ValueData: """{app}\LOQ-RGB-Controller.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-Filename: "{app}\LOQ-RGB-Controller.exe"; Description: "Launch LOQ 4-Zone RGB Controller"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LOQ-RGB-Controller.exe"; Description: "Launch LOQ RGB Controller"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\LOQ-RGB-Controller.exe"; Flags: nowait skipifnotsilent; Check: HasRelaunchParam
 
 [UninstallDelete]

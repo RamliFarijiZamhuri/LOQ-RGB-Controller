@@ -159,7 +159,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 
 ---
 
-## Built-in Lighting Modes (20 Plugins)
+## Built-in Lighting Modes (24 Plugins)
 
 | # | Mode | Plugin File | Canvas | Description |
 | :-: | :--- | :--- | :---: | :--- |
@@ -183,6 +183,10 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 | 18 | **Party Burst** | `modes/party_burst.py` | 24-Zone | Rapid random color changes across zones scaled by Speed. |
 | 19 | **Meteor Shower** | `modes/meteor_shower.py` | 24-Zone | Bright meteors streaking across 24 zones with exponentially fading trails. |
 | 20 | **Dual Clash** | `modes/dual_clash.py` | 24-Zone | Two contrasting orbs launch from left and right, clash at the center (Zones 2–3), and bounce back. |
+| 21 | **Music Visualizer** | `modes/audio_visualizer.py` | 24-Zone | Reacts live to Windows system audio output with auto-gain (`Center Out` / `Left → Right` styles, no microphone access). |
+| 22 | **Color Cycle** | `modes/color_cycle.py` | 24-Zone | Smooth classic whole-keyboard fade cycling in unison through the active palette. |
+| 23 | **Quantum Ripple** | `modes/quantum_ripple.py` | 24-Zone | Harmonic interference ripples with smooth energy bounce across all 24 zones. |
+| 24 | **Step Ladder** | `modes/step_ladder.py` | 24-Zone | Smoothstep light rungs rising and descending across all 24 zones. |
 
 ---
 

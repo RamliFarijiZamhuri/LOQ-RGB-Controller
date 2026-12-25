@@ -159,7 +159,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 
 ---
 
-## Mode Pencahayaan Bawaan (20 Plugin)
+## Mode Pencahayaan Bawaan (24 Plugin)
 
 | # | Mode | File Plugin | Kanvas | Deskripsi |
 | :-: | :--- | :--- | :---: | :--- |
@@ -183,6 +183,10 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 | 18 | **Party Burst** | `modes/party_burst.py` | 24-Zone | Perubahan warna acak cepat di seluruh zona mengikuti kontrol Speed. |
 | 19 | **Meteor Shower** | `modes/meteor_shower.py` | 24-Zone | Kilatan meteor meluncur melintasi 24 zona dengan ekor yang meredup eksponensial. |
 | 20 | **Dual Clash** | `modes/dual_clash.py` | 24-Zone | Dua bola warna kontras meluncur dari kiri dan kanan, bertabrakan di tengah (Zona 2–3), lalu memantul balik. |
+| 21 | **Music Visualizer** | `modes/audio_visualizer.py` | 24-Zone | Reaktif live ke output audio sistem Windows dengan auto-gain (style `Center Out` / `Left → Right`, tanpa akses mikrofon). |
+| 22 | **Color Cycle** | `modes/color_cycle.py` | 24-Zone | Transisi warna klasik seluruh keyboard serentak & super halus mengikuti Color Palette aktif. |
+| 23 | **Quantum Ripple** | `modes/quantum_ripple.py` | 24-Zone | Gelombang interferensi harmonik dengan pantulan energi halus di seluruh 24 zona. |
+| 24 | **Step Ladder** | `modes/step_ladder.py` | 24-Zone | Anak tangga cahaya *smoothstep* naik-turun halus melintasi seluruh 24 zona. |
 
 ---
 
