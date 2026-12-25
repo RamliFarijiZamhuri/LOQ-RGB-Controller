@@ -64,12 +64,14 @@ class StepLadderMode(BaseMode):
             rung_idx = (i * rungs) / float(VIRTUAL_ZONE_COUNT)
             diff = active_level - rung_idx
             if diff >= 0.0:
-                # Lit rung with bright leading top edge
-                top_boost = math.exp(-((diff - 0.35) / 0.55) ** 2) * 0.35
+                # Lit rung with gentle top highlight (smooth across native 24-Zone LEDs)
+                top_boost = math.exp(-((diff - 0.35) / 0.65) ** 2) * 0.28
                 intensity = min(1.0, 0.72 + top_boost)
-            elif diff > -0.7:
-                # Smooth fade-in edge on the next rung
-                intensity = 0.06 + 0.66 * ((1.0 + diff / 0.7) ** 2.0)
+            elif diff > -1.1:
+                # Smoothstep S-curve fade-in on the approaching rung
+                t = max(0.0, min(1.0, 1.0 + diff / 1.1))
+                s = t * t * (3.0 - 2.0 * t)
+                intensity = 0.06 + 0.66 * s
             else:
                 intensity = 0.06
 
