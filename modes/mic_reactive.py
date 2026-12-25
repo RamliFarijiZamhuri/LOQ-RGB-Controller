@@ -63,10 +63,15 @@ class MicReactiveMode(BaseMode):
         else:
             self._status = f"Mic input level: {int(master * 100)}%"
 
-        # Light noise gate so room hiss stays dark
-        gated = 0.0 if master < 0.03 else min(1.0, (master - 0.03) * 1.45)
-        attack = 1.0 - math.exp(-ctx.dt * 26.0)
-        decay = 1.0 - math.exp(-ctx.dt * (4.0 + ctx.speed * 4.0))
+        # Low noise gate so quiet room stays dark, paired with higher gain +
+        # perceptual curve so normal speaking volume lights up the keyboard easily.
+        if master < 0.012:
+            gated = 0.0
+        else:
+            boosted = (master - 0.012) * 3.8
+            gated = min(1.0, boosted ** 0.72)
+        attack = 1.0 - math.exp(-ctx.dt * 28.0)
+        decay = 1.0 - math.exp(-ctx.dt * (4.5 + ctx.speed * 4.0))
         self._env += (gated - self._env) * (attack if gated > self._env else decay)
         self._phase = (self._phase + ctx.dt * (0.04 + self._env * 0.30)) % 1.0
 
