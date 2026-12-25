@@ -572,6 +572,7 @@ class MainWindow(QMainWindow):
         self.options_stack.addWidget(self._build_aurora_options_page())     # 4: aurora_rain
         self.options_stack.addWidget(self._build_ambilight_options_page())  # 5: screen_ambilight
         self.options_stack.addWidget(self._build_generic_options_page())    # 6: generic / others
+        self.options_stack.addWidget(self._build_accent_options_page())     # 7: custom accent modes
         opt_lay.addWidget(self.options_stack)
         lay.addWidget(self.options_strip)
 
@@ -959,6 +960,53 @@ class MainWindow(QMainWindow):
         self.pulse_style_bar.selection_changed.connect(lambda s: self._set_pulse_submode(str(s)))
         lay.addWidget(self.pulse_style_bar)
         lay.addStretch(1)
+
+        aup = self.config.get("accent_use_palette", {})
+        self.chk_pulse_palette = AnimatedToggleSwitch(
+            "Palette", checked=bool(aup.get("pulse_scanner", True)) if isinstance(aup, dict) else True
+        )
+        self.chk_pulse_palette.setFixedWidth(96)
+        self.chk_pulse_palette.setToolTip("Use active color palette (off uses custom Accent color)")
+        self.chk_pulse_palette.toggled.connect(lambda c: self._on_mode_accent_toggle("pulse_scanner", c))
+        lay.addWidget(self.chk_pulse_palette)
+
+        self.btn_pulse_accent = QPushButton("Accent")
+        self.btn_pulse_accent.setObjectName("SmallPill")
+        self.btn_pulse_accent.setFixedHeight(28)
+        self.btn_pulse_accent.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_pulse_accent.clicked.connect(lambda: self._pick_mode_accent_color("pulse_scanner"))
+        lay.addWidget(self.btn_pulse_accent)
+        self._refresh_mode_accent_button(self.btn_pulse_accent, "pulse_scanner")
+        return page
+
+    def _build_accent_options_page(self) -> QWidget:
+        page = QWidget()
+        lay = QHBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(14)
+
+        self.chk_mode_accent_palette = AnimatedToggleSwitch("Palette", checked=True)
+        self.chk_mode_accent_palette.setFixedWidth(104)
+        self.chk_mode_accent_palette.setToolTip("Use active color palette (off uses custom Accent color)")
+        self.chk_mode_accent_palette.toggled.connect(
+            lambda c: self._on_mode_accent_toggle(self._active_accent_mode_id, c)
+        )
+        lay.addWidget(self.chk_mode_accent_palette)
+
+        self.lbl_mode_accent_hint = QLabel("Off uses your single custom Accent color")
+        self.lbl_mode_accent_hint.setObjectName("MutedHint")
+        lay.addWidget(self.lbl_mode_accent_hint, 1)
+
+        self.btn_mode_accent = QPushButton("Accent")
+        self.btn_mode_accent.setObjectName("SmallPill")
+        self.btn_mode_accent.setFixedHeight(28)
+        self.btn_mode_accent.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mode_accent.clicked.connect(
+            lambda: self._pick_mode_accent_color(self._active_accent_mode_id)
+        )
+        lay.addWidget(self.btn_mode_accent)
+        self._active_accent_mode_id = "breathing_glow"
+        self._refresh_mode_accent_button(self.btn_mode_accent, self._active_accent_mode_id)
         return page
 
     def _build_aurora_options_page(self) -> QWidget:
@@ -1334,6 +1382,7 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
+        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1341,7 +1390,16 @@ class MainWindow(QMainWindow):
             "pulse_scanner": 3,
             "aurora_rain": 4,
             "screen_ambilight": 5,
+            **{mid: 7 for mid in accent_modes},
         }
+        if mode_id in accent_modes:
+            self._sync_accent_options_page(mode_id)
+        elif mode_id == "pulse_scanner" and hasattr(self, "btn_pulse_accent"):
+            aup = self.config.get("accent_use_palette", {})
+            self.chk_pulse_palette.blockSignals(True)
+            self.chk_pulse_palette.setChecked(bool(aup.get("pulse_scanner", True)) if isinstance(aup, dict) else True)
+            self.chk_pulse_palette.blockSignals(False)
+            self._refresh_mode_accent_button(self.btn_pulse_accent, "pulse_scanner")
         self.options_stack.setCurrentIndex(page_map.get(mode_id, 6))
         self.options_strip.updateGeometry()
 
@@ -1571,6 +1629,61 @@ class MainWindow(QMainWindow):
         mode = self.engine.get_mode("pulse_scanner")
         if mode is not None:
             mode.configure({"pulse_submode": submode})
+
+    def _sync_accent_options_page(self, mode_id: str) -> None:
+        self._active_accent_mode_id = mode_id
+        aup = self.config.get("accent_use_palette", {})
+        use_pal = bool(aup.get(mode_id, mode_id != "matrix_pulse")) if isinstance(aup, dict) else (mode_id != "matrix_pulse")
+        self.chk_mode_accent_palette.blockSignals(True)
+        self.chk_mode_accent_palette.setChecked(use_pal)
+        self.chk_mode_accent_palette.blockSignals(False)
+        self._refresh_mode_accent_button(self.btn_mode_accent, mode_id)
+
+    def _on_mode_accent_toggle(self, mode_id: str, use_palette: bool) -> None:
+        aup = dict(self.config.get("accent_use_palette", {}))
+        aup[mode_id] = bool(use_palette)
+        self.config.set("accent_use_palette", aup, autosave=True)
+        mode = self.engine.get_mode(mode_id)
+        if mode is not None:
+            mode.configure(self.config.snapshot())
+            self.engine.request_refresh()
+
+    def _pick_mode_accent_color(self, mode_id: str) -> None:
+        ac = dict(self.config.get("accent_colors", {}))
+        cur = ac.get(mode_id, [0, 230, 255])
+        chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, "Select Accent Color")
+        if not chosen.isValid():
+            return
+        ac[mode_id] = [chosen.red(), chosen.green(), chosen.blue()]
+        aup = dict(self.config.get("accent_use_palette", {}))
+        aup[mode_id] = False
+        self.config.set("accent_colors", ac, autosave=False)
+        self.config.set("accent_use_palette", aup, autosave=True)
+        if mode_id == "pulse_scanner":
+            self.chk_pulse_palette.blockSignals(True)
+            self.chk_pulse_palette.setChecked(False)
+            self.chk_pulse_palette.blockSignals(False)
+            self._refresh_mode_accent_button(self.btn_pulse_accent, mode_id)
+        else:
+            self.chk_mode_accent_palette.blockSignals(True)
+            self.chk_mode_accent_palette.setChecked(False)
+            self.chk_mode_accent_palette.blockSignals(False)
+            self._refresh_mode_accent_button(self.btn_mode_accent, mode_id)
+        mode = self.engine.get_mode(mode_id)
+        if mode is not None:
+            mode.configure(self.config.snapshot())
+            self.engine.request_refresh()
+
+    def _refresh_mode_accent_button(self, btn: QPushButton, mode_id: str) -> None:
+        ac = self.config.get("accent_colors", {})
+        rgb = ac.get(mode_id, [0, 230, 255]) if isinstance(ac, dict) else [0, 230, 255]
+        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        fg = "#090D16" if lum > 145 else "#F1F5F9"
+        btn.setStyleSheet(
+            f"background-color: rgb({r},{g},{b}); color: {fg}; "
+            f"border: none; border-radius: 7px; padding: 0px 12px; font-weight: 600; font-size: 11px;"
+        )
 
     def _set_aurora_submode(self, submode: str) -> None:
         self.config.set("aurora_submode", submode, autosave=True)

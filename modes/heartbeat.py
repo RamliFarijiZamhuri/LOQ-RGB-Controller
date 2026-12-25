@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+from typing import Any
 
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
 
@@ -19,8 +21,22 @@ class HeartbeatMode(BaseMode):
     is_animated = True
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._use_palette: bool = True
+        self._accent_color: RGB = (255, 35, 95)
         self._phase = 0.0
         self._palette_offset = 0.0
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -33,6 +49,10 @@ class HeartbeatMode(BaseMode):
         self._phase = (self._phase + ctx.dt * beats_per_sec) % 1.0
         if self._phase < prev_phase:
             self._palette_offset = (self._palette_offset + 0.12) % 1.0
+
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
 
         center = (VIRTUAL_ZONE_COUNT - 1) / 2.0
         canvas: list[RGB] = []
@@ -50,8 +70,11 @@ class HeartbeatMode(BaseMode):
             # Calm resting baseline so keyboard never feels harshly cut off
             intensity = 0.10 + 0.90 * pulse * (1.0 - 0.18 * dist_norm)
 
-            pal_pos = (self._palette_offset + dist_norm * 0.28) % 1.0
-            pr, pg, pb = ctx.sample_palette(pal_pos)
+            if use_palette:
+                pal_pos = (self._palette_offset + dist_norm * 0.28) % 1.0
+                pr, pg, pb = ctx.sample_palette(pal_pos)
+            else:
+                pr, pg, pb = accent
             canvas.append(clamp_rgb(pr * intensity, pg * intensity, pb * intensity))
 
         return canvas

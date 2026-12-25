@@ -14,7 +14,7 @@ class TestPluginLoader(unittest.TestCase):
         errors: list[str] = []
         modes = discover_modes(search_dirs=[], errors=errors)
         self.assertEqual(errors, [])
-        self.assertEqual(len(modes), 20)
+        self.assertEqual(len(modes), 24)
 
         ids = [m.mode_id for m in modes]
         self.assertEqual(len(ids), len(set(ids)))
@@ -117,8 +117,8 @@ class TestPluginLoader(unittest.TestCase):
             modes = discover_modes(search_dirs=[d1, d2], errors=errors)
             mode_ids = {m.mode_id for m in modes}
 
-            # All 20 built-ins + both valid plugins must load cleanly
-            self.assertEqual(len(modes), 22)
+            # All 24 built-ins + both valid plugins must load cleanly
+            self.assertEqual(len(modes), 26)
             self.assertIn("custom_one", mode_ids)
             self.assertIn("custom_two", mode_ids)
             self.assertNotIn("bad_init", mode_ids)

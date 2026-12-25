@@ -8,6 +8,8 @@ at every dark trough of the breathing cycle.
 from __future__ import annotations
 
 import math
+import threading
+from typing import Any
 
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
 
@@ -30,8 +32,22 @@ class BreathingGlowMode(BaseMode):
     _GAMMA = 2.2
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._use_palette: bool = True
+        self._accent_color: RGB = (37, 99, 235)
         self._phase: float = 0.0
         self._color_index: int = 0
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -55,11 +71,18 @@ class BreathingGlowMode(BaseMode):
         # Apply perceptual gamma correction (pow(v, 2.2)) for silky low-level transitions
         intensity = pow(max(0.0, min(1.0, linear)), self._GAMMA)
 
-        colors = ctx.palette_colors
-        if colors:
-            r, g, b = colors[self._color_index % len(colors)]
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
+
+        if not use_palette:
+            r, g, b = accent
         else:
-            r, g, b = (37, 99, 235)
+            colors = ctx.palette_colors
+            if colors:
+                r, g, b = colors[self._color_index % len(colors)]
+            else:
+                r, g, b = (37, 99, 235)
 
         rgb = clamp_rgb(r * intensity, g * intensity, b * intensity)
         return [rgb] * VIRTUAL_ZONE_COUNT

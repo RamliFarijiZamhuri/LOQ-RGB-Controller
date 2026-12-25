@@ -1,5 +1,5 @@
 """
-Built-in RGB lighting mode plugins (20 total).
+Built-in RGB lighting mode plugins (24 total).
 
 Explicitly importing all built-in mode modules here guarantees that PyInstaller's
 static module analyzer detects and bundles every built-in mode and its dependencies
@@ -7,6 +7,7 @@ static module analyzer detects and bundles every built-in mode and its dependenc
 """
 
 from modes import (
+    audio_visualizer,
     aurora_rain,
     breathing_glow,
     campfire,
@@ -17,14 +18,17 @@ from modes import (
     lightning_storm,
     matrix_pulse,
     meteor_shower,
+    mic_reactive,
     party_burst,
     police_strobe,
     pulse_scanner,
+    quantum_ripple,
     ripple_type,
     screen_ambilight,
     smooth_wave,
     starlight,
     static,
+    step_ladder,
     system_monitor,
     wpm_heatmap,
 )
@@ -59,6 +63,10 @@ BUILTIN_MODE_MODULES = (
     party_burst,
     meteor_shower,
     dual_clash,
+    quantum_ripple,
+    step_ladder,
+    audio_visualizer,
+    mic_reactive,
 )
 
 __all__ = [

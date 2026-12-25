@@ -86,9 +86,9 @@ class TestConfigManager(unittest.TestCase):
 
             mgr = ConfigManager(config_path=cfg_path)
             self.assertEqual(mgr.get("config_version"), CURRENT_CONFIG_VERSION)
-            self.assertEqual(mgr.get("active_mode"), "breathing_glow")
+            self.assertEqual(mgr.get("active_mode"), "audio_visualizer")
             self.assertEqual(mgr.get("last_active_mode"), "ripple_type")
-            self.assertEqual(mgr.get("favorite_modes"), ["breathing_glow", "ripple_type"])
+            self.assertEqual(mgr.get("favorite_modes"), ["audio_visualizer", "ripple_type"])
             self.assertEqual(mgr.get("brightness"), 4)
             self.assertEqual(mgr.get("speed"), 4)
             self.assertEqual(mgr.get_profile("profile_1")["mode"], "ripple_type")

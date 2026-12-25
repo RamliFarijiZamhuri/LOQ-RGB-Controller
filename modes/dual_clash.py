@@ -7,6 +7,8 @@ rebound smoothly back to the outer edges on the Virtual 24-Zone Canvas.
 from __future__ import annotations
 
 import math
+import threading
+from typing import Any
 
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
 
@@ -25,8 +27,22 @@ class DualClashMode(BaseMode):
     _GAMMA = 2.2
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._use_palette: bool = True
+        self._accent_color: RGB = (0, 210, 255)
         self._phase: float = 0.0
         self._round: int = 0
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -40,10 +56,18 @@ class DualClashMode(BaseMode):
         if self._phase < prev_phase:
             self._round = (self._round + 1) % 12
 
-        # Sample two contrasting colors from opposite sides of the active palette
-        base_offset = (self._round * 0.19) % 1.0
-        left_col = ctx.sample_palette(base_offset)
-        right_col = ctx.sample_palette((base_offset + 0.50) % 1.0)
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
+
+        if use_palette:
+            base_offset = (self._round * 0.19) % 1.0
+            left_col = ctx.sample_palette(base_offset)
+            right_col = ctx.sample_palette((base_offset + 0.50) % 1.0)
+        else:
+            left_col = accent
+            # Crisp complementary-tinted partner for clear visual clash
+            right_col = clamp_rgb(255 - accent[0] * 0.55, 255 - accent[1] * 0.55, 255 - accent[2] * 0.55)
 
         center = (VIRTUAL_ZONE_COUNT - 1) / 2.0  # 11.5 (between Zone 2 and Zone 3)
         p = self._phase

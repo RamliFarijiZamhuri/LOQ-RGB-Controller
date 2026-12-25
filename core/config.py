@@ -85,13 +85,27 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "aurora_submode": "aurora",       # "aurora" | "raindrop"
     # Screen Ambilight options
     "ambilight_boost": 135,           # 100..180 saturation boost %
+    # Per-mode custom accent overrides (1 single color + Palette vs Accent toggle)
+    "accent_use_palette": {
+        "pulse_scanner": True,
+        "breathing_glow": True,
+        "heartbeat": True,
+        "matrix_pulse": False,
+        "dual_clash": True,
+    },
+    "accent_colors": {
+        "pulse_scanner": [0, 230, 255],
+        "breathing_glow": [37, 99, 235],
+        "heartbeat": [255, 35, 95],
+        "matrix_pulse": [0, 255, 85],
+        "dual_clash": [0, 210, 255],
+    },
 }
 
 
 LEGACY_MODE_FALLBACKS: dict[str, str] = {
     "reactive_typing": "ripple_type",
-    "audio_visualizer": "breathing_glow",
-    "audio visualizer": "breathing_glow",
+    "audio visualizer": "audio_visualizer",
 }
 
 
@@ -264,6 +278,39 @@ class ConfigManager:
         reactive_color, rc_changed = _safe_rgb(self._data.get("reactive_color"), DEFAULT_CONFIG["reactive_color"])
         if rc_changed:
             self._data["reactive_color"] = reactive_color
+            migrated = True
+
+        # Sanitize per-mode accent toggle/color dictionaries
+        default_aup = DEFAULT_CONFIG["accent_use_palette"]
+        raw_aup = self._data.get("accent_use_palette")
+        clean_aup = dict(default_aup)
+        if isinstance(raw_aup, dict):
+            for mid, dval in default_aup.items():
+                if mid in raw_aup:
+                    if isinstance(raw_aup[mid], bool):
+                        clean_aup[mid] = raw_aup[mid]
+                    else:
+                        migrated = True
+        elif raw_aup is not None:
+            migrated = True
+        if clean_aup != raw_aup:
+            self._data["accent_use_palette"] = clean_aup
+            migrated = True
+
+        default_ac = DEFAULT_CONFIG["accent_colors"]
+        raw_ac = self._data.get("accent_colors")
+        clean_ac = {mid: list(rgb) for mid, rgb in default_ac.items()}
+        if isinstance(raw_ac, dict):
+            for mid, drgb in default_ac.items():
+                if mid in raw_ac:
+                    rgb, c_changed = _safe_rgb(raw_ac[mid], drgb)
+                    clean_ac[mid] = rgb
+                    if c_changed:
+                        migrated = True
+        elif raw_ac is not None:
+            migrated = True
+        if clean_ac != raw_ac:
+            self._data["accent_colors"] = clean_ac
             migrated = True
 
         # Ensure all 4 profiles exist cleanly without overwriting valid user customizations

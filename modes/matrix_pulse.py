@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 import random
+import threading
 from dataclasses import dataclass
+from typing import Any
 
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
 
@@ -22,16 +24,30 @@ class MatrixPulseMode(BaseMode):
 
     mode_id = "matrix_pulse"
     name = "Matrix Pulse"
-    description = "Cyber-green digital pulse streams flowing across your keyboard."
+    description = "Digital pulse streams flowing across your keyboard."
     sort_order = 90
     supports_speed = True
-    supports_palette = False
+    supports_palette = True
     is_animated = True
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._use_palette: bool = False
+        self._accent_color: RGB = (0, 255, 85)
         self._time = 0.0
         self._streams: list[_MatrixStream] = []
         self._spawn_accum = 0.0
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._time = 0.0
@@ -68,31 +84,39 @@ class MatrixPulseMode(BaseMode):
                 alive.append(s)
         self._streams = alive
 
-        # Deep obsidian cyber-green digital grid bed
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
+
+        # Deep obsidian digital grid bed tinted by accent/palette
         t = self._time
         canvas_f: list[list[float]] = []
         for i in range(VIRTUAL_ZONE_COUNT):
             u = i / float(VIRTUAL_ZONE_COUNT - 1)
             hum = 0.5 + 0.5 * math.sin(u * 9.0 + t * 2.1)
-            canvas_f.append([0.0, 14.0 + 18.0 * hum, 4.0 + 5.0 * hum])
+            base_col = ctx.sample_palette((u * 0.45 + t * 0.06) % 1.0) if use_palette else accent
+            bed = 0.055 + 0.07 * hum
+            canvas_f.append([base_col[0] * bed, base_col[1] * bed, base_col[2] * bed])
 
-        # Paint bright phosphor heads and trailing emerald tails
+        # Paint bright leading heads and trailing digital tails
         for s in self._streams:
             direction = 1.0 if s.velocity >= 0.0 else -1.0
+            stream_col = ctx.sample_palette((s.pos / float(VIRTUAL_ZONE_COUNT) + t * 0.08) % 1.0) if use_palette else accent
+            sr, sg, sb = stream_col
             for i in range(VIRTUAL_ZONE_COUNT):
                 behind = (s.pos - i) * direction
                 if -1.1 <= behind <= s.tail_len:
                     if behind < 0.0:
-                        # Soft leading edge
                         head = math.exp(-(behind * behind) / 0.35) * s.brightness
                         tail = 0.0
                     else:
                         head = math.exp(-(behind * behind) / 0.55) * s.brightness
                         tail = math.exp(-behind / (s.tail_len * 0.42)) * s.brightness
 
-                    # Leading phosphor head flashes bright mint-white; tail stays rich Matrix green
-                    canvas_f[i][0] += 130.0 * head
-                    canvas_f[i][1] += 255.0 * max(head, tail)
-                    canvas_f[i][2] += 155.0 * head + 48.0 * tail
+                    # Leading head flashes bright white-tinted accent; tail carries accent/palette color
+                    glow = max(head, tail)
+                    canvas_f[i][0] += sr * glow + (255.0 - sr) * 0.48 * head
+                    canvas_f[i][1] += sg * glow + (255.0 - sg) * 0.48 * head
+                    canvas_f[i][2] += sb * glow + (255.0 - sb) * 0.48 * head
 
         return [clamp_rgb(c[0], c[1], c[2]) for c in canvas_f]
