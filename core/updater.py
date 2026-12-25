@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from core.paths import is_frozen
 
@@ -36,6 +36,24 @@ _ALLOWED_DOWNLOAD_PREFIXES = (
     "https://release-assets.githubusercontent.com/",
 )
 _CHUNK_SIZE = 64 * 1024
+_MAX_CHECKSUMS_BYTES = 64 * 1024
+_MAX_INSTALLER_BYTES = 150 * 1024 * 1024
+
+
+class _TrustedRedirectHandler(HTTPRedirectHandler):
+    """Reject HTTP redirects leaving the trusted GitHub HTTPS origins."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_trusted_download_url(newurl):
+            raise RuntimeError(f"Blocked untrusted update redirect: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = build_opener(_TrustedRedirectHandler())
+
+
+def _safe_urlopen(req: Request, timeout: float = 30.0):
+    return _SAFE_OPENER.open(req, timeout=timeout)
 
 
 @dataclass(frozen=True)
@@ -106,7 +124,7 @@ def check_latest_release_with_status(
             "User-Agent": f"LOQ-RGB-Controller/{current_version}",
         },
     )
-    open_fn = opener or urlopen
+    open_fn = opener or _safe_urlopen
     try:
         with open_fn(req, timeout=timeout) as resp:
             raw = resp.read()
@@ -195,11 +213,14 @@ def download_and_verify_installer(
     if not safe_name.lower().endswith("-setup.exe"):
         raise RuntimeError(f"Unexpected installer filename: {info.installer_name!r}")
 
-    open_fn = opener or urlopen
+    open_fn = opener or _safe_urlopen
     headers = {"User-Agent": f"LOQ-RGB-Controller/{info.version}"}
 
     with open_fn(Request(info.checksums_url, headers=headers), timeout=timeout) as resp:
-        sums_text = resp.read().decode("ascii", errors="ignore")
+        raw_sums = resp.read(_MAX_CHECKSUMS_BYTES + 1)
+        if len(raw_sums) > _MAX_CHECKSUMS_BYTES:
+            raise RuntimeError("SHA256SUMS.txt exceeded maximum allowed size.")
+        sums_text = raw_sums.decode("ascii", errors="ignore")
     expected_hash = parse_sha256sums(sums_text, safe_name)
     if not expected_hash:
         raise RuntimeError(f"SHA-256 entry for {safe_name} not found in SHA256SUMS.txt.")
@@ -233,6 +254,8 @@ def download_and_verify_installer(
                     fh.write(chunk)
                     hasher.update(chunk)
                     downloaded += len(chunk)
+                    if downloaded > _MAX_INSTALLER_BYTES:
+                        raise RuntimeError("Downloaded installer exceeded maximum allowed size.")
                     if on_progress is not None and total > 0:
                         pct = min(100, int(downloaded * 100 / total))
                         if pct != last_pct:

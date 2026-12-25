@@ -28,8 +28,15 @@ logger = logging.getLogger(__name__)
 
 SKIP_FILENAMES = {"__init__.py", "base.py", "loader.py"}
 RESERVED_MODE_IDS = {"off"}
-_BLOCKED_PLUGIN_MODULES = frozenset({"os", "subprocess", "socket", "shutil", "ctypes", "sys"})
-_BLOCKED_PLUGIN_CALLS = frozenset({"eval", "exec", "__import__"})
+_BLOCKED_PLUGIN_MODULES = frozenset({
+    "os", "subprocess", "socket", "shutil", "ctypes", "sys",
+    "urllib", "http", "ftplib", "ssl", "winreg", "importlib",
+    "builtins", "pathlib", "tempfile", "pickle", "marshal",
+})
+_BLOCKED_PLUGIN_CALLS = frozenset({
+    "eval", "exec", "__import__", "open", "compile",
+    "getattr", "setattr", "delattr", "globals", "locals",
+})
 
 
 def _audit_external_plugin_ast(py_file: Path) -> str | None:

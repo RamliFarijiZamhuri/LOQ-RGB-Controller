@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import re
 import socket
 import sys
 import threading
@@ -29,16 +30,19 @@ IPC_PORT = 49152
 ERROR_ALREADY_EXISTS = 183
 
 
+_IPC_ARG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def parse_ipc_command(raw: str) -> tuple[str, str] | None:
     """Parse an incoming IPC line into (VERB, ARG) or return None if invalid."""
     text = raw.strip()
-    if not text:
+    if not text or len(text) > 96:
         return None
     if ":" in text:
         verb, arg = text.split(":", 1)
         verb = verb.strip().upper()
         arg = arg.strip()
-        if verb in ("PROFILE", "MODE") and arg:
+        if verb in ("PROFILE", "MODE") and _IPC_ARG_RE.match(arg):
             return verb, arg
         return None
     verb = text.upper()
@@ -187,6 +191,9 @@ class SingleInstanceGuard:
             try:
                 conn.settimeout(0.5)
                 data = conn.recv(128)
+                if len(data) >= 128 and b"\n" not in data:
+                    conn.sendall(b"ERR\n")
+                    continue
                 raw = data.decode("utf-8", errors="ignore")
                 parsed = parse_ipc_command(raw)
                 if parsed is None:

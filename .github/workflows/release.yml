@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -49,6 +49,8 @@ jobs:
     name: Build Windows Installer & Publish Release
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -57,11 +59,14 @@ jobs:
       - name: Resolve release tag and version
         id: meta
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $tag = "${{ inputs.tag_name }}"
-          } else {
-            $tag = "${{ github.ref_name }}"
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG } else { $env:REF_NAME }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag format: $tag"
           }
           $ver = $tag.TrimStart("v")
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -103,16 +108,20 @@ jobs:
 
       - name: Build Windows Installer (Inno Setup 6)
         shell: pwsh
+        env:
+          APP_VER: ${{ steps.meta.outputs.ver }}
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
-          & $iscc "/DMyAppVersion=${{ steps.meta.outputs.ver }}" installer\LOQ-RGB-Setup.iss
+          & $iscc "/DMyAppVersion=$env:APP_VER" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify builds, generate SHA256SUMS.txt & Release Notes
         shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:TAG_NAME
           $setupName = "LOQ-RGB-Controller-$tag-Setup.exe"
           $setupPath = "dist/$setupName"
 
@@ -135,11 +144,11 @@ jobs:
           ### Installation & Upgrade
           - **Install / Upgrade:** Run ``$setupName``. Existing settings in ``%APPDATA%\LOQ-RGB-Controller\config.json`` are preserved automatically.
           - **Windows SmartScreen:** Binaries are unsigned open-source builds; click **More info → Run anyway** or verify with ``SHA256SUMS.txt``.
-          - **Avoid HID Conflicts:** Disable RGB effects in **Lenovo Vantage**, **Windows Dynamic Lighting**, or other HID RGB tools.
+          - **Avoid HID Conflicts:** Completely quit **Legion Space / Lenovo Vantage** (system tray / Task Manager), turn **Windows Dynamic Lighting** off, and avoid other HID RGB tools.
 
           ### Verified Hardware
           - **Directly Tested (4-Zone):** Lenovo LOQ 15IRX9 (``83DV00A8ID``) — Windows 11 Build ``26300``, ``ITE Device(8295)`` (``VID 0x048D / PID 0xC993``).
-          - **Beta (24-Zone LampArray, Not Physically Tested Yet):** Lenovo LOQ Gen 10/11 24-Zone models (``15IRX10``, ``17IRX10``, ``15AHP10``, ``15AHP11``) via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (disable Windows Dynamic Lighting in Settings).
+          - **Beta (24-Zone LampArray, ``15IRX10`` User-Confirmed):** Lenovo LOQ Gen 10/11 24-Zone models (``15IRX10``, ``17IRX10``, ``15AHP10``, ``15AHP11``) via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (quit **Legion Space** completely and disable Windows Dynamic Lighting).
           - **Expected Compatible (4-Zone, Not Physically Tested Yet):** Other Lenovo LOQ / Legion / IdeaPad Gaming 3 4-Zone ITE RGB models using ``VID 0x048D``, ``PID 0xC9xx``, ``Usage Page 0xFF89``, ``Usage 0x00CC``.
 
           ### SHA-256 Checksums
