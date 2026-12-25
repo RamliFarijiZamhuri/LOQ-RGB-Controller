@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+from typing import Any
 
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
 
@@ -19,8 +21,22 @@ class StepLadderMode(BaseMode):
     is_animated = True
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._use_palette: bool = True
+        self._accent_color: RGB = (0, 212, 255)
         self._phase: float = 0.0
         self._color_shift: float = 0.0
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -32,6 +48,10 @@ class StepLadderMode(BaseMode):
         self._phase = (self._phase + ctx.dt * step_rate) % 1.0
         if self._phase < prev:
             self._color_shift = (self._color_shift + 0.18) % 1.0
+
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
 
         # Ping-pong ladder level: 0..1..0 with 8 crisp virtual rungs
         tri = self._phase * 2.0 if self._phase < 0.5 else (1.0 - self._phase) * 2.0
@@ -53,8 +73,11 @@ class StepLadderMode(BaseMode):
             else:
                 intensity = 0.06
 
-            pal_pos = (self._color_shift + (i / max_idx) * 0.65) % 1.0
-            r, g, b = ctx.sample_palette(pal_pos)
+            if use_palette:
+                pal_pos = (self._color_shift + (i / max_idx) * 0.65) % 1.0
+                r, g, b = ctx.sample_palette(pal_pos)
+            else:
+                r, g, b = accent
             canvas.append(clamp_rgb(r * intensity, g * intensity, b * intensity))
 
         return canvas

@@ -92,6 +92,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "heartbeat": True,
         "matrix_pulse": False,
         "dual_clash": True,
+        "step_ladder": True,
     },
     "accent_colors": {
         "pulse_scanner": [0, 230, 255],
@@ -99,6 +100,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "heartbeat": [255, 35, 95],
         "matrix_pulse": [0, 255, 85],
         "dual_clash": [0, 210, 255],
+        "step_ladder": [0, 212, 255],
     },
     "dual_clash_right_color": [255, 40, 180],
     "dual_clash_sync_both": False,

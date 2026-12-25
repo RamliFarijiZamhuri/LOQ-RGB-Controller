@@ -1408,7 +1408,7 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
-        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash")
+        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1721,7 +1721,7 @@ class MainWindow(QMainWindow):
             enabled = use_pal
             hint = "" if enabled else "(Custom)"
             tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom Accent color)"
-        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash"):
+        elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder"):
             aup = self.config.get("accent_use_palette", {})
             use_pal = bool(aup.get(mid, mid != "matrix_pulse")) if isinstance(aup, dict) else (mid != "matrix_pulse")
             enabled = use_pal
