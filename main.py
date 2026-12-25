@@ -1028,14 +1028,12 @@ class MainWindow(QMainWindow):
 
         preset_row = QHBoxLayout()
         preset_row.setSpacing(6)
-        self._accent_preset_buttons: list[QPushButton] = []
         for preset_name in STATIC_PRESETS:
             pbtn = QPushButton(preset_name)
             pbtn.setObjectName("SmallPill")
             pbtn.setFixedHeight(28)
             pbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             pbtn.clicked.connect(lambda _c=False, name=preset_name: self._apply_accent_preset(name))
-            self._accent_preset_buttons.append(pbtn)
             preset_row.addWidget(pbtn)
         preset_row.addStretch(1)
         lay.addLayout(preset_row)
@@ -1723,28 +1721,12 @@ class MainWindow(QMainWindow):
             enabled = use_pal
             hint = "" if enabled else "(Custom)"
             tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom Accent color)"
-            if hasattr(self, "btn_reactive_color"):
-                self.btn_reactive_color.setEnabled(not use_pal)
-                self.btn_reactive_color.setToolTip(
-                    "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
-                )
         elif mid in ("pulse_scanner", "breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder"):
             aup = self.config.get("accent_use_palette", {})
             use_pal = bool(aup.get(mid, mid != "matrix_pulse")) if isinstance(aup, dict) else (mid != "matrix_pulse")
             enabled = use_pal
             hint = "" if enabled else "(Custom)"
             tip = "Click to switch active color palette" if enabled else "Palette toggle is off (using custom color)"
-            custom_on = not use_pal
-            if mid == "pulse_scanner" and hasattr(self, "btn_pulse_accent"):
-                self.btn_pulse_accent.setEnabled(custom_on)
-                self.btn_pulse_accent.setToolTip(
-                    "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
-                )
-            elif hasattr(self, "btn_mode_accent"):
-                self.btn_mode_accent.setEnabled(custom_on)
-                self.btn_dual_right_accent.setEnabled(custom_on)
-                for pbtn in getattr(self, "_accent_preset_buttons", ()):
-                    pbtn.setEnabled(custom_on)
         else:
             enabled = bool(mode.supports_palette)
             hint = "" if enabled else "(Auto)"

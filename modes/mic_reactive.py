@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+from typing import Any
 
 from core.audio_meter import AudioPeakMeter
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb
@@ -22,9 +24,23 @@ class MicReactiveMode(BaseMode):
 
     def __init__(self, meter: AudioPeakMeter | None = None) -> None:
         self._meter = meter or AudioPeakMeter(flow="capture")
+        self._lock = threading.Lock()
+        self._use_palette: bool = True
+        self._accent_color: RGB = (0, 255, 160)
         self._env: float = 0.0
         self._phase: float = 0.0
         self._status: str = "Listening to microphone…"
+
+    def configure(self, settings: dict[str, Any]) -> None:
+        aup = settings.get("accent_use_palette")
+        ac = settings.get("accent_colors")
+        with self._lock:
+            if isinstance(aup, dict) and self.mode_id in aup:
+                self._use_palette = bool(aup[self.mode_id])
+            if isinstance(ac, dict):
+                col = ac.get(self.mode_id)
+                if isinstance(col, (list, tuple)) and len(col) == 3:
+                    self._accent_color = clamp_rgb(col[0], col[1], col[2])
 
     def on_activate(self) -> None:
         self._env = 0.0
@@ -50,6 +66,10 @@ class MicReactiveMode(BaseMode):
         self._env += (gated - self._env) * (attack if gated > self._env else decay)
         self._phase = (self._phase + ctx.dt * (0.04 + self._env * 0.30)) % 1.0
 
+        with self._lock:
+            use_palette = self._use_palette
+            accent = self._accent_color
+
         center = (VIRTUAL_ZONE_COUNT - 1) / 2.0
         canvas: list[RGB] = []
         for i in range(VIRTUAL_ZONE_COUNT):
@@ -62,8 +82,11 @@ class MicReactiveMode(BaseMode):
             else:
                 intensity = 0.03
 
-            pal_pos = (self._phase + dist * 0.45) % 1.0
-            r, g, b = ctx.sample_palette(pal_pos)
+            if use_palette:
+                pal_pos = (self._phase + dist * 0.45) % 1.0
+                r, g, b = ctx.sample_palette(pal_pos)
+            else:
+                r, g, b = accent
             canvas.append(clamp_rgb(r * intensity, g * intensity, b * intensity))
 
         return canvas
