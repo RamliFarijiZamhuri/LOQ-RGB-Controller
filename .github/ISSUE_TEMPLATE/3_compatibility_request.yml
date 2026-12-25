@@ -6,22 +6,43 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### Before submitting
-        - Disable RGB effects in **Lenovo Vantage / Legion Space** and any other RGB tools.
-        - On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** **Off** (`Settings → Personalization → Dynamic Lighting`).
-        - White-only or non-backlit keyboards are hardware-limited and cannot be controlled as RGB.
+        > [!IMPORTANT]
+        > **Before submitting**
+        > - **Completely quit Legion Space / Lenovo Vantage** from the system tray / Task Manager (closing the window alone may leave it holding the keyboard RGB).
+        > - On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** **Off** (`Settings → Personalization → Dynamic Lighting`).
+        > - White-only or non-backlit keyboards are hardware-limited and cannot be controlled as RGB.
 
-  - type: textarea
-    id: diagnose_output
+  - type: input
+    id: laptop_model
     attributes:
-      label: "Diagnostic Output (`--diagnose`)"
-      description: "Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` (shows VID/PID, Usage Page, and Usage)."
-      placeholder: |
-        LOQ RGB Controller Diagnostic Report (v2.0.0)
-        System : ...
-        Detected ITE HID Interfaces (VID 0x048D):
-          - ...
-      render: text
+      label: Laptop Model
+      description: Include your exact Lenovo model and MTM if known.
+      placeholder: Lenovo LOQ 15IRX10 (83JE...)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: keyboard_type
+    attributes:
+      label: Keyboard RGB Type
+      options:
+        - Unknown
+        - 4-Zone RGB
+        - 24-Zone RGB
+        - 1-Zone RGB
+        - Per-Key RGB
+    validations:
+      required: true
+
+  - type: dropdown
+    id: result
+    attributes:
+      label: Current Status
+      options:
+        - Not detected / fails to connect
+        - Works partially (minor issues)
+        - Works completely
+        - Requesting support (not tested yet)
     validations:
       required: true
 
@@ -43,37 +64,17 @@ body:
     validations:
       required: true
 
-  - type: input
-    id: laptop_model
+  - type: textarea
+    id: diagnose_output
     attributes:
-      label: Laptop Model
-      description: Include your exact Lenovo model and MTM if known.
-      placeholder: Lenovo LOQ 15IRX10 (83JE...)
-    validations:
-      required: true
-
-  - type: dropdown
-    id: keyboard_type
-    attributes:
-      label: Keyboard RGB Type
-      options:
-        - 4-Zone RGB
-        - 24-Zone RGB
-        - 1-Zone RGB
-        - Per-Key RGB
-        - Unknown
-    validations:
-      required: true
-
-  - type: dropdown
-    id: result
-    attributes:
-      label: Current Status
-      options:
-        - Works completely
-        - Works partially (minor issues)
-        - Not detected / fails to connect
-        - Requesting support (not tested yet)
+      label: "Diagnostic Output (`--diagnose`)"
+      description: "Run `\"C:\\Program Files\\LOQ RGB Controller\\LOQ-RGB-Controller.exe\" --diagnose` and paste the actual contents of `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` (do not paste placeholders)."
+      placeholder: |
+        LOQ RGB Controller Diagnostic Report (v2.0.0)
+        System : ...
+        Detected HID Interfaces:
+          - ...
+      render: text
     validations:
       required: true
 
@@ -94,7 +95,9 @@ body:
       options:
         - label: My laptop has an RGB keyboard (not white-only backlight).
           required: true
-        - label: Windows Dynamic Lighting is turned Off (required for 24-Zone).
+        - label: "Lenovo Vantage / Legion Space is fully quit (not running in system tray / Task Manager)."
           required: false
-        - label: Lenovo Vantage / Legion Space can control my keyboard normally.
+        - label: "Windows Dynamic Lighting is turned Off (required for 24-Zone)."
+          required: false
+        - label: "Lenovo Vantage / Legion Space can control my keyboard normally."
           required: false

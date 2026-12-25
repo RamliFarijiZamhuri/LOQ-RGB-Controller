@@ -88,9 +88,9 @@ body:
       label: Acknowledgments
       description: "Please confirm the following before submitting:"
       options:
-        - label: RGB effects in Lenovo Vantage / Legion Space are disabled.
+        - label: "Lenovo Vantage / Legion Space is fully quit (system tray / Task Manager)."
           required: false
-        - label: Windows Dynamic Lighting is turned Off (required for 24-Zone).
+        - label: "Windows Dynamic Lighting is turned Off (required for 24-Zone)."
           required: false
-        - label: No other RGB HID tool (OpenRGB, LLT RGB, L5P-Keyboard-RGB) is running.
+        - label: "No other RGB HID tool (OpenRGB, LLT RGB, L5P-Keyboard-RGB) is running."
           required: false
