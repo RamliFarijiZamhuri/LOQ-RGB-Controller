@@ -572,7 +572,8 @@ class MainWindow(QMainWindow):
         self.options_stack.addWidget(self._build_aurora_options_page())     # 4: aurora_rain
         self.options_stack.addWidget(self._build_ambilight_options_page())  # 5: screen_ambilight
         self.options_stack.addWidget(self._build_generic_options_page())    # 6: generic / others
-        self.options_stack.addWidget(self._build_accent_options_page())     # 7: custom accent modes
+        self.options_stack.addWidget(self._build_accent_options_page())         # 7: dual_clash / audio_visualizer
+        self.options_stack.addWidget(self._build_single_accent_page())          # 8: single-color accent modes
         opt_lay.addWidget(self.options_stack)
         lay.addWidget(self.options_strip)
 
@@ -1079,8 +1080,35 @@ class MainWindow(QMainWindow):
         preset_row.addStretch(1)
         lay.addLayout(preset_row)
 
-        self._active_accent_mode_id = "breathing_glow"
+        self._active_accent_mode_id = "dual_clash"
         self._refresh_accent_page_swatches(self._active_accent_mode_id)
+        return page
+
+    def _build_single_accent_page(self) -> QWidget:
+        """Compact single-row bar matching Ripple Type: [Palette toggle] ... [Accent pill]."""
+        page = QWidget()
+        lay = QHBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+
+        self.chk_single_palette = AnimatedToggleSwitch("Palette", checked=True)
+        self.chk_single_palette.setFixedWidth(104)
+        self.chk_single_palette.setToolTip("On = cycle active color palette; Off = use custom Accent color")
+        self.chk_single_palette.toggled.connect(
+            lambda c: self._on_mode_accent_toggle(self._active_accent_mode_id, c)
+        )
+        lay.addWidget(self.chk_single_palette)
+
+        lay.addStretch(1)
+
+        self.btn_single_accent = QPushButton("Accent")
+        self.btn_single_accent.setObjectName("SmallPill")
+        self.btn_single_accent.setFixedHeight(28)
+        self.btn_single_accent.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_single_accent.clicked.connect(
+            lambda: self._pick_mode_accent_color(self._active_accent_mode_id)
+        )
+        lay.addWidget(self.btn_single_accent)
         return page
 
     def _build_aurora_options_page(self) -> QWidget:
@@ -1449,7 +1477,8 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
-        accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "dual_clash", "step_ladder", "audio_visualizer")
+        single_accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder")
+        multi_accent_modes = ("dual_clash", "audio_visualizer")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1457,10 +1486,19 @@ class MainWindow(QMainWindow):
             "pulse_scanner": 3,
             "aurora_rain": 4,
             "screen_ambilight": 5,
-            **{mid: 7 for mid in accent_modes},
+            **{mid: 7 for mid in multi_accent_modes},
+            **{mid: 8 for mid in single_accent_modes},
         }
-        if mode_id in accent_modes:
+        if mode_id in multi_accent_modes:
             self._sync_accent_options_page(mode_id)
+        elif mode_id in single_accent_modes:
+            self._active_accent_mode_id = mode_id
+            aup = self.config.get("accent_use_palette", {})
+            use_pal = bool(aup.get(mode_id, mode_id != "matrix_pulse")) if isinstance(aup, dict) else (mode_id != "matrix_pulse")
+            self.chk_single_palette.blockSignals(True)
+            self.chk_single_palette.setChecked(use_pal)
+            self.chk_single_palette.blockSignals(False)
+            self._refresh_mode_accent_button(self.btn_single_accent, mode_id)
         elif mode_id == "pulse_scanner" and hasattr(self, "btn_pulse_accent"):
             aup = self.config.get("accent_use_palette", {})
             self.chk_pulse_palette.blockSignals(True)
@@ -1815,6 +1853,11 @@ class MainWindow(QMainWindow):
                 self.btn_pulse_accent.setToolTip(
                     "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
                 )
+            elif mid in ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder") and hasattr(self, "btn_single_accent"):
+                self.btn_single_accent.setEnabled(custom_on)
+                self.btn_single_accent.setToolTip(
+                    "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
+                )
             elif hasattr(self, "btn_mode_accent"):
                 self.btn_mode_accent.setEnabled(custom_on)
                 self.btn_dual_right_accent.setEnabled(custom_on)
@@ -1850,6 +1893,11 @@ class MainWindow(QMainWindow):
             self.chk_pulse_palette.setChecked(False)
             self.chk_pulse_palette.blockSignals(False)
             self._refresh_mode_accent_button(self.btn_pulse_accent, mode_id)
+        elif mode_id in ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder"):
+            self.chk_single_palette.blockSignals(True)
+            self.chk_single_palette.setChecked(False)
+            self.chk_single_palette.blockSignals(False)
+            self._refresh_mode_accent_button(self.btn_single_accent, mode_id)
         else:
             self.chk_mode_accent_palette.blockSignals(True)
             self.chk_mode_accent_palette.setChecked(False)
@@ -1945,11 +1993,19 @@ class MainWindow(QMainWindow):
             return
         ac = self.config.get("accent_colors", {})
         left_rgb = ac.get(mode_id, [0, 230, 255]) if isinstance(ac, dict) else [0, 230, 255]
-        label = "Left Orb" if mode_id == "dual_clash" else "Accent Color"
-        self._style_swatch_button(self.btn_mode_accent, left_rgb, label)
         if mode_id == "dual_clash":
+            self.btn_mode_accent.setMinimumWidth(0)
+            self.btn_mode_accent.setMaximumWidth(16777215)
+            self._style_swatch_button(self.btn_mode_accent, left_rgb, "Left Orb")
             right_rgb = self.config.get("dual_clash_right_color", [255, 40, 180])
             self._style_swatch_button(self.btn_dual_right_accent, right_rgb, "Right Orb")
+        else:
+            # Single-color modes use a compact "Accent" pill (matching Ripple Type & Pulse & Scanner)
+            self.btn_mode_accent.setFixedWidth(92)
+            self.btn_mode_accent.setText("Accent")
+            r, g, b = int(left_rgb[0]), int(left_rgb[1]), int(left_rgb[2])
+            self.btn_mode_accent.setToolTip(f"Accent: #{r:02X}{g:02X}{b:02X} (click to pick color)")
+            self._style_swatch_button(self.btn_mode_accent, left_rgb, label=None, pad_x=12, weight=600)
 
     def _style_swatch_button(
         self,
