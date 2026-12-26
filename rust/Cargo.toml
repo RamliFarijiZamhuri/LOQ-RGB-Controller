@@ -1,0 +1,20 @@
+[package]
+name = "loq-rgb-controller"
+version = "2.3.0-dev"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Lightweight native Windows controller for Lenovo LOQ 4-Zone & 24-Zone RGB keyboards"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[dependencies]
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
