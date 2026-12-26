@@ -120,6 +120,8 @@ jobs:
         shell: pwsh
         env:
           TAG_NAME: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           $tag = $env:TAG_NAME
           $setupName = "LOQ-RGB-Controller-$tag-Setup.exe"
@@ -133,6 +135,24 @@ jobs:
           $checksumBlock = "$hash  $setupName"
           $checksumBlock | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ASCII
 
+          $resolvedBlock = ""
+          try {
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
+            $since = ""
+            try {
+              $prev = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:REPO/releases/latest" -Headers $headers -TimeoutSec 10
+              if ($prev.published_at) { $since = "&since=$($prev.published_at)" }
+            } catch {}
+            $issues = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:REPO/issues?state=closed&per_page=50$since" -Headers $headers -TimeoutSec 10
+            $done = $issues | Where-Object { -not $_.pull_request -and $_.state_reason -eq "completed" }
+            if ($done) {
+              $lines = $done | ForEach-Object { "- $($_.title) (#$($_.number))" }
+              $resolvedBlock = "`n### Resolved Issues`n" + ($lines -join "`n") + "`n"
+            }
+          } catch {
+            Write-Host "Skipping resolved issues section: $_"
+          }
+
           $notes = @"
           ## Downloads ($tag)
 
@@ -140,7 +160,7 @@ jobs:
           | :--- | :--- | :--- |
           | ``$setupName`` | **Windows Installer** | Per-user installer (no Admin required). Supports 1-click in-app auto-update, automatically closes older instances on upgrade, preserves ``config.json``, creates Start Menu shortcut & Windows Uninstaller. |
           | ``SHA256SUMS.txt`` | Checksums | Official SHA-256 hash used by the auto-updater and for manual integrity verification. |
-
+          $resolvedBlock
           ### Installation & Upgrade
           - **Install / Upgrade:** Run ``$setupName``. Existing settings in ``%APPDATA%\LOQ-RGB-Controller\config.json`` are preserved automatically.
           - **Windows SmartScreen:** Binaries are unsigned open-source builds; click **More info → Run anyway** or verify with ``SHA256SUMS.txt``.
