@@ -74,6 +74,7 @@ component SlidingSegBar inherits Rectangle {
     in property <[string]> labels;
     in property <int> selected-index: 0;
     in property <bool> last-is-danger: false;
+    in property <bool> brightness-mode: false;
     in property <bool> use-mono: false;
     in property <length> bar-height: 36px;
     callback selected(int);
@@ -83,6 +84,9 @@ component SlidingSegBar inherits Rectangle {
     private property <length> inner-w: max(1px, self.width - pad * 2);
     private property <length> seg-w: inner-w / count;
     private property <bool> active-danger: last-is-danger && selected-index == count - 1;
+    private property <color> pill-bg: active-danger ? #E5484D
+        : brightness-mode ? (selected-index == 0 ? #5E6470 : selected-index == 1 ? #9198A6 : selected-index == 2 ? #C4C9D4 : #ECEEF2)
+        : #ECEEF2;
 
     height: bar-height;
     border-radius: 8px;
@@ -90,16 +94,32 @@ component SlidingSegBar inherits Rectangle {
     border-width: 1px;
     border-color: #EEF0F414;
 
+    // Subtle brightness halo behind active pill when brightness-mode is enabled
+    if brightness-mode: Rectangle {
+        x: pad + selected-index * seg-w - 1px;
+        y: pad - 1px;
+        width: seg-w + 2px;
+        height: parent.height - pad * 2 + 2px;
+        border-radius: 7px;
+        background: transparent;
+        border-width: 2px;
+        border-color: #ECEEF2;
+        opacity: selected-index == 0 ? 0.04 : selected-index == 1 ? 0.12 : selected-index == 2 ? 0.22 : 0.36;
+
+        animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+
     Rectangle {
         x: pad + selected-index * seg-w;
         y: pad;
         width: seg-w;
         height: parent.height - pad * 2;
         border-radius: 6px;
-        background: active-danger ? #E5484D : #ECEEF2;
+        background: pill-bg;
 
         animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-        animate background { duration: 120ms; easing: ease-out; }
+        animate background { duration: 160ms; easing: ease-out; }
     }
 
     for lbl[idx] in labels: Rectangle {
@@ -116,7 +136,7 @@ component SlidingSegBar inherits Rectangle {
         Text {
             text: lbl;
             color: is-sel
-                ? ((last-is-danger && idx == count - 1) ? #FFFFFF : #131417)
+                ? ((last-is-danger && idx == count - 1) || (brightness-mode && idx == 0) ? #FFFFFF : #131417)
                 : (seg-ta.has-hover ? #EEF0F4 : #A1A6B2);
             font-family: use-mono ? "Consolas" : "Montserrat";
             font-size: 12px;
@@ -590,6 +610,7 @@ component ModeCard inherits Rectangle {
     in property <ModeItem> item;
     in property <[color]> live-zones: [#3B82F6, #3B82F6, #3B82F6, #3B82F6];
     in property <color> live-accent: #3B82F6;
+    in property <float> brightness-scale: 1.0;
     callback select-mode(string);
     callback toggle-fav(string);
 
@@ -640,7 +661,7 @@ component ModeCard inherits Rectangle {
         animate opacity { duration: 160ms; easing: ease-out; }
     }
 
-    // Bottom 2px live 4-zone RGB hairline strip
+    // Bottom 2px live 4-zone RGB hairline strip (scales with brightness 25%..100%)
     Rectangle {
         x: 1px;
         y: parent.height - 3px;
@@ -648,7 +669,7 @@ component ModeCard inherits Rectangle {
         height: 2px;
         border-radius: 1px;
         background: @linear-gradient(90deg, live-zones[0] 0%, live-zones[1] 33%, live-zones[2] 67%, live-zones[3] 100%);
-        opacity: item.active ? 0.78 : (ta.has-hover ? 0.30 : 0.0);
+        opacity: item.active ? (0.78 * brightness-scale) : (ta.has-hover ? (0.30 * brightness-scale) : 0.0);
         animate opacity { duration: 160ms; easing: ease-out; }
     }
 
@@ -1176,6 +1197,7 @@ component KeycapRow inherits HorizontalLayout {
     in property <[float]> ratios;
     in property <color> legend-color;
     in property <bool> is-lit;
+    in property <float> brightness-scale: 1.0;
     spacing: 2px;
 
     for r in ratios: Rectangle {
@@ -1197,7 +1219,8 @@ component KeycapRow inherits HorizontalLayout {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: legend-color;
-            opacity: 0.78;
+            opacity: 0.78 * brightness-scale;
+            animate opacity { duration: 160ms; easing: ease-out; }
         }
     }
 }
@@ -1207,6 +1230,7 @@ component LoqDeckPreview inherits Rectangle {
     in property <[color]> virtual-zones;
     in property <[color]> zone-colors;
     in property <color> border-tint: #EEF0F426;
+    in property <float> brightness-scale: 1.0;
     in property <float> sweep-pos: -1.0;
     in property <bool> is-off: false;
     in property <bool> interactive: false;
@@ -1228,7 +1252,7 @@ component LoqDeckPreview inherits Rectangle {
         background: @linear-gradient(90deg, transparent 0%, #EEF0F426 50%, transparent 100%);
     }
 
-    // 1. Clean 24-Zone virtual LED strip inset along top edge
+    // 1. Clean 24-Zone virtual LED strip inset along top edge (scales smoothly with brightness)
     HorizontalLayout {
         x: 12px;
         y: 8px;
@@ -1240,6 +1264,8 @@ component LoqDeckPreview inherits Rectangle {
             horizontal-stretch: 1;
             border-radius: 1.5px;
             background: is-off ? #24262D : c;
+            opacity: is-off ? 1.0 : brightness-scale;
+            animate opacity { duration: 160ms; easing: ease-out; }
         }
     }
 
@@ -1255,17 +1281,23 @@ component LoqDeckPreview inherits Rectangle {
         z1 := Rectangle {
             horizontal-stretch: 0.26;
             border-radius: 5px;
-            background: is-off ? #0E0F12 : zone-colors[0];
+            background: #0E0F12;
             border-width: interactive && z1-ta.has-hover ? 1.5px : 0px;
             border-color: #ECEEF2;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[0];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
             VerticalLayout {
                 padding: 2px;
                 spacing: 2px;
-                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.4, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.6, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.08; ratios: [1.3, 1.0, 1.0, 1.7];      legend-color: zone-colors[0]; is-lit: !is-off; }
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.4, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.6, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.3, 1.0, 1.0, 1.7];      legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
             z1-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(0); } }
         }
@@ -1274,17 +1306,23 @@ component LoqDeckPreview inherits Rectangle {
         z2 := Rectangle {
             horizontal-stretch: 0.27;
             border-radius: 5px;
-            background: is-off ? #0E0F12 : zone-colors[1];
+            background: #0E0F12;
             border-width: interactive && z2-ta.has-hover ? 1.5px : 0px;
             border-color: #ECEEF2;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[1];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
             VerticalLayout {
                 padding: 2px;
                 spacing: 2px;
-                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.08; ratios: [4.2, 1.0];                legend-color: zone-colors[1]; is-lit: !is-off; }
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [4.2, 1.0];                legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
             z2-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(1); } }
         }
@@ -1293,17 +1331,23 @@ component LoqDeckPreview inherits Rectangle {
         z3 := Rectangle {
             horizontal-stretch: 0.25;
             border-radius: 5px;
-            background: is-off ? #0E0F12 : zone-colors[2];
+            background: #0E0F12;
             border-width: interactive && z3-ta.has-hover ? 1.5px : 0px;
             border-color: #ECEEF2;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[2];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
             VerticalLayout {
                 padding: 2px;
                 spacing: 2px;
-                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[2]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.5];      legend-color: zone-colors[2]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.8];      legend-color: zone-colors[2]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; }
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.5];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.8];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
             z3-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(2); } }
         }
@@ -1312,17 +1356,23 @@ component LoqDeckPreview inherits Rectangle {
         z4 := Rectangle {
             horizontal-stretch: 0.22;
             border-radius: 5px;
-            background: is-off ? #0E0F12 : zone-colors[3];
+            background: #0E0F12;
             border-width: interactive && z4-ta.has-hover ? 1.5px : 0px;
             border-color: #ECEEF2;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[3];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
             VerticalLayout {
                 padding: 2px;
                 spacing: 2px;
-                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; }
-                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; }
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
             z4-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(3); } }
         }
@@ -1462,6 +1512,8 @@ export component MainWindow inherits Window {
     // Matches Python responsive breakpoint: 2 columns compact, 3 columns wide/maximized
     in-out property <bool> is-wide: false;
     changed width => { root.is-wide = self.width >= 1160px; }
+    // Hardware brightness scale matching drivers/base.rs (1=25%, 2=50%, 3=75%, 4=100%)
+    private property <float> brightness-scale: clamp(brightness, 1, 4) * 0.25;
 
     VerticalLayout {
         spacing: 0px;
@@ -1491,7 +1543,8 @@ export component MainWindow inherits Window {
                     live-4zones[3] 84%,
                     transparent 100%
                 );
-                opacity: 0.62;
+                opacity: 0.62 * brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
             }
 
             HorizontalLayout {
@@ -1520,6 +1573,8 @@ export component MainWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             border-radius: 1.5px;
                             background: is-off ? #333640 : z;
+                            opacity: is-off ? 1.0 : brightness-scale;
+                            animate opacity { duration: 160ms; easing: ease-out; }
                         }
                     }
                 }
@@ -1721,6 +1776,7 @@ export component MainWindow inherits Window {
                                                 item: row.left;
                                                 live-zones: live-4zones;
                                                 live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
                                                 select-mode(id) => { root.mode-selected(id); }
                                                 toggle-fav(id) => { root.mode-fav-toggled(id); }
                                             }
@@ -1729,6 +1785,7 @@ export component MainWindow inherits Window {
                                                 item: row.right;
                                                 live-zones: live-4zones;
                                                 live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
                                                 select-mode(id) => { root.mode-selected(id); }
                                                 toggle-fav(id) => { root.mode-fav-toggled(id); }
                                             }
@@ -1749,6 +1806,7 @@ export component MainWindow inherits Window {
                                                 item: row.a;
                                                 live-zones: live-4zones;
                                                 live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
                                                 select-mode(id) => { root.mode-selected(id); }
                                                 toggle-fav(id) => { root.mode-fav-toggled(id); }
                                             }
@@ -1757,6 +1815,7 @@ export component MainWindow inherits Window {
                                                 item: row.b;
                                                 live-zones: live-4zones;
                                                 live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
                                                 select-mode(id) => { root.mode-selected(id); }
                                                 toggle-fav(id) => { root.mode-fav-toggled(id); }
                                             }
@@ -1770,6 +1829,7 @@ export component MainWindow inherits Window {
                                                 item: row.c;
                                                 live-zones: live-4zones;
                                                 live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
                                                 select-mode(id) => { root.mode-selected(id); }
                                                 toggle-fav(id) => { root.mode-fav-toggled(id); }
                                             }
@@ -2103,6 +2163,7 @@ export component MainWindow inherits Window {
                             virtual-zones: preview-zones;
                             zone-colors: live-4zones;
                             border-tint: deck-border-tint;
+                            brightness-scale: brightness-scale;
                             sweep-pos: deck-sweep-pos;
                             is-off: is-off;
                             interactive: active-mode == "static";
@@ -2138,6 +2199,7 @@ export component MainWindow inherits Window {
                             }
                             SlidingSegBar {
                                 bar-height: 30px;
+                                brightness-mode: true;
                                 use-mono: true;
                                 labels: ["1", "2", "3", "4"];
                                 selected-index: clamp(brightness - 1, 0, 3);
