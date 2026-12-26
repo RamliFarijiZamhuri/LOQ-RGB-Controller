@@ -1,12 +1,19 @@
 mod ambilight;
 mod audio;
+mod autostart;
+mod config;
 mod diagnose;
 mod drivers;
 mod engine;
+mod hotkeys;
+mod ipc;
 mod log;
 mod modes;
 mod palettes;
+mod power;
+mod raw_input;
 mod sysmon;
+mod updater;
 
 use drivers::transport::HidApiTransport;
 use drivers::DriverManager;
@@ -395,5 +402,142 @@ mod tests {
         }
         wpm.on_key_down(0x10); // Shift ignored
         assert!(matches!(wpm.render(&ctx), ModeOutput::Zones24(_)));
+    }
+
+    #[test]
+    fn config_preserves_unknown_python_fields_and_migrates_safely() {
+        let dir = std::env::temp_dir().join(format!("loq-cfg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+
+        // Real-style Python v2.1.0 JSON with extra fields and legacy mode id
+        let input = r#"{
+            "config_version": 2,
+            "active_mode": "reactive_typing",
+            "brightness": 99,
+            "palette": "InvalidPalette",
+            "profiles": { "profile_1": { "mode": "smooth_wave" } },
+            "audio_sync_all": true
+        }"#;
+        std::fs::write(&path, input).unwrap();
+        let loaded = crate::config::AppConfig::load_from(&path);
+        assert_eq!(loaded.config_version, crate::config::CURRENT_CONFIG_VERSION);
+        assert_eq!(loaded.active_mode, "ripple_type");
+        assert_eq!(loaded.brightness, 4);
+        assert_eq!(loaded.palette, "Cyberpunk");
+        assert!(loaded.extra.contains_key("profiles"));
+        assert!(loaded.extra.contains_key("audio_sync_all"));
+        assert!(dir.join("config.json.bak").exists());
+
+        // Round-trip preserves Python fields verbatim
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("audio_sync_all"));
+        assert!(saved.contains("profile_1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ipc_autostart_power_and_raw_input_guards() {
+        use crate::autostart::{apply_autostart, AutostartOps};
+        use crate::ipc::parse_ipc_command;
+        use crate::power::{
+            is_resume_event, is_sleep_gap, PBT_APMRESUMEAUTOMATIC, WM_POWERBROADCAST,
+        };
+        use crate::raw_input::is_internal_keyboard_path;
+
+        assert_eq!(
+            parse_ipc_command("mode:smooth_wave"),
+            Some(("MODE".into(), "smooth_wave".into()))
+        );
+        assert_eq!(parse_ipc_command("show"), Some(("SHOW".into(), "".into())));
+        assert_eq!(parse_ipc_command("mode:../../evil"), None);
+        assert_eq!(parse_ipc_command("exec:calc"), None);
+
+        assert!(is_resume_event(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC));
+        assert!(is_sleep_gap(std::time::Duration::from_millis(1200)));
+        assert!(!is_sleep_gap(std::time::Duration::from_millis(50)));
+
+        assert!(is_internal_keyboard_path(r"\\?\ACPI#MSFT0001#4&123#{guid}"));
+        assert!(is_internal_keyboard_path(
+            r"\\?\HID#VID_048D&PID_C993#{guid}"
+        ));
+        assert!(!is_internal_keyboard_path(
+            r"\\?\HID#VID_1A2C&PID_0001#{guid}"
+        ));
+        assert!(!is_internal_keyboard_path(""));
+
+        struct MockAuto {
+            fail_task: bool,
+            task: bool,
+            reg: bool,
+        }
+        impl AutostartOps for MockAuto {
+            fn set_task(&mut self, en: bool, _e: &str, _a: &str) -> Result<(), String> {
+                if en && self.fail_task {
+                    return Err("denied".into());
+                }
+                self.task = en;
+                Ok(())
+            }
+            fn set_registry(&mut self, en: bool, _c: &str) -> Result<(), String> {
+                self.reg = en;
+                Ok(())
+            }
+            fn is_task_enabled(&self) -> bool {
+                self.task
+            }
+            fn is_registry_enabled(&self) -> bool {
+                self.reg
+            }
+        }
+        let exe = std::path::Path::new(r"C:\App\LOQ-RGB-Controller.exe");
+        let mut ops = MockAuto {
+            fail_task: false,
+            task: false,
+            reg: true,
+        };
+        assert_eq!(
+            apply_autostart(&mut ops, true, exe).unwrap(),
+            "task_scheduler"
+        );
+        assert!(ops.task && !ops.reg); // legacy Run entry cleaned up
+        let mut fb = MockAuto {
+            fail_task: true,
+            task: false,
+            reg: false,
+        };
+        assert_eq!(
+            apply_autostart(&mut fb, true, exe).unwrap(),
+            "registry_fallback"
+        );
+        assert!(!fb.task && fb.reg);
+        assert_eq!(apply_autostart(&mut fb, false, exe).unwrap(), "disabled");
+        assert!(!fb.task && !fb.reg);
+    }
+
+    #[test]
+    fn updater_semver_sums_and_security_checks() {
+        use crate::updater::{
+            constant_time_eq, is_newer_version, is_trusted_download_url, parse_sha256sums,
+            sha256_hex, verify_signature_soft_fail, SignatureStatus,
+        };
+        assert!(is_newer_version("v2.1.0", "v2.3.0"));
+        assert!(is_newer_version("v2.3.0-dev", "v2.3.0"));
+        assert!(!is_newer_version("v2.3.0", "v2.1.0"));
+        assert!(is_trusted_download_url(
+            "https://github.com/org/repo/releases/x"
+        ));
+        assert!(!is_trusted_download_url("https://evil.example/Setup.exe"));
+
+        let digest = sha256_hex(b"loq-installer");
+        let sums = format!("{digest}  LOQ-RGB-Controller-v2.3.0-Setup.exe\n");
+        let got = parse_sha256sums(&sums, "LOQ-RGB-Controller-v2.3.0-Setup.exe").unwrap();
+        assert!(constant_time_eq(&got, &digest));
+        assert!(!constant_time_eq(&got, &"0".repeat(64)));
+        assert_eq!(
+            verify_signature_soft_fail(b"x", None),
+            SignatureStatus::NotConfigured
+        );
     }
 }
