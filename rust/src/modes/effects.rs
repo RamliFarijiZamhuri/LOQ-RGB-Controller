@@ -40,6 +40,9 @@ impl RgbMode for AuroraRainMode {
     fn name(&self) -> &'static str {
         "Aurora & Rain"
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.raindrop = s.aurora_raindrop;
+    }
     fn on_activate(&mut self) {
         self.time = 0.0;
         self.drops.clear();
@@ -451,6 +454,10 @@ impl RgbMode for MatrixPulseMode {
     fn name(&self) -> &'static str {
         "Matrix Pulse"
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("matrix_pulse", false);
+        self.accent_color = s.accent_for("matrix_pulse", (0, 255, 85));
+    }
     fn on_activate(&mut self) {
         self.time = 0.0;
         self.spawn_accum = 0.0;
@@ -819,6 +826,11 @@ impl RgbMode for PulseScannerMode {
     }
     fn name(&self) -> &'static str {
         "Pulse & Scanner"
+    }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.cylon = s.pulse_cylon;
+        self.use_palette = s.use_palette_for("pulse_scanner", true);
+        self.accent_color = s.accent_for("pulse_scanner", (0, 230, 255));
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;

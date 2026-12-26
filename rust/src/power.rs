@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Power broadcast & sleep/wake gap helpers for automatic HID reconnection.
 
 use std::time::Duration;

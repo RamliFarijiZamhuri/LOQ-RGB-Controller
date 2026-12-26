@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Windows Raw Input internal keyboard filter (`\ACPI#` and `VID_048D` only).
 //! External USB / Bluetooth keyboards and injected events (`hDevice == 0`) are ignored.
 

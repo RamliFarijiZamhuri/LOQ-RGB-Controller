@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Single-instance guard using Windows Named Mutex + Named Pipe IPC (replaces TCP 49152).
 
 use std::ffi::OsStr;

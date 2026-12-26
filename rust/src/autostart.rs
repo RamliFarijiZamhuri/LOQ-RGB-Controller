@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Fast non-admin Windows auto-start matching Python behavior exactly:
 //! Primary: Task Scheduler `ONLOGON` (`LOQ-RGB-Controller-AutoStart`)
 //! Fallback: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`LOQ-RGB-Controller`).

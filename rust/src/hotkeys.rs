@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Global Win32 hotkeys (`RegisterHotKey` + `MOD_NOREPEAT`) on a dedicated zero-CPU message pump.
 //! Shortcuts: Ctrl+Alt+Space (Cycle/Off), Ctrl+Alt+Up (Brightness+), Ctrl+Alt+Down (Brightness-).
 

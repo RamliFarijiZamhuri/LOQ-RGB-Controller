@@ -60,6 +60,11 @@ impl RgbMode for AudioVisualizerMode {
     fn bypass_smoothing(&self) -> bool {
         true
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("audio_visualizer", true);
+        self.left_right = s.audio_left_right;
+        self.zone_colors = s.audio_zone_colors;
+    }
     fn on_activate(&mut self) {
         self.env_l = 0.0;
         self.env_r = 0.0;
@@ -298,6 +303,9 @@ impl RgbMode for ScreenAmbilightMode {
     fn name(&self) -> &'static str {
         "Screen Ambilight"
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.boost_percent = s.ambilight_boost.clamp(100, 180);
+    }
     fn on_activate(&mut self) {
         self.last_capture = None;
     }
@@ -462,6 +470,16 @@ impl RgbMode for RippleTypeMode {
     fn bypass_smoothing(&self) -> bool {
         true
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.base_glow = s.reactive_base_glow;
+        self.use_palette = s.reactive_use_palette;
+        self.accent_color = s.reactive_color;
+    }
+    fn on_raw_key(&mut self, vk: u16, make_code: u16, is_e0: bool, is_down: bool, palette: &[Rgb]) {
+        if is_down {
+            self.on_key_event(vk, make_code, is_e0, palette);
+        }
+    }
     fn on_activate(&mut self) {
         self.ripples.clear();
         self.elapsed = 0.0;
@@ -595,6 +613,18 @@ impl RgbMode for WpmHeatmapMode {
     }
     fn name(&self) -> &'static str {
         "WPM Heatmap"
+    }
+    fn on_raw_key(
+        &mut self,
+        vk: u16,
+        _make_code: u16,
+        _is_e0: bool,
+        is_down: bool,
+        _palette: &[Rgb],
+    ) {
+        if is_down {
+            self.on_key_down(vk);
+        }
     }
     fn on_activate(&mut self) {
         self.keystrokes.clear();

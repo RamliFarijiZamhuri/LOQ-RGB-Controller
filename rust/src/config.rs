@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Two-way Python-compatible JSON config storage (`%APPDATA%\LOQ-RGB-Controller\config.json`).
 //! Unknown fields are preserved via `#[serde(flatten)]` so rollback to Python v2.1.0 stays lossless.
 

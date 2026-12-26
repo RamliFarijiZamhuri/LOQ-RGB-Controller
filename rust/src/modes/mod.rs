@@ -109,6 +109,38 @@ impl<'a> RenderContext<'a> {
     }
 }
 
+/// Runtime per-mode options mirrored from `config.json` (same keys as Python v2.1.0).
+#[derive(Debug, Clone)]
+pub struct ModeSettings {
+    pub static_colors: [Rgb; 4],
+    pub wave_flow_right: bool,
+    pub reactive_base_glow: bool,
+    pub reactive_use_palette: bool,
+    pub reactive_color: Rgb,
+    pub pulse_cylon: bool,
+    pub aurora_raindrop: bool,
+    pub ambilight_boost: i32,
+    pub dual_clash_right_color: Rgb,
+    pub audio_left_right: bool,
+    pub audio_zone_colors: [Rgb; 4],
+    pub step_ladder_zone_colors: [Rgb; 4],
+    pub accent_use_palette: std::collections::BTreeMap<String, bool>,
+    pub accent_colors: std::collections::BTreeMap<String, Rgb>,
+}
+
+impl ModeSettings {
+    pub fn use_palette_for(&self, mode_id: &str, default: bool) -> bool {
+        self.accent_use_palette
+            .get(mode_id)
+            .copied()
+            .unwrap_or(default)
+    }
+
+    pub fn accent_for(&self, mode_id: &str, default: Rgb) -> Rgb {
+        self.accent_colors.get(mode_id).copied().unwrap_or(default)
+    }
+}
+
 pub trait RgbMode: Send {
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
@@ -117,6 +149,16 @@ pub trait RgbMode: Send {
     }
     fn bypass_smoothing(&self) -> bool {
         false
+    }
+    fn configure(&mut self, _settings: &ModeSettings) {}
+    fn on_raw_key(
+        &mut self,
+        _vk: u16,
+        _make_code: u16,
+        _is_e0: bool,
+        _is_down: bool,
+        _palette: &[Rgb],
+    ) {
     }
     fn on_activate(&mut self) {}
     fn on_deactivate(&mut self) {}

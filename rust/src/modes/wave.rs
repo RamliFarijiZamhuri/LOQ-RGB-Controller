@@ -28,6 +28,9 @@ impl RgbMode for StaticMode {
     fn is_animated(&self) -> bool {
         false
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.colors = s.static_colors;
+    }
     fn render(&mut self, _ctx: &RenderContext<'_>) -> ModeOutput {
         ModeOutput::Zones4(self.colors)
     }
@@ -53,6 +56,9 @@ impl RgbMode for SmoothWaveMode {
     }
     fn name(&self) -> &'static str {
         "Smooth Wave"
+    }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.flow_right = s.wave_flow_right;
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;
@@ -141,6 +147,10 @@ impl RgbMode for BreathingGlowMode {
     fn name(&self) -> &'static str {
         "Breathing Glow"
     }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("breathing_glow", true);
+        self.accent_color = s.accent_for("breathing_glow", (37, 99, 235));
+    }
     fn on_activate(&mut self) {
         self.phase = 0.0;
         self.color_index = 0;
@@ -196,6 +206,10 @@ impl RgbMode for HeartbeatMode {
     }
     fn name(&self) -> &'static str {
         "Heartbeat"
+    }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("heartbeat", true);
+        self.accent_color = s.accent_for("heartbeat", (255, 35, 95));
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;
@@ -258,6 +272,11 @@ impl RgbMode for DualClashMode {
     }
     fn name(&self) -> &'static str {
         "Dual Clash"
+    }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("dual_clash", true);
+        self.left_color = s.accent_for("dual_clash", (0, 210, 255));
+        self.right_color = s.dual_clash_right_color;
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;
@@ -361,6 +380,10 @@ impl RgbMode for StepLadderMode {
     }
     fn name(&self) -> &'static str {
         "Step Ladder"
+    }
+    fn configure(&mut self, s: &super::ModeSettings) {
+        self.use_palette = s.use_palette_for("step_ladder", true);
+        self.zone_colors = s.step_ladder_zone_colors;
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;
