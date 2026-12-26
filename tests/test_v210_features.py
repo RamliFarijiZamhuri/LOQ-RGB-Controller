@@ -54,6 +54,7 @@ class TestV210Features(unittest.TestCase):
                 "audio_visualizer": red_only,
             },
             "dual_clash_right_color": blue_only,
+            "step_ladder_zone_colors": [red_only] * 4,
         }
 
         for cls in (PulseScannerMode, BreathingGlowMode, HeartbeatMode, MatrixPulseMode, StepLadderMode):

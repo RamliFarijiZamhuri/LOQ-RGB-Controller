@@ -6,6 +6,7 @@ import math
 import threading
 from typing import Any
 
+from core.palettes import sample_palette
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
@@ -24,14 +25,23 @@ class StepLadderMode(BaseMode):
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 212, 255)
+        self._zone_colors: list[RGB] = [
+            (0, 212, 255),
+            (0, 150, 255),
+            (130, 80, 255),
+            (255, 40, 180),
+        ]
         self._phase: float = 0.0
         self._color_shift: float = 0.0
 
     def configure(self, settings: dict[str, Any]) -> None:
+        zcols = settings.get("step_ladder_zone_colors")
         with self._lock:
             self._use_palette, self._accent_color = parse_accent(
                 self.mode_id, settings, self._use_palette, self._accent_color
             )
+            if isinstance(zcols, (list, tuple)) and len(zcols) == 4:
+                self._zone_colors = [clamp_rgb(c[0], c[1], c[2]) for c in zcols]
 
     def on_activate(self) -> None:
         self._phase = 0.0
@@ -46,7 +56,7 @@ class StepLadderMode(BaseMode):
 
         with self._lock:
             use_palette = self._use_palette
-            accent = self._accent_color
+            zone_colors = list(self._zone_colors)
 
         # Ping-pong ladder level: 0..1..0 with 8 crisp virtual rungs
         tri = self._phase * 2.0 if self._phase < 0.5 else (1.0 - self._phase) * 2.0
@@ -74,7 +84,7 @@ class StepLadderMode(BaseMode):
                 pal_pos = (self._color_shift + (i / max_idx) * 0.65) % 1.0
                 r, g, b = ctx.sample_palette(pal_pos)
             else:
-                r, g, b = accent
+                r, g, b = sample_palette(zone_colors, i / max_idx)
             canvas.append(clamp_rgb(r * intensity, g * intensity, b * intensity))
 
         return canvas

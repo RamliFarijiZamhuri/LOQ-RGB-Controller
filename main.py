@@ -1477,8 +1477,8 @@ class MainWindow(QMainWindow):
         if persist:
             self.preview_widget.trigger_feedback_sweep()
 
-        single_accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder")
-        multi_accent_modes = ("dual_clash", "audio_visualizer")
+        single_accent_modes = ("breathing_glow", "heartbeat", "matrix_pulse")
+        multi_accent_modes = ("dual_clash", "audio_visualizer", "step_ladder")
         page_map = {
             "static": 0,
             "smooth_wave": 1,
@@ -1744,21 +1744,28 @@ class MainWindow(QMainWindow):
         self.chk_mode_accent_palette.blockSignals(False)
         is_dual = mode_id == "dual_clash"
         is_audio = mode_id == "audio_visualizer"
+        is_four_zone = mode_id in ("audio_visualizer", "step_ladder")
         self.lbl_accent_section.setText(
-            "Dual Clash colors" if is_dual else ("Music Visualizer color" if is_audio else "Custom color")
+            "Dual Clash colors"
+            if is_dual
+            else ("Music Visualizer color" if is_audio else "Step Ladder colors")
         )
-        self.chk_dual_sync_both.setVisible(is_dual or is_audio)
-        self.chk_dual_sync_both.setText("Sync all" if is_audio else "Sync both")
+        self.chk_dual_sync_both.setVisible(is_dual or is_four_zone)
+        self.chk_dual_sync_both.setText("Sync all" if is_four_zone else "Sync both")
         self.chk_dual_sync_both.setToolTip(
-            "Keep all 4 zone colors the same" if is_audio else "Keep Left Orb and Right Orb the same color"
+            "Keep all 4 zone colors the same" if is_four_zone else "Keep Left Orb and Right Orb the same color"
         )
         self.btn_dual_right_accent.setVisible(is_dual)
-        self.btn_mode_accent.setVisible(not is_audio)
+        self.btn_mode_accent.setVisible(not is_four_zone)
         for zbtn in self._audio_zone_buttons:
-            zbtn.setVisible(is_audio)
+            zbtn.setVisible(is_four_zone)
         self.audio_style_row.setVisible(is_audio)
-        if is_dual or is_audio:
-            skey = "audio_sync_all" if is_audio else "dual_clash_sync_both"
+        if is_dual or is_four_zone:
+            skey = (
+                "audio_sync_all"
+                if is_audio
+                else ("step_ladder_sync_all" if mode_id == "step_ladder" else "dual_clash_sync_both")
+            )
             sync_val = False if use_pal else bool(self.config.get(skey, False))
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(sync_val)
@@ -1780,17 +1787,25 @@ class MainWindow(QMainWindow):
             mode.configure({"audio_style": style})
             self.engine.request_refresh()
 
+    def _zone_color_keys(self, mode_id: str) -> tuple[str, str]:
+        if mode_id == "step_ladder":
+            return "step_ladder_zone_colors", "step_ladder_sync_all"
+        return "audio_zone_colors", "audio_sync_all"
+
     def _on_dual_sync_toggled(self, synced: bool) -> None:
         mid = self._active_accent_mode_id
-        skey = "audio_sync_all" if mid == "audio_visualizer" else "dual_clash_sync_both"
+        if mid in ("audio_visualizer", "step_ladder"):
+            zkey, skey = self._zone_color_keys(mid)
+        else:
+            zkey, skey = "", "dual_clash_sync_both"
         self.config.set(skey, bool(synced), autosave=False)
         if synced:
             aup = dict(self.config.get("accent_use_palette", {}))
             aup[mid] = False
-            if mid == "audio_visualizer":
-                cur_z = self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])
+            if zkey:
+                cur_z = self.config.get(zkey, DEFAULT_CONFIG[zkey])
                 first = list(cur_z[0])
-                self.config.set("audio_zone_colors", [list(first) for _ in range(4)], autosave=False)
+                self.config.set(zkey, [list(first) for _ in range(4)], autosave=False)
             else:
                 ac = dict(self.config.get("accent_colors", {}))
                 left = list(ac.get("dual_clash", [0, 210, 255]))
@@ -1812,11 +1827,15 @@ class MainWindow(QMainWindow):
         aup = dict(self.config.get("accent_use_palette", {}))
         aup[mode_id] = bool(use_palette)
         self.config.set("accent_use_palette", aup, autosave=False)
-        if mode_id in ("dual_clash", "audio_visualizer") and use_palette and self.chk_dual_sync_both.isChecked():
+        if mode_id in ("dual_clash", "audio_visualizer", "step_ladder") and use_palette and self.chk_dual_sync_both.isChecked():
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(False)
             self.chk_dual_sync_both.blockSignals(False)
-            skey = "audio_sync_all" if mode_id == "audio_visualizer" else "dual_clash_sync_both"
+            skey = (
+                "audio_sync_all"
+                if mode_id == "audio_visualizer"
+                else ("step_ladder_sync_all" if mode_id == "step_ladder" else "dual_clash_sync_both")
+            )
             self.config.set(skey, False, autosave=False)
         self.config.save()
         self._sync_palette_buttons_enabled()
@@ -1853,7 +1872,7 @@ class MainWindow(QMainWindow):
                 self.btn_pulse_accent.setToolTip(
                     "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
                 )
-            elif mid in ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder") and hasattr(self, "btn_single_accent"):
+            elif mid in ("breathing_glow", "heartbeat", "matrix_pulse") and hasattr(self, "btn_single_accent"):
                 self.btn_single_accent.setEnabled(custom_on)
                 self.btn_single_accent.setToolTip(
                     "Turn off Palette to pick a custom Accent color" if use_pal else "Click to pick a custom Accent color"
@@ -1893,7 +1912,7 @@ class MainWindow(QMainWindow):
             self.chk_pulse_palette.setChecked(False)
             self.chk_pulse_palette.blockSignals(False)
             self._refresh_mode_accent_button(self.btn_pulse_accent, mode_id)
-        elif mode_id in ("breathing_glow", "heartbeat", "matrix_pulse", "step_ladder"):
+        elif mode_id in ("breathing_glow", "heartbeat", "matrix_pulse"):
             self.chk_single_palette.blockSignals(True)
             self.chk_single_palette.setChecked(False)
             self.chk_single_palette.blockSignals(False)
@@ -1934,9 +1953,12 @@ class MainWindow(QMainWindow):
             self.engine.request_refresh()
 
     def _pick_audio_zone_color(self, zone_index: int) -> None:
-        colors = [list(c) for c in self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])]
+        mid = self._active_accent_mode_id
+        zkey, _skey = self._zone_color_keys(mid)
+        colors = [list(c) for c in self.config.get(zkey, DEFAULT_CONFIG[zkey])]
         cur = colors[zone_index]
-        chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, f"Select Music Visualizer Zone {zone_index + 1}")
+        title = "Step Ladder" if mid == "step_ladder" else "Music Visualizer"
+        chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, f"Select {title} Zone {zone_index + 1}")
         if not chosen.isValid():
             return
         rgb = [chosen.red(), chosen.green(), chosen.blue()]
@@ -1945,15 +1967,15 @@ class MainWindow(QMainWindow):
         else:
             colors[zone_index] = rgb
         aup = dict(self.config.get("accent_use_palette", {}))
-        aup["audio_visualizer"] = False
-        self.config.set("audio_zone_colors", colors, autosave=False)
+        aup[mid] = False
+        self.config.set(zkey, colors, autosave=False)
         self.config.set("accent_use_palette", aup, autosave=True)
         self.chk_mode_accent_palette.blockSignals(True)
         self.chk_mode_accent_palette.setChecked(False)
         self.chk_mode_accent_palette.blockSignals(False)
-        self._refresh_accent_page_swatches("audio_visualizer")
+        self._refresh_accent_page_swatches(mid)
         self._sync_palette_buttons_enabled()
-        mode = self.engine.get_mode("audio_visualizer")
+        mode = self.engine.get_mode(mid)
         if mode is not None:
             mode.configure(self.config.snapshot())
             self.engine.request_refresh()
@@ -1971,9 +1993,10 @@ class MainWindow(QMainWindow):
         if mode_id == "dual_clash":
             right_rgb = list(preset[0]) if self.chk_dual_sync_both.isChecked() else list(preset[3])
             self.config.set("dual_clash_right_color", right_rgb, autosave=False)
-        elif mode_id == "audio_visualizer":
+        elif mode_id in ("audio_visualizer", "step_ladder"):
+            zkey, _skey = self._zone_color_keys(mode_id)
             zcols = [list(preset[0]) for _ in range(4)] if self.chk_dual_sync_both.isChecked() else [list(c) for c in preset]
-            self.config.set("audio_zone_colors", zcols, autosave=False)
+            self.config.set(zkey, zcols, autosave=False)
         self.config.set("accent_use_palette", aup, autosave=True)
         self.chk_mode_accent_palette.blockSignals(True)
         self.chk_mode_accent_palette.setChecked(False)
@@ -1986,8 +2009,9 @@ class MainWindow(QMainWindow):
             self.engine.request_refresh()
 
     def _refresh_accent_page_swatches(self, mode_id: str) -> None:
-        if mode_id == "audio_visualizer":
-            colors = self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])
+        if mode_id in ("audio_visualizer", "step_ladder"):
+            zkey, _skey = self._zone_color_keys(mode_id)
+            colors = self.config.get(zkey, DEFAULT_CONFIG[zkey])
             for idx, zbtn in enumerate(self._audio_zone_buttons):
                 self._style_swatch_button(zbtn, colors[idx], f"Z{idx + 1}")
             return
