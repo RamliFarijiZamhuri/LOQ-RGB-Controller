@@ -7,6 +7,7 @@ import threading
 from typing import Any
 
 from core.audio_meter import AudioPeakMeter
+from core.palettes import sample_palette
 from modes.base import VIRTUAL_ZONE_COUNT, BaseMode, RGB, RenderContext, clamp_rgb, parse_accent
 
 
@@ -27,6 +28,12 @@ class AudioVisualizerMode(BaseMode):
         self._lock = threading.Lock()
         self._use_palette: bool = True
         self._accent_color: RGB = (0, 230, 255)
+        self._zone_colors: list[RGB] = [
+            (0, 212, 255),
+            (0, 150, 255),
+            (130, 80, 255),
+            (255, 40, 180),
+        ]
         self._style: str = "center_out"  # "center_out" | "left_right"
         self._env_l: float = 0.0
         self._env_r: float = 0.0
@@ -37,12 +44,17 @@ class AudioVisualizerMode(BaseMode):
 
     def configure(self, settings: dict[str, Any]) -> None:
         style = settings.get("audio_style")
+        zcols = settings.get("audio_zone_colors")
         with self._lock:
             self._use_palette, self._accent_color = parse_accent(
                 self.mode_id, settings, self._use_palette, self._accent_color
             )
             if style in ("center_out", "left_right"):
                 self._style = style
+            if isinstance(zcols, (list, tuple)) and len(zcols) == 4:
+                self._zone_colors = [
+                    clamp_rgb(c[0], c[1], c[2]) for c in zcols
+                ]
 
     def on_activate(self) -> None:
         self._env_l = 0.0
@@ -95,7 +107,7 @@ class AudioVisualizerMode(BaseMode):
 
         with self._lock:
             use_palette = self._use_palette
-            accent = self._accent_color
+            zone_colors = list(self._zone_colors)
             style = self._style
 
         half = VIRTUAL_ZONE_COUNT / 2.0  # 12.0
@@ -130,7 +142,7 @@ class AudioVisualizerMode(BaseMode):
                 pal_pos = (self._phase + dist * 0.58) % 1.0
                 r, g, b = ctx.sample_palette(pal_pos)
             else:
-                r, g, b = accent
+                r, g, b = sample_palette(zone_colors, dist)
             canvas.append(clamp_rgb(r * intensity, g * intensity, b * intensity))
 
         return canvas

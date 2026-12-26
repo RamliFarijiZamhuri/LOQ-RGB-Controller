@@ -108,6 +108,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "dual_clash_sync_both": False,
     # Music Visualizer style: "center_out" | "left_right"
     "audio_style": "center_out",
+    "audio_zone_colors": [
+        [0, 212, 255],
+        [0, 150, 255],
+        [130, 80, 255],
+        [255, 40, 180],
+    ],
+    "audio_sync_all": False,
 }
 
 
@@ -269,7 +276,7 @@ class ConfigManager:
                 self._data[key] = val
                 migrated = True
 
-        for bkey in ("start_with_windows", "show_tray_icon", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette", "dual_clash_sync_both"):
+        for bkey in ("start_with_windows", "show_tray_icon", "turn_off_on_exit", "static_sync_all", "reactive_base_glow", "reactive_use_palette", "dual_clash_sync_both", "audio_sync_all"):
             raw_b = self._data.get(bkey)
             if not isinstance(raw_b, bool):
                 if isinstance(raw_b, str):
@@ -327,6 +334,14 @@ class ConfigManager:
         )
         if dc_changed:
             self._data["dual_clash_right_color"] = dc_right
+            migrated = True
+
+        audio_zones, az_changed = _safe_static_colors(
+            self._data.get("audio_zone_colors"),
+            DEFAULT_CONFIG["audio_zone_colors"],
+        )
+        if az_changed:
+            self._data["audio_zone_colors"] = audio_zones
             migrated = True
 
         # Ensure all 4 profiles exist cleanly without overwriting valid user customizations

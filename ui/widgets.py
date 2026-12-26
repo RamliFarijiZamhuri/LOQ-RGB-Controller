@@ -1054,6 +1054,9 @@ class AnimatedToggleSwitch(QWidget):
     def text(self) -> str:
         return self._label.text()
 
+    def setText(self, text: str) -> None:
+        self._label.setText(text)
+
     def isChecked(self) -> bool:
         return self._checked
 

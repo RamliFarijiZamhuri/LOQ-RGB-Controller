@@ -74,7 +74,7 @@ class TestV210Features(unittest.TestCase):
 
         vis = AudioVisualizerMode(meter=_FakeMeter(0.8, 0.8, 0.8, available=True))  # type: ignore[arg-type]
         vis.on_activate()
-        vis.configure({**settings, "audio_style": "left_right"})
+        vis.configure({**settings, "audio_style": "left_right", "audio_zone_colors": [red_only] * 4})
         out_vis = vis.render(self._ctx(dt=0.25))
         self.assertGreater(sum(c[0] for c in out_vis), sum(c[2] for c in out_vis))
 

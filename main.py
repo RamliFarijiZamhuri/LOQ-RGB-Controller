@@ -58,7 +58,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.autostart import is_autostart_enabled, set_autostart
-from core.config import ConfigManager
+from core.config import DEFAULT_CONFIG, ConfigManager
 from core.drivers import (
     DriverManager,
     LAMP_ARRAY_USAGE,
@@ -1024,6 +1024,17 @@ class MainWindow(QMainWindow):
         self.btn_dual_right_accent.clicked.connect(self._pick_dual_clash_right_color)
         swatch_row.addWidget(self.btn_dual_right_accent, 1)
         self.btn_dual_right_accent.setVisible(False)
+
+        self._audio_zone_buttons: list[QPushButton] = []
+        for i in range(4):
+            zbtn = QPushButton(f"Z{i + 1}")
+            zbtn.setFixedHeight(28)
+            zbtn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            zbtn.clicked.connect(lambda _c=False, idx=i: self._pick_audio_zone_color(idx))
+            zbtn.setVisible(False)
+            self._audio_zone_buttons.append(zbtn)
+            swatch_row.addWidget(zbtn, 1)
+
         lay.addLayout(swatch_row)
 
         self.audio_style_row = QWidget()
@@ -1698,15 +1709,23 @@ class MainWindow(QMainWindow):
         self.lbl_accent_section.setText(
             "Dual Clash colors" if is_dual else ("Music Visualizer color" if is_audio else "Custom color")
         )
-        self.chk_dual_sync_both.setVisible(is_dual)
+        self.chk_dual_sync_both.setVisible(is_dual or is_audio)
+        self.chk_dual_sync_both.setText("Sync all" if is_audio else "Sync both")
+        self.chk_dual_sync_both.setToolTip(
+            "Keep all 4 zone colors the same" if is_audio else "Keep Left Orb and Right Orb the same color"
+        )
         self.btn_dual_right_accent.setVisible(is_dual)
+        self.btn_mode_accent.setVisible(not is_audio)
+        for zbtn in self._audio_zone_buttons:
+            zbtn.setVisible(is_audio)
         self.audio_style_row.setVisible(is_audio)
-        if is_dual:
-            sync_val = False if use_pal else bool(self.config.get("dual_clash_sync_both", False))
+        if is_dual or is_audio:
+            skey = "audio_sync_all" if is_audio else "dual_clash_sync_both"
+            sync_val = False if use_pal else bool(self.config.get(skey, False))
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(sync_val)
             self.chk_dual_sync_both.blockSignals(False)
-        elif is_audio:
+        if is_audio:
             cur_as = str(self.config.get("audio_style", "center_out"))
             self.audio_style_bar.set_selected_key(
                 "left_right" if cur_as == "left_right" else "center_out",
@@ -1724,20 +1743,27 @@ class MainWindow(QMainWindow):
             self.engine.request_refresh()
 
     def _on_dual_sync_toggled(self, synced: bool) -> None:
-        self.config.set("dual_clash_sync_both", bool(synced), autosave=False)
+        mid = self._active_accent_mode_id
+        skey = "audio_sync_all" if mid == "audio_visualizer" else "dual_clash_sync_both"
+        self.config.set(skey, bool(synced), autosave=False)
         if synced:
-            ac = dict(self.config.get("accent_colors", {}))
-            left = list(ac.get("dual_clash", [0, 210, 255]))
             aup = dict(self.config.get("accent_use_palette", {}))
-            aup["dual_clash"] = False
-            self.config.set("dual_clash_right_color", left, autosave=False)
+            aup[mid] = False
+            if mid == "audio_visualizer":
+                cur_z = self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])
+                first = list(cur_z[0])
+                self.config.set("audio_zone_colors", [list(first) for _ in range(4)], autosave=False)
+            else:
+                ac = dict(self.config.get("accent_colors", {}))
+                left = list(ac.get("dual_clash", [0, 210, 255]))
+                self.config.set("dual_clash_right_color", left, autosave=False)
             self.config.set("accent_use_palette", aup, autosave=True)
             self.chk_mode_accent_palette.blockSignals(True)
             self.chk_mode_accent_palette.setChecked(False)
             self.chk_mode_accent_palette.blockSignals(False)
-            self._refresh_accent_page_swatches("dual_clash")
+            self._refresh_accent_page_swatches(mid)
             self._sync_palette_buttons_enabled()
-            mode = self.engine.get_mode("dual_clash")
+            mode = self.engine.get_mode(mid)
             if mode is not None:
                 mode.configure(self.config.snapshot())
                 self.engine.request_refresh()
@@ -1748,11 +1774,12 @@ class MainWindow(QMainWindow):
         aup = dict(self.config.get("accent_use_palette", {}))
         aup[mode_id] = bool(use_palette)
         self.config.set("accent_use_palette", aup, autosave=False)
-        if mode_id == "dual_clash" and use_palette and self.chk_dual_sync_both.isChecked():
+        if mode_id in ("dual_clash", "audio_visualizer") and use_palette and self.chk_dual_sync_both.isChecked():
             self.chk_dual_sync_both.blockSignals(True)
             self.chk_dual_sync_both.setChecked(False)
             self.chk_dual_sync_both.blockSignals(False)
-            self.config.set("dual_clash_sync_both", False, autosave=False)
+            skey = "audio_sync_all" if mode_id == "audio_visualizer" else "dual_clash_sync_both"
+            self.config.set(skey, False, autosave=False)
         self.config.save()
         self._sync_palette_buttons_enabled()
         mode = self.engine.get_mode(mode_id)
@@ -1791,6 +1818,8 @@ class MainWindow(QMainWindow):
             elif hasattr(self, "btn_mode_accent"):
                 self.btn_mode_accent.setEnabled(custom_on)
                 self.btn_dual_right_accent.setEnabled(custom_on)
+                for zbtn in getattr(self, "_audio_zone_buttons", ()):
+                    zbtn.setEnabled(custom_on)
                 for pbtn in getattr(self, "_accent_preset_buttons", ()):
                     pbtn.setEnabled(custom_on)
         else:
@@ -1856,6 +1885,31 @@ class MainWindow(QMainWindow):
             mode.configure(self.config.snapshot())
             self.engine.request_refresh()
 
+    def _pick_audio_zone_color(self, zone_index: int) -> None:
+        colors = [list(c) for c in self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])]
+        cur = colors[zone_index]
+        chosen = QColorDialog.getColor(QColor(cur[0], cur[1], cur[2]), self, f"Select Music Visualizer Zone {zone_index + 1}")
+        if not chosen.isValid():
+            return
+        rgb = [chosen.red(), chosen.green(), chosen.blue()]
+        if self.chk_dual_sync_both.isChecked():
+            colors = [list(rgb) for _ in range(4)]
+        else:
+            colors[zone_index] = rgb
+        aup = dict(self.config.get("accent_use_palette", {}))
+        aup["audio_visualizer"] = False
+        self.config.set("audio_zone_colors", colors, autosave=False)
+        self.config.set("accent_use_palette", aup, autosave=True)
+        self.chk_mode_accent_palette.blockSignals(True)
+        self.chk_mode_accent_palette.setChecked(False)
+        self.chk_mode_accent_palette.blockSignals(False)
+        self._refresh_accent_page_swatches("audio_visualizer")
+        self._sync_palette_buttons_enabled()
+        mode = self.engine.get_mode("audio_visualizer")
+        if mode is not None:
+            mode.configure(self.config.snapshot())
+            self.engine.request_refresh()
+
     def _apply_accent_preset(self, preset_name: str) -> None:
         preset = STATIC_PRESETS.get(preset_name)
         if not preset:
@@ -1869,6 +1923,9 @@ class MainWindow(QMainWindow):
         if mode_id == "dual_clash":
             right_rgb = list(preset[0]) if self.chk_dual_sync_both.isChecked() else list(preset[3])
             self.config.set("dual_clash_right_color", right_rgb, autosave=False)
+        elif mode_id == "audio_visualizer":
+            zcols = [list(preset[0]) for _ in range(4)] if self.chk_dual_sync_both.isChecked() else [list(c) for c in preset]
+            self.config.set("audio_zone_colors", zcols, autosave=False)
         self.config.set("accent_use_palette", aup, autosave=True)
         self.chk_mode_accent_palette.blockSignals(True)
         self.chk_mode_accent_palette.setChecked(False)
@@ -1881,6 +1938,11 @@ class MainWindow(QMainWindow):
             self.engine.request_refresh()
 
     def _refresh_accent_page_swatches(self, mode_id: str) -> None:
+        if mode_id == "audio_visualizer":
+            colors = self.config.get("audio_zone_colors", DEFAULT_CONFIG["audio_zone_colors"])
+            for idx, zbtn in enumerate(self._audio_zone_buttons):
+                self._style_swatch_button(zbtn, colors[idx], f"Z{idx + 1}")
+            return
         ac = self.config.get("accent_colors", {})
         left_rgb = ac.get(mode_id, [0, 230, 255]) if isinstance(ac, dict) else [0, 230, 255]
         label = "Left Orb" if mode_id == "dual_clash" else "Accent Color"
