@@ -1,6 +1,9 @@
 mod diagnose;
 mod drivers;
+mod engine;
 mod log;
+mod modes;
+mod palettes;
 
 use drivers::transport::HidApiTransport;
 use drivers::DriverManager;
@@ -42,6 +45,39 @@ fn main() -> anyhow::Result<()> {
         }
         let off_ok = manager.turn_off();
         println!("  Hardware Off   -> {}", if off_ok { "OK" } else { "FAIL" });
+        return Ok(());
+    }
+
+    if args.iter().any(|a| a == "--demo") {
+        let mut manager = DriverManager::new(HidApiTransport::new());
+        if !manager.connect() {
+            anyhow::bail!(
+                "Demo failed: {}",
+                manager.last_error().unwrap_or("unknown error")
+            );
+        }
+        let mut engine = engine::RgbEngine::default();
+        let mut mode_list = modes::core_modes();
+        let wave = mode_list
+            .iter_mut()
+            .find(|m| m.id() == "smooth_wave")
+            .expect("smooth_wave mode exists");
+        wave.on_activate();
+        println!(
+            "Running '{}' on {} for 3s ({} core modes loaded)...",
+            wave.name(),
+            manager.kind().label(),
+            modes::core_modes().len()
+        );
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(3) {
+            let (frame_24, should_send) = engine.step(wave.as_mut(), 0.016);
+            if should_send {
+                let _ = manager.send_frame_24(&frame_24, engine.brightness_level);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        engine.reset_cache();
         return Ok(());
     }
 
@@ -214,5 +250,71 @@ mod tests {
         });
         assert!(!failing.send_frame_4zone([(255, 0, 0); 4], 4, 4));
         assert!(!failing.is_connected());
+    }
+
+    #[test]
+    fn all_19_core_modes_render_cleanly_across_palettes_and_speeds() {
+        use crate::modes::RgbMode;
+        let mut list = crate::modes::core_modes();
+        assert_eq!(list.len(), 19);
+        for mode in &mut list {
+            assert!(!mode.id().is_empty() && !mode.name().is_empty());
+            mode.on_activate();
+            for &palette in crate::palettes::PALETTE_NAMES {
+                for &speed in &[0.45, 0.90, 1.40, 2.00] {
+                    for &dt in &[0.0, 0.016, 0.05, 0.25] {
+                        let ctx = crate::modes::RenderContext::new(dt, speed, palette);
+                        let _ = mode.render(&ctx);
+                    }
+                }
+            }
+        }
+        // Exercise alternate sub-modes (raindrop & cylon scanner) + custom accent paths
+        let ctx = crate::modes::RenderContext::new(0.05, 1.4, "Cyberpunk");
+        let mut aurora = crate::modes::effects::AuroraRainMode::default();
+        aurora.raindrop = true;
+        aurora.on_activate();
+        for _ in 0..20 {
+            let _ = aurora.render(&ctx);
+        }
+        let mut cylon = crate::modes::effects::PulseScannerMode::default();
+        cylon.cylon = true;
+        cylon.use_palette = false;
+        cylon.accent_color = (0, 200, 255);
+        cylon.on_activate();
+        for _ in 0..20 {
+            let _ = cylon.render(&ctx);
+        }
+    }
+
+    #[test]
+    fn engine_sampling_diffing_and_smoothing_behave_correctly() {
+        let z4 = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (100, 100, 100)];
+        let z24 = crate::engine::upsample_4_to_24(&z4);
+        assert_eq!(crate::engine::downsample_24_to_4(&z24), z4);
+
+        let a = [(10, 20, 30)];
+        assert!(crate::engine::frames_exceed_threshold(&a, None, 2));
+        assert!(!crate::engine::frames_exceed_threshold(
+            &[(11, 20, 30)],
+            Some(&a),
+            2
+        ));
+        assert!(crate::engine::frames_exceed_threshold(
+            &[(0, 20, 30)],
+            Some(&[(1, 20, 30)]),
+            2
+        ));
+
+        let mut eng = crate::engine::RgbEngine::default();
+        let mut st = crate::modes::wave::StaticMode::default();
+        let (f1, send1) = eng.step(&mut st, 0.016);
+        assert!(send1);
+        assert_eq!(f1[0], (0, 240, 255));
+        let (_f2, send2) = eng.step(&mut st, 0.016);
+        assert!(!send2);
+        eng.reset_cache();
+        let (_f3, send3) = eng.step(&mut st, 0.016);
+        assert!(send3);
     }
 }

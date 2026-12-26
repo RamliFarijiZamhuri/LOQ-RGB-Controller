@@ -146,6 +146,24 @@ impl<T: HidTransport> DriverManager<T> {
         self.device_info = None;
     }
 
+    pub fn send_frame_24(&mut self, zones: &[Rgb; 24], brightness: i32) -> bool {
+        if !self.connected && !self.connect() {
+            return false;
+        }
+        let ok = match self.kind {
+            ActiveDriverKind::LampArray24Zone => self.send_packets_24(zones, brightness),
+            ActiveDriverKind::Ite4Zone => {
+                let z4 = crate::engine::downsample_24_to_4(zones);
+                let pkt = ite_4zone::build_feature_report(z4, brightness, 4, false);
+                self.transport.send_feature_report(&pkt).is_ok()
+            }
+        };
+        if !ok {
+            self.disconnect();
+        }
+        ok
+    }
+
     pub fn send_frame_4zone(&mut self, zones: [Rgb; 4], brightness: i32, speed: i32) -> bool {
         if !self.connected && !self.connect() {
             return false;
