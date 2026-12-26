@@ -1,1 +1,199 @@
+//! Auto-detecting multi-device driver manager (24-Zone LampArray first, then 4-Zone ITE).
+
+pub mod base;
+pub mod ite_4zone;
+pub mod lamparray_24zone;
 pub mod transport;
+
+use base::{Rgb, VENDOR_ID};
+use transport::{HidDeviceInfo, HidError, HidTransport};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveDriverKind {
+    LampArray24Zone,
+    Ite4Zone,
+}
+
+impl ActiveDriverKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LampArray24Zone => "LampArray 24-Zone",
+            Self::Ite4Zone => "ITE 4-Zone",
+        }
+    }
+
+    pub fn zone_count(self) -> usize {
+        match self {
+            Self::LampArray24Zone => 24,
+            Self::Ite4Zone => 4,
+        }
+    }
+}
+
+pub struct DriverManager<T: HidTransport> {
+    transport: T,
+    kind: ActiveDriverKind,
+    connected: bool,
+    device_info: Option<HidDeviceInfo>,
+    last_error: Option<String>,
+}
+
+impl<T: HidTransport> DriverManager<T> {
+    pub fn new(transport: T) -> Self {
+        Self {
+            transport,
+            kind: ActiveDriverKind::Ite4Zone,
+            connected: false,
+            device_info: None,
+            last_error: None,
+        }
+    }
+
+    pub fn kind(&self) -> ActiveDriverKind {
+        self.kind
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.connected
+    }
+
+    pub fn device_info(&self) -> Option<&HidDeviceInfo> {
+        self.device_info.as_ref()
+    }
+
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
+    }
+
+    #[cfg(test)]
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
+    pub fn connect(&mut self) -> bool {
+        self.disconnect();
+        let devices = match self.transport.enumerate(VENDOR_ID) {
+            Ok(d) => d,
+            Err(e) => {
+                self.last_error = Some(e.to_string());
+                return false;
+            }
+        };
+
+        // Priority 1: 24-Zone LampArray (stay on it with actionable hint if blocked).
+        let lamp_matches: Vec<_> = devices
+            .into_iter()
+            .filter(|d| {
+                lamparray_24zone::is_lamparray_candidate(d) || ite_4zone::is_4zone_candidate(d)
+            })
+            .collect();
+
+        let lamp_only: Vec<_> = lamp_matches
+            .iter()
+            .filter(|d| lamparray_24zone::is_lamparray_candidate(d))
+            .cloned()
+            .collect();
+
+        if !lamp_only.is_empty() {
+            self.kind = ActiveDriverKind::LampArray24Zone;
+            for cand in lamp_only {
+                if self.transport.open(&cand.path).is_ok() {
+                    let ctrl = lamparray_24zone::build_control_report(false);
+                    if self.transport.send_feature_report(&ctrl).is_ok() {
+                        self.connected = true;
+                        self.device_info = Some(cand);
+                        self.last_error = None;
+                        return true;
+                    }
+                    self.transport.close();
+                }
+            }
+            self.last_error = Some(lamparray_24zone::DYNAMIC_LIGHTING_HINT.to_string());
+            return false;
+        }
+
+        // Priority 2: 4-Zone ITE (0xC9xx PID family).
+        self.kind = ActiveDriverKind::Ite4Zone;
+        let ite_only: Vec<_> = lamp_matches
+            .into_iter()
+            .filter(ite_4zone::is_4zone_candidate)
+            .collect();
+
+        if ite_only.is_empty() {
+            self.last_error = Some(format!(
+                "Device not found (VID 0x{VENDOR_ID:04X}, usage_page 0x{:04X}, usage 0x{:04X})",
+                ite_4zone::TARGET_USAGE_PAGE,
+                ite_4zone::TARGET_USAGE
+            ));
+            return false;
+        }
+
+        for cand in ite_only {
+            if self.transport.open(&cand.path).is_ok() {
+                self.connected = true;
+                self.device_info = Some(cand);
+                self.last_error = None;
+                return true;
+            }
+        }
+        self.last_error = Some(HidError::AccessDenied.to_string());
+        false
+    }
+
+    pub fn disconnect(&mut self) {
+        self.transport.close();
+        self.connected = false;
+        self.device_info = None;
+    }
+
+    pub fn send_frame_4zone(&mut self, zones: [Rgb; 4], brightness: i32, speed: i32) -> bool {
+        if !self.connected && !self.connect() {
+            return false;
+        }
+        let ok = match self.kind {
+            ActiveDriverKind::Ite4Zone => {
+                let pkt = ite_4zone::build_feature_report(zones, brightness, speed, false);
+                self.transport.send_feature_report(&pkt).is_ok()
+            }
+            ActiveDriverKind::LampArray24Zone => {
+                let mut v24 = [(0u8, 0u8, 0u8); 24];
+                for (i, rgb) in zones.iter().copied().enumerate() {
+                    for j in 0..6 {
+                        v24[i * 6 + j] = rgb;
+                    }
+                }
+                self.send_packets_24(&v24, brightness)
+            }
+        };
+        if !ok {
+            self.disconnect();
+        }
+        ok
+    }
+
+    pub fn turn_off(&mut self) -> bool {
+        if !self.connected && !self.connect() {
+            return false;
+        }
+        let ok = match self.kind {
+            ActiveDriverKind::Ite4Zone => {
+                let pkt = ite_4zone::build_off_report();
+                self.transport.send_feature_report(&pkt).is_ok()
+            }
+            ActiveDriverKind::LampArray24Zone => {
+                let pkt = lamparray_24zone::build_off_report();
+                self.transport.send_feature_report(&pkt).is_ok()
+            }
+        };
+        if !ok {
+            self.disconnect();
+        }
+        ok
+    }
+
+    fn send_packets_24(&mut self, zones: &[Rgb; 24], brightness: i32) -> bool {
+        let pkts = lamparray_24zone::build_frame_packets(zones, brightness);
+        pkts.iter()
+            .all(|pkt| self.transport.send_feature_report(pkt).is_ok())
+    }
+}
