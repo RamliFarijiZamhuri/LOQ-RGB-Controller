@@ -89,9 +89,9 @@ class AudioVisualizerMode(BaseMode):
         self._phase = (self._phase + ctx.dt * (0.04 + beat * 0.32 + avg_in * 0.10)) % 1.0
 
         # Non-linear curve (power > 1) keeps the bar dancing across inner & outer zones
-        # instead of locking the center solid at 100%.
-        lit_l = (self._env_l ** 1.45) * 0.92 + beat * 0.18
-        lit_r = (self._env_r ** 1.45) * 0.92 + beat * 0.18
+        # instead of reaching the edges constantly.
+        lit_l = (self._env_l ** 1.85) * 0.70 + beat * 0.12
+        lit_r = (self._env_r ** 1.85) * 0.70 + beat * 0.12
 
         with self._lock:
             use_palette = self._use_palette
