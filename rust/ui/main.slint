@@ -135,6 +135,7 @@ component SlidingSegBar inherits Rectangle {
 
 component PillBtn inherits Rectangle {
     in property <string> label;
+    in property <bool> enabled: true;
     in property <bool> checked: false;
     in property <bool> danger: false;
     in property <bool> primary: false;
@@ -148,6 +149,7 @@ component PillBtn inherits Rectangle {
 
     height: btn-height;
     border-radius: 8px;
+    opacity: enabled ? 1.0 : 0.42;
     border-width: 1px;
     border-color: click-on ? #EEF0F455
         : primary ? transparent
@@ -232,7 +234,8 @@ component PillBtn inherits Rectangle {
     }
 
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => {
             root.click-t = 0.0;
             root.click-on = true;
@@ -244,6 +247,7 @@ component PillBtn inherits Rectangle {
 // Spectrum palette button matching Python AnimatedPaletteButton (full wash + 2.5px bottom ribbon)
 component PaletteBtn inherits Rectangle {
     in property <string> label;
+    in property <bool> enabled: true;
     in property <bool> checked: false;
     in property <brush> wash-gradient;
     in property <brush> ribbon-gradient;
@@ -254,10 +258,12 @@ component PaletteBtn inherits Rectangle {
     height: 32px;
     border-radius: 8px;
     background: #1D1F25;
-    border-width: checked ? 1.5px : 1px;
-    border-color: checked ? #ECEEF2 : (ta.has-hover ? #EEF0F45E : #EEF0F416);
+    opacity: enabled ? 1.0 : 0.36;
+    border-width: checked && enabled ? 1.5px : 1px;
+    border-color: checked && enabled ? #ECEEF2 : (ta.has-hover && enabled ? #EEF0F45E : #EEF0F416);
     clip: true;
 
+    animate opacity { duration: 120ms; easing: ease-out; }
     animate border-color { duration: 120ms; easing: ease-out; }
 
     // Gradient wash over entire dark matte button
@@ -318,7 +324,8 @@ component PaletteBtn inherits Rectangle {
     }
 
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => {
             root.shimmer-t = 0.0;
             root.shimmer-on = true;
@@ -581,31 +588,400 @@ component ModeCard inherits Rectangle {
         animate opacity { duration: 160ms; easing: ease-out; }
     }
 
-    // Tactile click ripple expanding from exact cursor point (matches Python ModeTileWidget)
-    private property <bool> ripple-on: false;
-    private property <float> ripple-t: 0.0;
-    private property <length> ripple-x: 0px;
-    private property <length> ripple-y: 0px;
-    ripple-timer := Timer {
+    // Per-mode themed click animation (matches Python ui/fx.py; 0% CPU when idle)
+    private property <bool> fx-on: false;
+    private property <float> fx-t: 0.0;
+    private property <length> fx-x: 0px;
+    private property <length> fx-y: 0px;
+    private property <float> fx-fade: 1.0 - fx-t;
+    private property <float> fx-ease: 1.0 - (1.0 - fx-t) * (1.0 - fx-t) * (1.0 - fx-t);
+    fx-timer := Timer {
         interval: 16ms;
-        running: ripple-on;
+        running: fx-on;
         triggered => {
-            ripple-t += 0.07;
-            if (ripple-t >= 1.0) {
-                ripple-on = false;
-                ripple-t = 0.0;
+            fx-t += 0.055;
+            if (fx-t >= 1.0) {
+                fx-on = false;
+                fx-t = 0.0;
             }
         }
     }
 
-    if ripple-on: Rectangle {
-        x: ripple-x - self.width / 2;
-        y: ripple-y - self.height / 2;
-        width: max(parent.width, parent.height) * 1.45 * ripple-t;
+    // 1. Static: calm border halo + 4 glowing zone dots blooming along bottom edge
+    if fx-on && item.id == "static": Rectangle {
+        Rectangle {
+            x: 1.5px;
+            y: 1.5px;
+            width: parent.width - 3px;
+            height: parent.height - 3px;
+            border-radius: 7px;
+            border-width: 1.8px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.65 * fx-fade;
+        }
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: (0.18 + i * 0.21) * parent.width - (2.2 + 1.8 * fx-fade) * 1px;
+            y: parent.height - 6.5px;
+            width: (4.4 + 3.6 * fx-fade) * 1px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: live-zones[i];
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 2. Smooth Wave / Color Cycle / Step Ladder: rainbow sweep across backdrop + ribbon
+    if fx-on && (item.id == "smooth_wave" || item.id == "color_cycle" || item.id == "step_ladder"): Rectangle {
+        Rectangle {
+            x: (-0.4 + fx-ease * 1.4) * parent.width;
+            y: 0px;
+            width: parent.width * 0.50;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #F43F5E66 20%, #FACC1566 40%, #34D39966 60%, #38BDF866 80%, transparent 100%);
+            opacity: fx-fade;
+        }
+        Rectangle {
+            x: 6px;
+            y: parent.height - 3.5px;
+            width: parent.width - 12px;
+            height: 2.5px;
+            border-radius: 1.2px;
+            background: @linear-gradient(90deg, #F43F5E 0%, #FACC15 25%, #34D399 50%, #38BDF8 75%, #A78BFA 100%);
+            opacity: fx-fade;
+        }
+    }
+
+    // 3. Cyberpunk Wave: dual cyan (L->R) & magenta (R->L) cross-sweeping neon beams
+    if fx-on && item.id == "cyberpunk_wave": Rectangle {
+        Rectangle {
+            x: fx-ease * parent.width - 36px;
+            y: 0px;
+            width: 72px;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #22D3EE99 50%, transparent 100%);
+            opacity: fx-fade;
+        }
+        Rectangle {
+            x: (1.0 - fx-ease) * parent.width - 36px;
+            y: 0px;
+            width: 72px;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #EC489999 50%, transparent 100%);
+            opacity: fx-fade;
+        }
+    }
+
+    // 4. Dual Clash: opposing cyan & magenta orbs colliding into bright center flash
+    if fx-on && item.id == "dual_clash": Rectangle {
+        Rectangle {
+            x: parent.width / 2 - abs(0.5 - fx-t) * parent.width * 0.84 - 5px;
+            y: parent.height / 2 - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: #38BDF8;
+            opacity: fx-t < 0.48 || fx-t > 0.56 ? fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width / 2 + abs(0.5 - fx-t) * parent.width * 0.84 - 5px;
+            y: parent.height / 2 - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: #F472B6;
+            opacity: fx-t < 0.48 || fx-t > 0.56 ? fx-fade : 0.0;
+        }
+        if fx-t >= 0.40 && fx-t <= 0.72: Rectangle {
+            x: parent.width / 2 - 18px;
+            y: parent.height / 2 - 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            background: @linear-gradient(90deg, #A78BFA 0%, #F8FAFC 50%, #A78BFA 100%);
+            opacity: 0.75 * fx-fade;
+        }
+    }
+
+    // 5. Pulse & Scanner: focused crimson Cylon beam sweeping back and forth
+    if fx-on && item.id == "pulse_scanner": Rectangle {
+        x: (0.5 + 0.44 * Math.sin(fx-t * 360deg)) * parent.width - 28px;
+        y: 0px;
+        width: 56px;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, #F43F5EAA 50%, transparent 100%);
+        opacity: fx-fade;
+    }
+
+    // 6. Police Strobe: alternating red left / blue right half + glowing edge bar
+    if fx-on && item.id == "police_strobe": Rectangle {
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width / 2;
+            height: parent.height;
+            background: #EF4444;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 0 ? 0.30 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 2px;
+            y: 8px;
+            width: 3px;
+            height: parent.height - 16px;
+            border-radius: 1.5px;
+            background: #EF4444;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 0 ? 0.85 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width / 2;
+            y: 0px;
+            width: parent.width / 2;
+            height: parent.height;
+            background: #3B82F6;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 1 ? 0.30 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width - 5px;
+            y: 8px;
+            width: 3px;
+            height: parent.height - 16px;
+            border-radius: 1.5px;
+            background: #3B82F6;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 1 ? 0.85 * fx-fade : 0.0;
+        }
+    }
+
+    // 7. Heartbeat: unmistakable lub-dub double crimson pulse border
+    if fx-on && item.id == "heartbeat": Rectangle {
+        x: 1.5px;
+        y: 1.5px;
+        width: parent.width - 3px;
+        height: parent.height - 3px;
+        border-radius: 7px;
+        border-width: 2.2px;
+        border-color: #F43F5E;
+        background: transparent;
+        opacity: (fx-t < 0.22 || (fx-t >= 0.34 && fx-t < 0.56)) ? 0.85 : 0.14 * fx-fade;
+    }
+
+    // 8. Lightning Storm: sharp electric white-cyan double flash + border glint
+    if fx-on && item.id == "lightning_storm": Rectangle {
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: #E0F2FE;
+            opacity: (fx-t < 0.16 || (fx-t > 0.28 && fx-t < 0.44)) ? 0.28 : 0.05 * fx-fade;
+        }
+        Rectangle {
+            x: 1.5px;
+            y: 1.5px;
+            width: parent.width - 3px;
+            height: parent.height - 3px;
+            border-radius: 7px;
+            border-width: 2.2px;
+            border-color: #BAE6FD;
+            background: transparent;
+            opacity: (fx-t < 0.16 || (fx-t > 0.28 && fx-t < 0.44)) ? 0.88 : 0.15 * fx-fade;
+        }
+    }
+
+    // 9. Campfire: 8 glowing orange-gold embers floating upward
+    if fx-on && item.id == "campfire": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6, 7]: Rectangle {
+            x: (0.10 + i * 0.11 + 0.02 * Math.sin(fx-t * 360deg + i * 35deg)) * parent.width;
+            y: parent.height - 5px - Math.mod(fx-ease * 0.9 + i * 0.13, 1.0) * (parent.height * 0.80);
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Math.mod(i, 2) == 0 ? #FB923C : #F59E0B;
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 10. WPM Heatmap: warm yellow -> orange -> red thermal bloom from click point
+    if fx-on && item.id == "wpm_heatmap": Rectangle {
+        x: fx-x - self.width / 2;
+        y: fx-y - self.height / 2;
+        width: 48px + fx-ease * 150px;
         height: self.width;
         border-radius: self.width / 2;
-        background: #EEF0F4;
-        opacity: 0.16 * (1.0 - ripple-t);
+        background: @linear-gradient(90deg, #FACC15 0%, #F97316 45%, #EF4444 85%);
+        opacity: 0.34 * fx-fade;
+    }
+
+    // 11. Aurora & Rain: diagonal emerald/cyan/violet wash + 6 falling bokeh droplets
+    if fx-on && item.id == "aurora_rain": Rectangle {
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: @linear-gradient(135deg, #34D39948 0%, #38BDF848 50%, #A78BFA48 100%);
+            opacity: fx-fade;
+        }
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: (0.12 + i * 0.15) * parent.width;
+            y: 4px + Math.mod(fx-ease + i * 0.17, 1.0) * (parent.height - 8px);
+            width: 4.5px;
+            height: 4.5px;
+            border-radius: 2.25px;
+            background: Math.mod(i, 3) == 0 ? #34D399 : (Math.mod(i, 3) == 1 ? #38BDF8 : #A78BFA);
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 12. Matrix Pulse: 6 vertical green digital rain streaks cascading down right side
+    if fx-on && item.id == "matrix_pulse": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: parent.width - 10px - i * 11px;
+            y: 4px + Math.mod(fx-ease + i * 0.16, 1.0) * (parent.height - 14px);
+            width: 2.2px;
+            height: 11px;
+            border-radius: 1.1px;
+            background: #22C55E;
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 13. Glitch Cyber: cyan/magenta chromatic border shift + 2 glitch scan bars
+    if fx-on && item.id == "glitch_cyber": Rectangle {
+        Rectangle {
+            x: -2.5px * fx-fade;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 8px;
+            border-width: 1.5px;
+            border-color: #22D3EE;
+            background: transparent;
+            opacity: fx-fade > 0.15 ? 0.72 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 2.5px * fx-fade + 2px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 8px;
+            border-width: 1.5px;
+            border-color: #EC4899;
+            background: transparent;
+            opacity: fx-fade > 0.15 ? 0.72 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 10px;
+            y: parent.height * 0.28;
+            width: parent.width * 0.35;
+            height: 2px;
+            background: #22D3EE;
+            opacity: 0.50 * fx-fade;
+        }
+        Rectangle {
+            x: parent.width * 0.62;
+            y: parent.height * 0.68;
+            width: parent.width * 0.32;
+            height: 2px;
+            background: #EC4899;
+            opacity: 0.50 * fx-fade;
+        }
+    }
+
+    // 14. Meteor Shower: 4 diagonal shooting meteors streaking down-left
+    if fx-on && item.id == "meteor_shower": Rectangle {
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: parent.width - 14px - Math.mod(fx-ease + i * 0.22, 1.0) * (parent.width * 0.62) - i * 16px;
+            y: 5px + Math.mod(fx-ease + i * 0.22, 1.0) * (parent.height * 0.65);
+            width: 18px;
+            height: 2px;
+            border-radius: 1px;
+            background: Math.mod(i, 2) == 0 ? #E0F2FE : #93C5FD;
+            opacity: 0.85 * (1.0 - Math.mod(fx-ease + i * 0.22, 1.0));
+        }
+    }
+
+    // 15. Party Burst: 10 vibrant confetti dots bursting radially from click point
+    if fx-on && item.id == "party_burst": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: Rectangle {
+            x: fx-x + Math.cos(i * 36deg + 12deg) * (8px + fx-ease * (26px + Math.mod(i, 3) * 10px)) - 2.8px;
+            y: fx-y + Math.sin(i * 36deg + 12deg) * (8px + fx-ease * (18px + Math.mod(i, 3) * 6px)) - 2.8px;
+            width: 5.6px;
+            height: 5.6px;
+            border-radius: 2.8px;
+            background: Math.mod(i, 5) == 0 ? #F472B6
+                : Math.mod(i, 5) == 1 ? #38BDF8
+                : Math.mod(i, 5) == 2 ? #FBBF24
+                : Math.mod(i, 5) == 3 ? #34D399 : #A78BFA;
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 16. Starlight: 7 twinkling 4-point cross stars
+    if fx-on && item.id == "starlight": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6]: Rectangle {
+            x: (0.08 + i * 0.14) * parent.width - 4px;
+            y: (Math.mod(i, 2) == 0 ? 9px : parent.height - 13px);
+            width: 8px;
+            height: 8px;
+            background: transparent;
+            opacity: 0.85 * (0.5 + 0.5 * Math.sin(fx-t * 360deg + i * 55deg));
+            Rectangle { x: 0px; y: 3.3px; width: 8px; height: 1.4px; background: #E2E8F0; }
+            Rectangle { x: 3.3px; y: 0px; width: 1.4px; height: 8px; background: #E2E8F0; }
+        }
+    }
+
+    // 17. System Monitor / Music Visualizer: 6 equalizer bars anchored bottom-right
+    if fx-on && (item.id == "system_monitor" || item.id == "audio_visualizer"): Rectangle {
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: parent.width - 38px + i * 5px;
+            y: parent.height - 5px - (5 + 16 * fx-fade * (0.5 + 0.5 * Math.sin(fx-t * 540deg + i * 48deg))) * 1px;
+            width: 3px;
+            height: (5 + 16 * fx-fade * (0.5 + 0.5 * Math.sin(fx-t * 540deg + i * 48deg))) * 1px;
+            border-radius: 1.2px;
+            background: item.id == "audio_visualizer" ? live-accent : (i < 3 ? #34D399 : #38BDF8);
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 18. Screen Ambilight: 4 distinct colored edges around perimeter
+    if fx-on && item.id == "screen_ambilight": Rectangle {
+        Rectangle { x: 8px; y: 1.5px; width: parent.width - 16px; height: 2.4px; border-radius: 1.2px; background: #38BDF8; opacity: 0.85 * fx-fade; }
+        Rectangle { x: parent.width - 3.5px; y: 8px; width: 2.4px; height: parent.height - 16px; border-radius: 1.2px; background: #A78BFA; opacity: 0.85 * fx-fade; }
+        Rectangle { x: 8px; y: parent.height - 3.5px; width: parent.width - 16px; height: 2.4px; border-radius: 1.2px; background: #34D399; opacity: 0.85 * fx-fade; }
+        Rectangle { x: 1.5px; y: 8px; width: 2.4px; height: parent.height - 16px; border-radius: 1.2px; background: #F472B6; opacity: 0.85 * fx-fade; }
+    }
+
+    // 19. Ripple Type / Quantum Ripple / Breathing Glow: 3 concentric expanding rings from click point
+    if fx-on && (item.id == "ripple_type" || item.id == "quantum_ripple" || item.id == "breathing_glow"): Rectangle {
+        Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.55 * fx-ease;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.6px;
+            border-color: item.id == "breathing_glow" ? #818CF8 : #38BDF8;
+            background: transparent;
+            opacity: 0.65 * fx-fade;
+        }
+        if fx-t > 0.13: Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.40 * max(0.0, fx-t - 0.13);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.35px;
+            border-color: #818CF8;
+            background: transparent;
+            opacity: 0.55 * max(0.0, 1.0 - (fx-t - 0.13));
+        }
+        if fx-t > 0.26: Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.25 * max(0.0, fx-t - 0.26);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.1px;
+            border-color: #38BDF8;
+            background: transparent;
+            opacity: 0.45 * max(0.0, 1.0 - (fx-t - 0.26));
+        }
     }
 
     // Fixed-geometry 3px left accent bar (opacity transition only, zero layout animation)
@@ -624,10 +1000,10 @@ component ModeCard inherits Rectangle {
         mouse-cursor: pointer;
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down) {
-                root.ripple-x = self.mouse-x;
-                root.ripple-y = self.mouse-y;
-                root.ripple-t = 0.0;
-                root.ripple-on = true;
+                root.fx-x = self.mouse-x;
+                root.fx-y = self.mouse-y;
+                root.fx-t = 0.0;
+                root.fx-on = true;
             }
         }
         clicked => { root.select-mode(item.id); }
@@ -684,9 +1060,38 @@ component ModeCard inherits Rectangle {
 
             star-ta := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.toggle-fav(item.id); }
+                clicked => {
+                    root.star-burst-t = 0.0;
+                    root.star-burst-on = true;
+                    root.toggle-fav(item.id);
+                }
             }
         }
+    }
+
+    private property <bool> star-burst-on: false;
+    private property <float> star-burst-t: 0.0;
+    star-burst-timer := Timer {
+        interval: 16ms;
+        running: star-burst-on;
+        triggered => {
+            star-burst-t += 0.09;
+            if (star-burst-t >= 1.0) {
+                star-burst-on = false;
+                star-burst-t = 0.0;
+            }
+        }
+    }
+    if star-burst-on: Rectangle {
+        x: parent.width - 20px - (8px + star-burst-t * 12px);
+        y: parent.height / 2 - (8px + star-burst-t * 12px);
+        width: (16px + star-burst-t * 24px);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: #F59E0B;
+        background: transparent;
+        opacity: 1.0 - star-burst-t;
     }
 }
 
@@ -906,7 +1311,8 @@ export component MainWindow inherits Window {
     in property <color> deck-border-tint: #EEF0F426;
     in property <float> deck-sweep-pos: -1.0;
     in property <string> smoothness-wave-cmds: "";
-    in property <bool> palette-auto-hint: false;
+    in property <bool> palette-enabled: true;
+    in property <string> palette-hint: "";
     in property <bool> flash-cycle: false;
     in property <bool> flash-up: false;
     in property <bool> flash-down: false;
@@ -1451,12 +1857,12 @@ export component MainWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            PillBtn { horizontal-stretch: 1; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
                                         }
                                     }
 
@@ -1479,12 +1885,12 @@ export component MainWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            PillBtn { horizontal-stretch: 1; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
+                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
                                         }
                                     }
 
@@ -1736,7 +2142,7 @@ export component MainWindow inherits Window {
                                 height: 18px;
                                 Text { text: "Palette"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
                                 Rectangle { horizontal-stretch: 1; }
-                                if palette-auto-hint: Text { text: "(Auto)"; color: #787D8A; font-size: 11px; vertical-alignment: center; }
+                                if palette-hint != "": Text { text: palette-hint; color: #787D8A; font-size: 11px; vertical-alignment: center; }
                             }
                             Rectangle {
                                 height: 72px;
@@ -1747,6 +2153,7 @@ export component MainWindow inherits Window {
                                     x: 0px;
                                     y: 0px;
                                     width: col-w;
+                                    enabled: palette-enabled;
                                     label: "Rainbow";
                                     checked: palette == "Rainbow";
                                     wash-gradient: @linear-gradient(90deg, #FF003280 0%, #FF730080 22%, #FFE60080 40%, #00F55A80 60%, #00D7FF80 80%, #BE00FF80 100%);
@@ -1757,6 +2164,7 @@ export component MainWindow inherits Window {
                                     x: col-w + 8px;
                                     y: 0px;
                                     width: col-w;
+                                    enabled: palette-enabled;
                                     label: "Cyberpunk";
                                     checked: palette == "Cyberpunk";
                                     wash-gradient: @linear-gradient(90deg, #00F5FF80 0%, #0078FF80 30%, #8A2BFF80 60%, #FF00AF80 85%, #FF195F80 100%);
@@ -1767,6 +2175,7 @@ export component MainWindow inherits Window {
                                     x: 0px;
                                     y: 40px;
                                     width: col-w;
+                                    enabled: palette-enabled;
                                     label: "Vaporwave";
                                     checked: palette == "Vaporwave";
                                     wash-gradient: @linear-gradient(90deg, #FF69B480 0%, #FF916E80 28%, #B967FF80 56%, #01CDFE80 78%, #05FFA180 100%);
@@ -1777,6 +2186,7 @@ export component MainWindow inherits Window {
                                     x: col-w + 8px;
                                     y: 40px;
                                     width: col-w;
+                                    enabled: palette-enabled;
                                     label: "Pastel";
                                     checked: palette == "Pastel";
                                     wash-gradient: @linear-gradient(90deg, #FFA5C380 0%, #FFD29B80 26%, #F0F5A080 50%, #9BF5C880 74%, #CDBFFF80 100%);

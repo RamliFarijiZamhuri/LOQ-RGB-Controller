@@ -137,6 +137,29 @@ fn build_mode_rows_3(items: &[ModeItem]) -> ModelRc<ModeTriple> {
     ModelRc::from(Rc::new(VecModel::from(triples)))
 }
 
+fn palette_lock_state(cfg: &AppConfig) -> (bool, &'static str) {
+    let mid = cfg.active_mode.as_str();
+    match mid {
+        "ripple_type" => {
+            if cfg.reactive_use_palette {
+                (true, "")
+            } else {
+                (false, "(Custom)")
+            }
+        }
+        "pulse_scanner" | "breathing_glow" | "heartbeat" | "matrix_pulse" | "dual_clash"
+        | "step_ladder" | "audio_visualizer" => {
+            if get_accent_use_palette(cfg, mid) {
+                (true, "")
+            } else {
+                (false, "(Custom)")
+            }
+        }
+        _ if is_fixed_palette_mode(mid) => (false, "(Auto)"),
+        _ => (true, ""),
+    }
+}
+
 fn is_fixed_palette_mode(mode_id: &str) -> bool {
     matches!(
         mode_id,
@@ -197,7 +220,9 @@ fn sync_ui_from_config(
     ui.set_smoothness(cfg.smoothness);
     let span_w = if ui.get_is_wide() { 348.0 } else { 312.0 };
     ui.set_smoothness_wave_cmds(build_wave_commands(cfg.smoothness, 0.0, span_w).into());
-    ui.set_palette_auto_hint(is_fixed_palette_mode(&cfg.active_mode));
+    let (pal_enabled, pal_hint) = palette_lock_state(cfg);
+    ui.set_palette_enabled(pal_enabled);
+    ui.set_palette_hint(pal_hint.into());
     ui.set_fps(cfg.fps);
     ui.set_palette(cfg.palette.clone().into());
     ui.set_autostart_enabled(cfg.start_with_windows);
@@ -902,6 +927,10 @@ fn main() -> anyhow::Result<()> {
         ui.on_static_sync_toggled(move |v| {
             let mut cfg = c.borrow_mut();
             cfg.static_sync_all = v;
+            if v {
+                let first = static_colors_rgb(&cfg)[0];
+                set_static_colors_rgb(&mut cfg, [first; 4]);
+            }
             commit(cfg.clone(), false);
         });
     }
@@ -936,12 +965,17 @@ fn main() -> anyhow::Result<()> {
                 "audio_visualizer" => {
                     set_zone_colors(&mut cfg, "audio_zone_colors", colors);
                     set_accent_use_palette(&mut cfg, "audio_visualizer", false);
+                    set_extra_bool(&mut cfg, "audio_sync_all", false);
                 }
                 "step_ladder" => {
                     set_zone_colors(&mut cfg, "step_ladder_zone_colors", colors);
                     set_accent_use_palette(&mut cfg, "step_ladder", false);
+                    set_extra_bool(&mut cfg, "step_ladder_sync_all", false);
                 }
-                _ => set_static_colors_rgb(&mut cfg, colors),
+                _ => {
+                    set_static_colors_rgb(&mut cfg, colors);
+                    cfg.static_sync_all = false;
+                }
             }
             commit(cfg.clone(), false);
         });
@@ -1009,6 +1043,15 @@ fn main() -> anyhow::Result<()> {
             let mut cfg = c.borrow_mut();
             let mid = cfg.active_mode.clone();
             set_accent_use_palette(&mut cfg, &mid, v);
+            // Match Python: turning Palette ON disables Sync for multi-color modes.
+            if v {
+                match mid.as_str() {
+                    "dual_clash" => set_extra_bool(&mut cfg, "dual_clash_sync_both", false),
+                    "audio_visualizer" => set_extra_bool(&mut cfg, "audio_sync_all", false),
+                    "step_ladder" => set_extra_bool(&mut cfg, "step_ladder_sync_all", false),
+                    _ => {}
+                }
+            }
             commit(cfg.clone(), false);
         });
     }
@@ -1050,6 +1093,7 @@ fn main() -> anyhow::Result<()> {
             let mut cfg = c.borrow_mut();
             set_extra_bool(&mut cfg, "dual_clash_sync_both", v);
             if v {
+                set_accent_use_palette(&mut cfg, "dual_clash", false);
                 let left = get_accent_color(&cfg, "dual_clash");
                 set_dual_right_color(&mut cfg, left);
             }
@@ -1097,6 +1141,11 @@ fn main() -> anyhow::Result<()> {
         ui.on_audio_sync_toggled(move |v| {
             let mut cfg = c.borrow_mut();
             set_extra_bool(&mut cfg, "audio_sync_all", v);
+            if v {
+                set_accent_use_palette(&mut cfg, "audio_visualizer", false);
+                let first = get_zone_colors(&cfg, "audio_zone_colors")[0];
+                set_zone_colors(&mut cfg, "audio_zone_colors", [first; 4]);
+            }
             commit(cfg.clone(), false);
         });
     }
@@ -1125,6 +1174,11 @@ fn main() -> anyhow::Result<()> {
         ui.on_step_sync_toggled(move |v| {
             let mut cfg = c.borrow_mut();
             set_extra_bool(&mut cfg, "step_ladder_sync_all", v);
+            if v {
+                set_accent_use_palette(&mut cfg, "step_ladder", false);
+                let first = get_zone_colors(&cfg, "step_ladder_zone_colors")[0];
+                set_zone_colors(&mut cfg, "step_ladder_zone_colors", [first; 4]);
+            }
             commit(cfg.clone(), false);
         });
     }
