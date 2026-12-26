@@ -168,11 +168,12 @@ component PillBtn inherits Rectangle {
 
     private property <bool> click-on: false;
     private property <float> click-t: 0.0;
+    private property <float> click-ease: 1.0 - Math.pow(1.0 - click-t, 4.0);
     click-timer := Timer {
         interval: 16ms;
         running: click-on;
         triggered => {
-            click-t += 0.10;
+            click-t += 0.055;
             if (click-t >= 1.0) {
                 click-on = false;
                 click-t = 0.0;
@@ -181,12 +182,12 @@ component PillBtn inherits Rectangle {
     }
 
     if click-on: Rectangle {
-        x: (-0.4 + click-t * 1.8) * parent.width;
+        x: (-0.4 + click-ease * 1.8) * parent.width;
         y: 0px;
         width: parent.width * 0.45;
         height: parent.height;
         background: @linear-gradient(90deg, transparent 0%, #FFFFFF36 50%, transparent 100%);
-        opacity: 1.0 - click-t;
+        opacity: (1.0 - click-t) * (1.0 - click-t);
     }
 
     animate background { duration: 110ms; easing: ease-out; }
@@ -266,25 +267,56 @@ component PaletteBtn inherits Rectangle {
     animate opacity { duration: 120ms; easing: ease-out; }
     animate border-color { duration: 120ms; easing: ease-out; }
 
-    // Gradient wash over entire dark matte button
+    // Seamless flowing spectrum wash (only runs when active or hovered, pauses when idle/disabled)
+    private property <bool> flow-active: enabled && (checked || ta.has-hover);
+    private property <float> flow-t: 0.0;
+    flow-timer := Timer {
+        interval: 33ms;
+        running: flow-active;
+        triggered => {
+            flow-t = Math.mod(flow-t + 0.012, 1.0);
+        }
+    }
+
+    // Two seamless tiled gradient copies scrolling smoothly horizontally
     Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
         height: parent.height - 2px;
         border-radius: 7px;
-        background: wash-gradient;
-        opacity: checked ? 0.72 : (ta.has-hover ? 0.54 : 0.36);
-        animate opacity { duration: 120ms; easing: ease-out; }
+        clip: true;
+
+        Rectangle {
+            x: -flow-t * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: wash-gradient;
+            opacity: checked ? 0.78 : (ta.has-hover ? 0.58 : 0.36);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+        Rectangle {
+            x: (1.0 - flow-t) * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: wash-gradient;
+            opacity: checked ? 0.78 : (ta.has-hover ? 0.58 : 0.36);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
     }
 
     private property <bool> shimmer-on: false;
     private property <float> shimmer-t: 0.0;
+    private property <float> shimmer-ease: 1.0 - Math.pow(1.0 - shimmer-t, 4.5);
+    private property <length> ripple-x: 0px;
+    private property <length> ripple-y: 0px;
     shimmer-timer := Timer {
         interval: 16ms;
         running: shimmer-on;
         triggered => {
-            shimmer-t += 0.08;
+            shimmer-t += 0.042;
             if (shimmer-t >= 1.0) {
                 shimmer-on = false;
                 shimmer-t = 0.0;
@@ -292,26 +324,52 @@ component PaletteBtn inherits Rectangle {
         }
     }
 
-    // Tactile click shimmer sweep (matches Python AnimatedPaletteButton._shimmer_t)
+    // Tactile click ripple + smooth ease-out shimmer sweep (matches Python AnimatedPaletteButton)
     if shimmer-on: Rectangle {
-        x: (-0.35 + shimmer-t * 1.7) * parent.width;
+        x: ripple-x - self.width / 2;
+        y: ripple-y - self.height / 2;
+        width: max(parent.width, parent.height) * 1.4 * shimmer-ease;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        opacity: 0.18 * (1.0 - shimmer-t) * (1.0 - shimmer-t);
+    }
+    if shimmer-on: Rectangle {
+        x: (-0.35 + shimmer-ease * 1.7) * parent.width;
         y: 0px;
-        width: 56px;
+        width: 64px;
         height: parent.height;
-        background: @linear-gradient(90deg, transparent 0%, #FFFFFF58 50%, transparent 100%);
-        opacity: 1.0 - shimmer-t;
+        background: @linear-gradient(90deg, transparent 0%, #FFFFFF66 50%, transparent 100%);
+        opacity: (1.0 - shimmer-t) * (1.0 - shimmer-t);
     }
 
-    // Crisp 2px spectrum ribbon neatly inset inside rounded bottom edge (zero corner bleed)
+    // Crisp flowing 2px spectrum ribbon neatly inset inside rounded bottom edge
     Rectangle {
         x: 4px;
         y: parent.height - 3.5px;
         width: max(0px, parent.width - 8px);
         height: 2px;
         border-radius: 1px;
-        background: ribbon-gradient;
-        opacity: checked ? 0.94 : (ta.has-hover ? 0.80 : 0.62);
-        animate opacity { duration: 120ms; easing: ease-out; }
+        clip: true;
+
+        Rectangle {
+            x: -flow-t * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: ribbon-gradient;
+            opacity: checked ? 0.96 : (ta.has-hover ? 0.84 : 0.62);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+        Rectangle {
+            x: (1.0 - flow-t) * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: ribbon-gradient;
+            opacity: checked ? 0.96 : (ta.has-hover ? 0.84 : 0.62);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
     }
 
     Text {
@@ -326,9 +384,15 @@ component PaletteBtn inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.ripple-x = self.mouse-x;
+                root.ripple-y = self.mouse-y;
+                root.shimmer-t = 0.0;
+                root.shimmer-on = true;
+            }
+        }
         clicked => {
-            root.shimmer-t = 0.0;
-            root.shimmer-on = true;
             root.clicked();
         }
     }
@@ -588,18 +652,18 @@ component ModeCard inherits Rectangle {
         animate opacity { duration: 160ms; easing: ease-out; }
     }
 
-    // Per-mode themed click animation (matches Python ui/fx.py; 0% CPU when idle)
+    // Per-mode themed click animation (Python ease_out_expo_quint, ~440ms lush tail, 0% idle CPU)
     private property <bool> fx-on: false;
     private property <float> fx-t: 0.0;
     private property <length> fx-x: 0px;
     private property <length> fx-y: 0px;
-    private property <float> fx-fade: 1.0 - fx-t;
-    private property <float> fx-ease: 1.0 - (1.0 - fx-t) * (1.0 - fx-t) * (1.0 - fx-t);
+    private property <float> fx-fade: Math.pow(max(0.0, 1.0 - fx-t), 1.45);
+    private property <float> fx-ease: 1.0 - Math.pow(1.0 - fx-t, 4.5);
     fx-timer := Timer {
         interval: 16ms;
         running: fx-on;
         triggered => {
-            fx-t += 0.055;
+            fx-t += 0.036;
             if (fx-t >= 1.0) {
                 fx-on = false;
                 fx-t = 0.0;
@@ -1071,11 +1135,12 @@ component ModeCard inherits Rectangle {
 
     private property <bool> star-burst-on: false;
     private property <float> star-burst-t: 0.0;
+    private property <float> star-ease: 1.0 - Math.pow(1.0 - star-burst-t, 4.0);
     star-burst-timer := Timer {
         interval: 16ms;
         running: star-burst-on;
         triggered => {
-            star-burst-t += 0.09;
+            star-burst-t += 0.055;
             if (star-burst-t >= 1.0) {
                 star-burst-on = false;
                 star-burst-t = 0.0;
@@ -1083,15 +1148,26 @@ component ModeCard inherits Rectangle {
         }
     }
     if star-burst-on: Rectangle {
-        x: parent.width - 20px - (8px + star-burst-t * 12px);
-        y: parent.height / 2 - (8px + star-burst-t * 12px);
-        width: (16px + star-burst-t * 24px);
+        x: parent.width - 20px - (8px + star-ease * 14px);
+        y: parent.height / 2 - (8px + star-ease * 14px);
+        width: (16px + star-ease * 28px);
         height: self.width;
         border-radius: self.width / 2;
         border-width: 1.5px;
         border-color: #F59E0B;
         background: transparent;
-        opacity: 1.0 - star-burst-t;
+        opacity: (1.0 - star-burst-t) * (1.0 - star-burst-t);
+    }
+    if star-burst-on: Rectangle {
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: parent.width - 20px + Math.cos(i * 90deg + 35deg) * (6px + star-ease * 16px) - 2px;
+            y: parent.height / 2 + Math.sin(i * 90deg + 35deg) * (6px + star-ease * 16px) - 2px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: Math.mod(i, 2) == 0 ? #FBBF24 : #F59E0B;
+            opacity: 1.0 - star-burst-t;
+        }
     }
 }
 
@@ -2156,8 +2232,8 @@ export component MainWindow inherits Window {
                                     enabled: palette-enabled;
                                     label: "Rainbow";
                                     checked: palette == "Rainbow";
-                                    wash-gradient: @linear-gradient(90deg, #FF003280 0%, #FF730080 22%, #FFE60080 40%, #00F55A80 60%, #00D7FF80 80%, #BE00FF80 100%);
-                                    ribbon-gradient: @linear-gradient(90deg, #FF0032 0%, #FF7300 22%, #FFE600 40%, #00F55A 60%, #00D7FF 80%, #BE00FF 100%);
+                                    wash-gradient: @linear-gradient(90deg, #FF003280 0%, #FF730080 18%, #FFE60080 34%, #00F55A80 50%, #00D7FF80 68%, #BE00FF80 84%, #FF003280 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FF0032 0%, #FF7300 18%, #FFE600 34%, #00F55A 50%, #00D7FF 68%, #BE00FF 84%, #FF0032 100%);
                                     clicked => { root.palette-changed("Rainbow"); }
                                 }
                                 PaletteBtn {
@@ -2167,8 +2243,8 @@ export component MainWindow inherits Window {
                                     enabled: palette-enabled;
                                     label: "Cyberpunk";
                                     checked: palette == "Cyberpunk";
-                                    wash-gradient: @linear-gradient(90deg, #00F5FF80 0%, #0078FF80 30%, #8A2BFF80 60%, #FF00AF80 85%, #FF195F80 100%);
-                                    ribbon-gradient: @linear-gradient(90deg, #00F5FF 0%, #0078FF 30%, #8A2BFF 60%, #FF00AF 85%, #FF195F 100%);
+                                    wash-gradient: @linear-gradient(90deg, #00F5FF80 0%, #0078FF80 22%, #8A2BFF80 44%, #FF00AF80 66%, #FF195F80 84%, #00F5FF80 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #00F5FF 0%, #0078FF 22%, #8A2BFF 44%, #FF00AF 66%, #FF195F 84%, #00F5FF 100%);
                                     clicked => { root.palette-changed("Cyberpunk"); }
                                 }
                                 PaletteBtn {
@@ -2178,8 +2254,8 @@ export component MainWindow inherits Window {
                                     enabled: palette-enabled;
                                     label: "Vaporwave";
                                     checked: palette == "Vaporwave";
-                                    wash-gradient: @linear-gradient(90deg, #FF69B480 0%, #FF916E80 28%, #B967FF80 56%, #01CDFE80 78%, #05FFA180 100%);
-                                    ribbon-gradient: @linear-gradient(90deg, #FF69B4 0%, #FF916E 28%, #B967FF 56%, #01CDFE 78%, #05FFA1 100%);
+                                    wash-gradient: @linear-gradient(90deg, #FF69B480 0%, #FF916E80 22%, #B967FF80 44%, #01CDFE80 66%, #05FFA180 84%, #FF69B480 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FF69B4 0%, #FF916E 22%, #B967FF 44%, #01CDFE 66%, #05FFA1 84%, #FF69B4 100%);
                                     clicked => { root.palette-changed("Vaporwave"); }
                                 }
                                 PaletteBtn {
@@ -2189,8 +2265,8 @@ export component MainWindow inherits Window {
                                     enabled: palette-enabled;
                                     label: "Pastel";
                                     checked: palette == "Pastel";
-                                    wash-gradient: @linear-gradient(90deg, #FFA5C380 0%, #FFD29B80 26%, #F0F5A080 50%, #9BF5C880 74%, #CDBFFF80 100%);
-                                    ribbon-gradient: @linear-gradient(90deg, #FFA5C3 0%, #FFD29B 26%, #F0F5A0 50%, #9BF5C8 74%, #CDBFFF 100%);
+                                    wash-gradient: @linear-gradient(90deg, #FFA5C380 0%, #FFD29B80 20%, #F0F5A080 40%, #9BF5C880 60%, #CDBFFF80 80%, #FFA5C380 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FFA5C3 0%, #FFD29B 20%, #F0F5A0 40%, #9BF5C8 60%, #CDBFFF 80%, #FFA5C3 100%);
                                     clicked => { root.palette-changed("Pastel"); }
                                 }
                             }
