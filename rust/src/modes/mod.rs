@@ -1,6 +1,7 @@
 //! Lighting mode contract, shared math helpers, tiny seeded PRNG, and core mode registry.
 
 pub mod effects;
+pub mod reactive;
 pub mod wave;
 
 use crate::drivers::base::Rgb;
@@ -118,6 +119,7 @@ pub trait RgbMode: Send {
         false
     }
     fn on_activate(&mut self) {}
+    fn on_deactivate(&mut self) {}
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput;
 }
 
@@ -144,4 +146,17 @@ pub fn core_modes() -> Vec<Box<dyn RgbMode>> {
         Box::new(effects::QuantumRippleMode::default()),
         Box::new(effects::StarlightMode::default()),
     ]
+}
+
+/// All 24/24 built-in modes (19 core + 5 reactive/telemetry modes).
+pub fn all_modes() -> Vec<Box<dyn RgbMode>> {
+    let mut list = core_modes();
+    list.extend(vec![
+        Box::new(reactive::AudioVisualizerMode::default()) as Box<dyn RgbMode>,
+        Box::new(reactive::SystemMonitorMode::default()),
+        Box::new(reactive::ScreenAmbilightMode::default()),
+        Box::new(reactive::RippleTypeMode::default()),
+        Box::new(reactive::WpmHeatmapMode::default()),
+    ]);
+    list
 }

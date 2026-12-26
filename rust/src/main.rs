@@ -1,9 +1,12 @@
+mod ambilight;
+mod audio;
 mod diagnose;
 mod drivers;
 mod engine;
 mod log;
 mod modes;
 mod palettes;
+mod sysmon;
 
 use drivers::transport::HidApiTransport;
 use drivers::DriverManager;
@@ -57,17 +60,17 @@ fn main() -> anyhow::Result<()> {
             );
         }
         let mut engine = engine::RgbEngine::default();
-        let mut mode_list = modes::core_modes();
+        let mut mode_list = modes::all_modes();
+        let total = mode_list.len();
         let wave = mode_list
             .iter_mut()
             .find(|m| m.id() == "smooth_wave")
             .expect("smooth_wave mode exists");
         wave.on_activate();
         println!(
-            "Running '{}' on {} for 3s ({} core modes loaded)...",
+            "Running '{}' on {} for 3s ({total} modes loaded)...",
             wave.name(),
             manager.kind().label(),
-            modes::core_modes().len()
         );
         let start = std::time::Instant::now();
         while start.elapsed() < std::time::Duration::from_secs(3) {
@@ -77,7 +80,29 @@ fn main() -> anyhow::Result<()> {
             }
             std::thread::sleep(std::time::Duration::from_millis(16));
         }
+        wave.on_deactivate();
         engine.reset_cache();
+        return Ok(());
+    }
+
+    if args.iter().any(|a| a == "--probe-sensors") {
+        let mut meter = audio::AudioPeakMeter::new();
+        let peak = meter.read();
+        meter.close();
+        let mut sys = sysmon::SysMonitor::default();
+        let _ = sys.sample();
+        std::thread::sleep(std::time::Duration::from_millis(180));
+        let m = sys.sample();
+        let amb = ambilight::capture_4_slices(1.35);
+        println!(
+            "Audio    : avail={} master={:.2} L={:.2} R={:.2}",
+            peak.available, peak.master, peak.left, peak.right
+        );
+        println!(
+            "SysMon   : CPU={:.1}% RAM={:.1}%",
+            m.cpu_percent, m.ram_percent
+        );
+        println!("Ambilight: {amb:?}");
         return Ok(());
     }
 
@@ -316,5 +341,59 @@ mod tests {
         eng.reset_cache();
         let (_f3, send3) = eng.step(&mut st, 0.016);
         assert!(send3);
+    }
+
+    #[test]
+    fn all_24_modes_and_reactive_inputs_work() {
+        use crate::audio::AudioPeak;
+        use crate::modes::reactive::{
+            map_raw_key_to_loq_zone, AudioVisualizerMode, RippleTypeMode, ScreenAmbilightMode,
+            SystemMonitorMode, WpmHeatmapMode,
+        };
+        use crate::modes::{ModeOutput, RenderContext, RgbMode};
+        use crate::sysmon::SysMetrics;
+
+        assert_eq!(crate::modes::all_modes().len(), 24);
+        assert_eq!(map_raw_key_to_loq_zone(0x10, 0x2A, false), 0); // LShift
+        assert_eq!(map_raw_key_to_loq_zone(0x10, 0x36, false), 2); // RShift
+        assert_eq!(map_raw_key_to_loq_zone(0x0D, 0x1C, false), 2); // Main Enter
+        assert_eq!(map_raw_key_to_loq_zone(0x0D, 0x1C, true), 3); // Numpad Enter
+
+        let ctx = RenderContext::new(0.05, 1.4, "Cyberpunk");
+
+        let mut vis = AudioVisualizerMode::default();
+        vis.set_test_peak(AudioPeak {
+            master: 0.7,
+            left: 0.8,
+            right: 0.4,
+            available: true,
+        });
+        assert!(matches!(vis.render(&ctx), ModeOutput::Zones24(_)));
+
+        let mut sys = SystemMonitorMode::default();
+        sys.set_test_metrics(SysMetrics {
+            cpu_percent: 90.0,
+            ram_percent: 92.0,
+        });
+        assert!(matches!(sys.render(&ctx), ModeOutput::Zones4(_)));
+
+        let mut amb = ScreenAmbilightMode::default();
+        amb.set_test_slices([(10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120)]);
+        assert_eq!(
+            amb.render(&ctx),
+            ModeOutput::Zones4([(10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120)])
+        );
+
+        let mut rip = RippleTypeMode::default();
+        assert_eq!(rip.render(&ctx), ModeOutput::Zones24([(0, 0, 0); 24]));
+        rip.on_key_event(0x41, 0x1E, false, crate::palettes::CYBERPUNK);
+        assert_ne!(rip.render(&ctx), ModeOutput::Zones24([(0, 0, 0); 24]));
+
+        let mut wpm = WpmHeatmapMode::default();
+        for _ in 0..10 {
+            wpm.on_key_down(0x41);
+        }
+        wpm.on_key_down(0x10); // Shift ignored
+        assert!(matches!(wpm.render(&ctx), ModeOutput::Zones24(_)));
     }
 }
