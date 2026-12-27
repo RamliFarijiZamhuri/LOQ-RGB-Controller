@@ -38,7 +38,7 @@ pub struct DriverManager<T: HidTransport> {
     connected: bool,
     device_info: Option<HidDeviceInfo>,
     last_error: Option<String>,
-    last_lamp_write: Option<Instant>,
+    last_write_time: Option<Instant>,
 }
 
 impl<T: HidTransport> DriverManager<T> {
@@ -49,7 +49,7 @@ impl<T: HidTransport> DriverManager<T> {
             connected: false,
             device_info: None,
             last_error: None,
-            last_lamp_write: None,
+            last_write_time: None,
         }
     }
 
@@ -148,7 +148,7 @@ impl<T: HidTransport> DriverManager<T> {
         self.transport.close();
         self.connected = false;
         self.device_info = None;
-        self.last_lamp_write = None;
+        self.last_write_time = None;
     }
 
     pub fn send_frame_24(&mut self, zones: &[Rgb; 24], brightness: i32, force: bool) -> bool {
@@ -160,7 +160,7 @@ impl<T: HidTransport> DriverManager<T> {
             ActiveDriverKind::Ite4Zone => {
                 let z4 = crate::engine::downsample_24_to_4(zones);
                 let pkt = ite_4zone::build_feature_report(z4, brightness, 4, false);
-                self.transport.send_feature_report(&pkt).is_ok()
+                self.send_batch_with_d3_retry(&[pkt.as_slice()])
             }
         };
         if !ok {
@@ -176,7 +176,7 @@ impl<T: HidTransport> DriverManager<T> {
         let ok = match self.kind {
             ActiveDriverKind::Ite4Zone => {
                 let pkt = ite_4zone::build_feature_report(zones, brightness, speed, false);
-                self.transport.send_feature_report(&pkt).is_ok()
+                self.send_batch_with_d3_retry(&[pkt.as_slice()])
             }
             ActiveDriverKind::LampArray24Zone => {
                 let mut v24 = [(0u8, 0u8, 0u8); 24];
@@ -201,15 +201,36 @@ impl<T: HidTransport> DriverManager<T> {
         let ok = match self.kind {
             ActiveDriverKind::Ite4Zone => {
                 let pkt = ite_4zone::build_off_report();
-                self.transport.send_feature_report(&pkt).is_ok()
+                self.send_batch_with_d3_retry(&[pkt.as_slice()])
             }
             ActiveDriverKind::LampArray24Zone => {
                 let pkt = lamparray_24zone::build_off_report();
-                self.transport.send_feature_report(&pkt).is_ok()
+                self.send_batch_with_d3_retry(&[pkt.as_slice()])
             }
         };
         if !ok {
             self.disconnect();
+        }
+        ok
+    }
+
+    fn send_batch_with_d3_retry(&mut self, pkts: &[&[u8]]) -> bool {
+        let mut ok = pkts
+            .iter()
+            .all(|pkt| self.transport.send_feature_report(pkt).is_ok());
+        // Match Python USB Selective Suspend (D3 -> D0) wake retry after >= 2 s idle.
+        if !ok
+            && self
+                .last_write_time
+                .is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            std::thread::sleep(Duration::from_millis(25));
+            ok = pkts
+                .iter()
+                .all(|pkt| self.transport.send_feature_report(pkt).is_ok());
+        }
+        if ok {
+            self.last_write_time = Some(Instant::now());
         }
         ok
     }
@@ -220,17 +241,12 @@ impl<T: HidTransport> DriverManager<T> {
         let min_gap = Duration::from_millis(if pkts.len() >= 3 { 28 } else { 14 });
         if !force
             && self
-                .last_lamp_write
+                .last_write_time
                 .is_some_and(|t| t.elapsed() < min_gap)
         {
             return true;
         }
-        let ok = pkts
-            .iter()
-            .all(|pkt| self.transport.send_feature_report(pkt).is_ok());
-        if ok {
-            self.last_lamp_write = Some(Instant::now());
-        }
-        ok
+        let slices: Vec<&[u8]> = pkts.iter().map(|p| p.as_slice()).collect();
+        self.send_batch_with_d3_retry(&slices)
     }
 }

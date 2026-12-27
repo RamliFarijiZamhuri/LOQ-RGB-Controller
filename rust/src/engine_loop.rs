@@ -249,6 +249,9 @@ pub fn spawn_engine_thread(
 
         let mut last_tick = Instant::now();
         let mut last_reconnect_try = Instant::now() - Duration::from_secs(10);
+        let mut held_ctrl: Option<Instant> = None;
+        let mut held_alt: Option<Instant> = None;
+        let mod_timeout = Duration::from_millis(2500);
 
         loop {
             let is_animated = !st.is_off
@@ -298,6 +301,16 @@ pub fn spawn_engine_thread(
 
             let palette = get_palette(&st.cfg.palette);
             while let Ok(ev) = key_rx.try_recv() {
+                if matches!(ev.vk, 0x11 | 0xA2 | 0xA3) {
+                    held_ctrl = ev.is_down.then_some(now);
+                } else if matches!(ev.vk, 0x12 | 0xA4 | 0xA5) {
+                    held_alt = ev.is_down.then_some(now);
+                }
+                let ctrl_held = held_ctrl.is_some_and(|t| now.duration_since(t) < mod_timeout);
+                let alt_held = held_alt.is_some_and(|t| now.duration_since(t) < mod_timeout);
+                if ev.is_down && ctrl_held && alt_held {
+                    continue;
+                }
                 if !st.is_off {
                     if let Some(i) = st.active_idx {
                         st.modes[i].on_raw_key(ev.vk, ev.make_code, ev.is_e0, ev.is_down, palette);
@@ -338,7 +351,7 @@ pub fn spawn_engine_thread(
                     && !st.manager.send_frame_24(
                         &frame_24,
                         st.engine.brightness_level,
-                        !is_animated || st.need_static_send,
+                        !is_animated || st.need_static_send || frame_24.iter().all(|&c| c == (0, 0, 0)),
                     )
                 {
                     tracing::warn!("HID write failed; will reconnect");
