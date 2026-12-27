@@ -27,10 +27,11 @@ impl RgbMode for QuantumRippleMode {
         for (i, slot) in out.iter_mut().enumerate() {
             let d1 = (i as f32 - s1).abs();
             let d2 = (i as f32 - s2).abs();
-            let w1 = (d1 * 0.95 - t * 3.8).cos() * (-d1 * 0.14).exp();
-            let w2 = (d2 * 1.05 - t * 4.4).cos() * (-d2 * 0.14).exp();
+            // Wider wavelength + gentler decay so crests stay luminous on both 4-zone & 24-zone.
+            let w1 = (d1 * 0.50 - t * 3.2).cos() * (-d1 * 0.06).exp();
+            let w2 = (d2 * 0.56 - t * 3.7).cos() * (-d2 * 0.06).exp();
             let amp = (w1 + w2) * 0.5;
-            let intensity = 0.10 + 0.90 * ((amp + 0.35) / 1.35).max(0.0).powf(1.45);
+            let intensity = 0.22 + 0.78 * ((amp + 0.65) / 1.35).clamp(0.0, 1.0).powf(0.95);
             let (r, g, b) = ctx.sample_palette(
                 ((i as f32 / max_idx) * 0.45 + t * 0.10 + amp * 0.12).rem_euclid(1.0),
             );
