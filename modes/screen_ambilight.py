@@ -1,7 +1,9 @@
 """
-Lightweight Screen Ambilight plugin using `mss`.
-Samples 4 vertical screen slices with aggressive low-resolution striding so CPU usage
-stays minimal and the dedicated RTX 3050 GPU is completely untouched.
+Lightweight Screen Ambilight plugin using `mss` (Windows GDI).
+Creates no GPU context, so in Hybrid/Optimus mode it does not wake the dGPU.
+In dGPU-only/MUX mode or on external monitors wired to the dGPU, it reads the
+active dGPU framebuffer. GDI limitations: primary monitor only, DRM or some
+exclusive-fullscreen apps may capture black, and HDR is not tone-mapped.
 """
 
 from __future__ import annotations
@@ -51,6 +53,28 @@ class ScreenAmbilightMode(BaseMode):
         self._zones: list[RGB] = [(0, 0, 0)] * 4
         self._boost_percent: int = 135  # 100..180%
         self._status_text: str = "Initializing lightweight screen capture..."
+        self._sct: Any = None
+        self._sct_tid: int | None = None
+
+    def _close_sct(self) -> None:
+        sct = self._sct
+        self._sct = None
+        self._sct_tid = None
+        if sct is not None:
+            close_fn = getattr(sct, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception:
+                    pass
+
+    def _get_sct(self) -> Any:
+        tid = threading.get_ident()
+        if self._sct is None or self._sct_tid != tid:
+            self._close_sct()
+            self._sct = mss.mss()
+            self._sct_tid = tid
+        return self._sct
 
     def configure(self, settings: dict[str, Any]) -> None:
         boost = settings.get("ambilight_boost")
@@ -66,6 +90,7 @@ class ScreenAmbilightMode(BaseMode):
             self._status_text = "Screen Ambilight active"
 
     def on_deactivate(self) -> None:
+        self._close_sct()
         with self._lock:
             self._status_text = "Screen Ambilight paused"
 
@@ -75,14 +100,18 @@ class ScreenAmbilightMode(BaseMode):
 
     def _capture_4_slices(self, boost_factor: float) -> list[RGB]:
         """
-        Capture primary monitor and compute vibrance-weighted dominant RGB for 4
-        vertical strips using pure strided memoryview sampling (~0.5ms CPU, 0% GPU).
+        Capture primary monitor via a reused `mss` handle and compute vibrance-weighted
+        dominant RGB for 4 vertical strips using strided memoryview sampling.
         """
         t0 = time.perf_counter()
-        with mss.mss() as sct:
+        try:
+            sct = self._get_sct()
             # monitors[1] is the primary display; fallback to monitors[0] (all monitors)
             monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
             raw_shot = sct.grab(monitor)
+        except Exception:
+            self._close_sct()
+            raise
 
         width = raw_shot.width
         height = raw_shot.height

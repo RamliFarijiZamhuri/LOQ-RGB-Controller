@@ -169,7 +169,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 | 4 | **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reactive typing for the internal keyboard (Zone 1 left, Zone 2 mid-left, Zone 3 mid-right, Zone 4 numpad & arrows). Dark when idle, radiates on keypress. |
 | 5 | **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | **Pulse Center** (outward from center) and **Cylon Scanner** (back-and-forth beam) sub-modes. |
 | 6 | **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | **Aurora Borealis** (slow organic gradient) and **Raindrop Shimmer** (random soft-decay drops) sub-modes. |
-| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Samples dominant colors from 4 vertical screen strips via `mss` (`48×24` downscale, ~1 ms CPU, 0 GPU load) + *Vibrance* slider. |
+| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Samples dominant colors from 4 vertical screen strips via Windows GDI (`48×24` downscale, no GPU context) + *Vibrance* slider. |
 | 8 | **System Monitor** | `modes/system_monitor.py` | 4-Zone | Displays **CPU** load on Zones 1–2 (Green → Yellow → Red) and **RAM** load on Zones 3–4 (Cyan → Purple → Magenta) via `psutil`. |
 | 9 | **Breathing Glow** | `modes/breathing_glow.py` | 24-Zone | Sine-curve fade with gamma correction (`pow(v, 2.2)`), cycling palette colors at the dimmest point. |
 | 10 | **WPM Heatmap** | `modes/wpm_heatmap.py` | 24-Zone | Measures internal keyboard typing speed (WPM) and shifts color from cool blue → green → orange → red. |
@@ -187,6 +187,8 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 | 22 | **Color Cycle** | `modes/color_cycle.py` | 24-Zone | Smooth classic whole-keyboard fade cycling in unison through the active palette. |
 | 23 | **Quantum Ripple** | `modes/quantum_ripple.py` | 24-Zone | Harmonic interference ripples with smooth energy bounce across all 24 zones. |
 | 24 | **Step Ladder** | `modes/step_ladder.py` | 24-Zone | Smoothstep light rungs rising and descending across all 24 zones. |
+
+> **Screen Ambilight notes:** Uses Windows GDI capture with no GPU context, so it does not wake the dGPU in Hybrid/Optimus mode (in dGPU-only/MUX mode or on external displays wired to the dGPU, it reads the active dGPU framebuffer). Known GDI limits: captures the primary monitor only, DRM-protected content or some exclusive-fullscreen games may appear black, and Windows HDR is not tone-mapped.
 
 ---
 

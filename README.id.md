@@ -169,7 +169,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 | 4 | **Ripple Type** | `modes/ripple_type.py` | 24-Zone | Reaktif ketikan khusus keyboard internal (Zona 1 kiri, Zona 2 tengah-kiri, Zona 3 tengah-kanan, Zona 4 Numpad & Panah). Gelap saat diam, menyala dan merambat saat tombol ditekan. |
 | 5 | **Pulse & Scanner** | `modes/pulse_scanner.py` | 24-Zone | Sub-mode **Pulse Center** (dari tengah ke pinggir) dan **Cylon Scanner** (sorotan bolak-balik). |
 | 6 | **Aurora & Rain** | `modes/aurora_rain.py` | 24-Zone | Sub-mode **Aurora Borealis** (gradasi organik pelan) dan **Raindrop Shimmer** (tetesan cahaya acak dengan decay lembut). |
-| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Mengambil warna dominan dari 4 potongan vertikal layar via `mss` (`48×24` sampel, ~1 ms CPU, 0 beban GPU) + slider *Vibrance*. |
+| 7 | **Screen Ambilight** | `modes/screen_ambilight.py` | 4-Zone | Mengambil warna dominan dari 4 potongan vertikal layar via Windows GDI (`48×24` sampel, tanpa context GPU) + slider *Vibrance*. |
 | 8 | **System Monitor** | `modes/system_monitor.py` | 4-Zone | Menampilkan beban **CPU** di Zona 1–2 (Hijau → Kuning → Merah) dan **RAM** di Zona 3–4 (Cyan → Ungu → Magenta) via `psutil`. |
 | 9 | **Breathing Glow** | `modes/breathing_glow.py` | 24-Zone | Efek redup-terang dengan kurva sinus + *gamma correction* (`pow(v, 2.2)`), berganti warna palet di titik paling redup. |
 | 10 | **WPM Heatmap** | `modes/wpm_heatmap.py` | 24-Zone | Menghitung kecepatan ketikan (WPM) dari keyboard internal dan menggeser warna dari biru dingin → hijau → oranye → merah. |
@@ -187,6 +187,8 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 | 22 | **Color Cycle** | `modes/color_cycle.py` | 24-Zone | Transisi warna klasik seluruh keyboard serentak & super halus mengikuti Color Palette aktif. |
 | 23 | **Quantum Ripple** | `modes/quantum_ripple.py` | 24-Zone | Gelombang interferensi harmonik dengan pantulan energi halus di seluruh 24 zona. |
 | 24 | **Step Ladder** | `modes/step_ladder.py` | 24-Zone | Anak tangga cahaya *smoothstep* naik-turun halus melintasi seluruh 24 zona. |
+
+> **Catatan Screen Ambilight:** Memakai capture Windows GDI tanpa context GPU, sehingga tidak membangunkan dGPU di mode Hybrid/Optimus (di mode dGPU-only/MUX atau monitor eksternal yang tersambung langsung ke dGPU, capture otomatis membaca framebuffer dGPU yang sedang aktif). Limitasi bawaan GDI: hanya monitor utama, konten ber-DRM atau sebagian game *exclusive fullscreen* bisa terbaca hitam, dan warna Windows HDR belum di-*tone-map*.
 
 ---
 
