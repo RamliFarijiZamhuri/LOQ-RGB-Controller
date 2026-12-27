@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::app_state::{apply_profile, extract_mode_settings, AppCommand, SharedStatus};
+use crate::app_state::{
+    apply_profile, extract_mode_settings, mode_sort_order, AppCommand, SharedStatus,
+};
 use crate::config::{default_config_path, AppConfig};
 use crate::drivers::transport::HidApiTransport;
 use crate::drivers::DriverManager;
@@ -144,21 +146,46 @@ impl EngineState {
                 self.persist_and_apply(next);
             }
             AppCommand::CycleMode => {
+                // Match Python _on_hotkey_cycle_mode():
+                // - Sorted grid order (mode_sort_order)
+                // - >= 2 favorites -> cycle Favorites -> Off -> first Favorite
+                // - < 2 favorites  -> cycle all modes -> Off -> first mode
                 let mut next = self.cfg.clone();
-                if self.is_off {
-                    let last = next.last_active_profile.clone();
-                    apply_profile(&mut next, &last);
+                let all_ids: Vec<&'static str> = self.modes.iter().map(|m| m.id()).collect();
+                let fav_ids: Vec<&'static str> = all_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| next.favorite_modes.iter().any(|f| f == id))
+                    .collect();
+                let cycle_ids = if fav_ids.len() >= 2 {
+                    fav_ids
                 } else {
-                    let cur = self.active_idx.unwrap_or(0);
-                    let next_idx = (cur + 1) % self.modes.len();
-                    let next_id = self.modes[next_idx].id().to_string();
-                    next.active_mode = next_id.clone();
-                    next.last_active_mode = next_id;
-                    if next.active_profile == "off" {
-                        next.active_profile = next.last_active_profile.clone();
+                    all_ids
+                };
+                if let Some(&first_id) = cycle_ids.first() {
+                    let select = |cfg: &mut AppConfig, id: &str| {
+                        cfg.active_mode = id.to_string();
+                        cfg.last_active_mode = id.to_string();
+                        if cfg.active_profile == "off" {
+                            cfg.active_profile = cfg.last_active_profile.clone();
+                        }
+                    };
+                    if self.is_off {
+                        select(&mut next, first_id);
+                    } else if let Some(pos) =
+                        cycle_ids.iter().position(|&id| id == self.cfg.active_mode)
+                    {
+                        if pos + 1 < cycle_ids.len() {
+                            select(&mut next, cycle_ids[pos + 1]);
+                        } else {
+                            next.active_profile = "off".to_string();
+                            next.active_mode = "off".to_string();
+                        }
+                    } else {
+                        select(&mut next, first_id);
                     }
+                    self.persist_and_apply(next);
                 }
-                self.persist_and_apply(next);
             }
             AppCommand::SelectMode(id) => {
                 if self.modes.iter().any(|m| m.id() == id) {
@@ -214,6 +241,7 @@ pub fn spawn_engine_thread(
         engine.smoothness_percent = initial_cfg.smoothness;
         engine.palette_name = initial_cfg.palette.clone();
         let mut modes = all_modes();
+        modes.sort_by_key(|m| mode_sort_order(m.id()));
         let settings = extract_mode_settings(&initial_cfg);
         for m in &mut modes {
             m.configure(&settings);
