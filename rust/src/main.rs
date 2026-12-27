@@ -42,6 +42,10 @@ use platform::win_shell::{
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 
+thread_local! {
+    static UI_CFG_REF: RefCell<Option<Rc<RefCell<AppConfig>>>> = const { RefCell::new(None) };
+}
+
 fn to_color(c: Rgb) -> Color {
     Color::from_rgb_u8(c.0, c.1, c.2)
 }
@@ -534,6 +538,13 @@ fn main() -> anyhow::Result<()> {
         let meta = meta_for_sync.clone();
         if let Some(weak) = weak_opt {
             let _ = slint::invoke_from_event_loop(move || {
+                UI_CFG_REF.with(|slot| {
+                    if let Some(rc) = slot.borrow().as_ref() {
+                        if let Ok(mut cur) = rc.try_borrow_mut() {
+                            *cur = new_cfg.clone();
+                        }
+                    }
+                });
                 if let Some(w) = weak.upgrade() {
                     let fav = w.get_fav_filter();
                     sync_ui_from_config(&w, &new_cfg, &meta, fav);
@@ -577,6 +588,7 @@ fn main() -> anyhow::Result<()> {
 
     let initial_cfg = cfg_mirror.lock().map(|g| g.clone()).unwrap_or(cfg);
     let ui_cfg = Rc::new(RefCell::new(initial_cfg));
+    UI_CFG_REF.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&ui_cfg)));
     let fav_only = Rc::new(RefCell::new(false));
     let meta_rc = Rc::new(modes_meta);
 
