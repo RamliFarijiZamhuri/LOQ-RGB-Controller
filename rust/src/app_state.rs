@@ -122,6 +122,7 @@ pub enum AppCommand {
     SelectProfile(String),
     StepBrightness(i32),
     ShowWindow,
+    ToggleWindow,
     Quit,
 }
 
@@ -129,6 +130,7 @@ pub enum AppCommand {
 pub struct SharedStatus {
     pub device_label: String,
     pub device_error: String,
+    pub status_text: String,
     pub connected: bool,
     pub active_mode: String,
     pub active_profile: String,
@@ -142,6 +144,7 @@ impl Default for SharedStatus {
         Self {
             device_label: "Connecting...".to_string(),
             device_error: String::new(),
+            status_text: String::new(),
             connected: false,
             active_mode: "smooth_wave".to_string(),
             active_profile: "profile_1".to_string(),

@@ -30,6 +30,7 @@ struct EngineState {
     need_static_send: bool,
     shared: Arc<Mutex<SharedStatus>>,
     on_show_gui: Arc<dyn Fn() + Send + Sync>,
+    on_toggle_gui: Arc<dyn Fn() + Send + Sync>,
     on_quit_gui: Arc<dyn Fn() + Send + Sync>,
     on_config_sync: Arc<dyn Fn(AppConfig) + Send + Sync>,
 }
@@ -91,6 +92,7 @@ impl EngineState {
                 self.engine.reset_cache();
                 if let Ok(mut guard) = self.shared.lock() {
                     guard.preview_24 = [(0, 0, 0); 24];
+                    guard.status_text.clear();
                 }
             }
         } else {
@@ -202,6 +204,7 @@ impl EngineState {
                 self.persist_and_apply(next);
             }
             AppCommand::ShowWindow => (self.on_show_gui)(),
+            AppCommand::ToggleWindow => (self.on_toggle_gui)(),
             AppCommand::Quit => {
                 (self.on_quit_gui)();
                 return true;
@@ -219,6 +222,7 @@ pub fn spawn_engine_thread(
     resume_rx: Receiver<()>,
     shared: Arc<Mutex<SharedStatus>>,
     on_show_gui: Arc<dyn Fn() + Send + Sync>,
+    on_toggle_gui: Arc<dyn Fn() + Send + Sync>,
     on_quit_gui: Arc<dyn Fn() + Send + Sync>,
     on_config_sync: Arc<dyn Fn(AppConfig) + Send + Sync>,
 ) -> thread::JoinHandle<()> {
@@ -255,6 +259,7 @@ pub fn spawn_engine_thread(
             need_static_send: true,
             shared,
             on_show_gui,
+            on_toggle_gui,
             on_quit_gui,
             on_config_sync,
         };
@@ -367,6 +372,7 @@ pub fn spawn_engine_thread(
                 if st.gui_visible {
                     if let Ok(mut guard) = st.shared.lock() {
                         guard.preview_24 = frame_24;
+                        guard.status_text = st.modes[i].status_text().unwrap_or_default();
                     }
                 }
                 if (should_send || st.need_static_send)

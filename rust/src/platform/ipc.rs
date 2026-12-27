@@ -3,6 +3,16 @@
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 
+use std::sync::mpsc::Sender;
+use std::thread;
+
+use windows::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
+use windows::Win32::System::Pipes::{
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
+    PIPE_WAIT,
+};
+
+use crate::app_state::AppCommand;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows::Win32::System::Threading::CreateMutexW;
@@ -94,4 +104,68 @@ pub fn send_pipe_command(pipe_name: &str, command: &str) -> bool {
     String::from_utf8_lossy(&reply[..n])
         .trim()
         .eq_ignore_ascii_case("OK")
+}
+
+/// Single-instance Named Pipe server handling validated `SHOW`/`ON`/`OFF`/`TOGGLE`/`MODE:*`/`PROFILE:*`.
+pub fn spawn_ipc_pipe_server(cmd_tx: Sender<AppCommand>) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let pipe_w = to_wide(PIPE_NAME);
+        loop {
+            let handle: HANDLE = unsafe {
+                let h = CreateNamedPipeW(
+                    PCWSTR(pipe_w.as_ptr()),
+                    PIPE_ACCESS_DUPLEX,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                    4,
+                    256,
+                    256,
+                    0,
+                    None,
+                );
+                if h.is_invalid() {
+                    thread::sleep(std::time::Duration::from_millis(500));
+                    continue;
+                }
+                h
+            };
+
+            let connected = unsafe { ConnectNamedPipe(handle, None).is_ok() };
+            if connected {
+                let mut buf = [0u8; 160];
+                let mut read = 0u32;
+                let ok_read =
+                    unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None).is_ok() };
+                let reply = if ok_read && read > 0 {
+                    let line = String::from_utf8_lossy(&buf[..read as usize]);
+                    if let Some((verb, arg)) = parse_ipc_command(&line) {
+                        let dispatched = match verb.as_str() {
+                            "SHOW" => cmd_tx.send(AppCommand::ShowWindow).is_ok(),
+                            "TOGGLE" => cmd_tx.send(AppCommand::ToggleOff).is_ok(),
+                            "OFF" => cmd_tx.send(AppCommand::SelectProfile("off".into())).is_ok(),
+                            "ON" => cmd_tx.send(AppCommand::TurnOn).is_ok(),
+                            "MODE" => cmd_tx.send(AppCommand::SelectMode(arg)).is_ok(),
+                            "PROFILE" => cmd_tx.send(AppCommand::SelectProfile(arg)).is_ok(),
+                            _ => false,
+                        };
+                        if dispatched {
+                            "OK\n"
+                        } else {
+                            "ERR\n"
+                        }
+                    } else {
+                        "ERR\n"
+                    }
+                } else {
+                    "ERR\n"
+                };
+                let mut written = 0u32;
+                let _ =
+                    unsafe { WriteFile(handle, Some(reply.as_bytes()), Some(&mut written), None) };
+            }
+            unsafe {
+                let _ = DisconnectNamedPipe(handle);
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+            }
+        }
+    })
 }

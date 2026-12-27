@@ -45,6 +45,7 @@ pub struct UpdateInfo {
     pub installer_url: String,
     pub checksums_url: String,
     pub sig_url: Option<String>,
+    pub release_url: String,
 }
 
 pub fn is_trusted_download_url(url: &str) -> bool {
@@ -188,12 +189,19 @@ pub fn parse_release_update_info(json: &serde_json::Value) -> Option<UpdateInfo>
     }
 
     let (installer_name, installer_url) = installer?;
+    let release_url = json
+        .get("html_url")
+        .and_then(serde_json::Value::as_str)
+        .filter(|u| u.starts_with("https://github.com/"))
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("https://github.com/{DEFAULT_REPO}/releases/latest"));
     Some(UpdateInfo {
         tag,
         installer_name,
         installer_url,
         checksums_url: checksums_url?,
         sig_url,
+        release_url,
     })
 }
 
@@ -242,9 +250,12 @@ pub fn updates_dir() -> PathBuf {
     base.join("LOQ-RGB-Controller").join("Updates")
 }
 
-/// Download `SHA256SUMS.txt` and installer, verify SHA-256 (constant-time) & optional soft-fail signature,
-/// and write the verified installer into `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates`.
-pub fn download_and_verify_installer(info: &UpdateInfo) -> anyhow::Result<PathBuf> {
+/// Download `SHA256SUMS.txt` and installer with percentage progress callbacks, verify SHA-256
+/// (constant-time) & optional soft-fail signature, and write to `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates`.
+pub fn download_and_verify_installer(
+    info: &UpdateInfo,
+    on_progress: impl Fn(u8),
+) -> anyhow::Result<PathBuf> {
     if !is_trusted_download_url(&info.installer_url)
         || !is_trusted_download_url(&info.checksums_url)
     {
@@ -280,10 +291,11 @@ pub fn download_and_verify_installer(info: &UpdateInfo) -> anyhow::Result<PathBu
         }
     }
 
-    let installer_bytes = fetch_trusted_bytes(
+    let installer_bytes = fetch_trusted_bytes_with_progress(
         &info.installer_url,
         MAX_INSTALLER_BYTES,
         Duration::from_secs(60),
+        on_progress,
     )?;
     let actual = sha256_hex(&installer_bytes);
     if !constant_time_eq(&actual, &expected) {
@@ -295,6 +307,16 @@ pub fn download_and_verify_installer(info: &UpdateInfo) -> anyhow::Result<PathBu
     let dest = dir.join(safe_name);
     std::fs::write(&dest, &installer_bytes)?;
     Ok(dest)
+}
+
+/// Open a trusted GitHub release URL in the default browser as a fallback when auto-update fails.
+pub fn open_release_url(url: &str) {
+    if !url.starts_with("https://github.com/") {
+        return;
+    }
+    let _ = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
 }
 
 /// Launch the verified Inno Setup installer detached with Python-compatible silent upgrade flags.
@@ -311,6 +333,15 @@ pub fn fetch_trusted_bytes(
     url: &str,
     max_bytes: usize,
     timeout: Duration,
+) -> anyhow::Result<Vec<u8>> {
+    fetch_trusted_bytes_with_progress(url, max_bytes, timeout, |_| {})
+}
+
+fn fetch_trusted_bytes_with_progress(
+    url: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    on_progress: impl Fn(u8),
 ) -> anyhow::Result<Vec<u8>> {
     let agent = build_secure_agent(timeout);
     let mut current = url.to_string();
@@ -336,13 +367,34 @@ pub fn fetch_trusted_bytes(
             current = loc.to_string();
             continue;
         }
+        let total = resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        let mut reader = resp.into_body().into_reader().take((max_bytes + 1) as u64);
         let mut buf = Vec::new();
-        resp.into_body()
-            .into_reader()
-            .take((max_bytes + 1) as u64)
-            .read_to_end(&mut buf)?;
-        if buf.len() > max_bytes {
-            anyhow::bail!("Download exceeded maximum allowed size ({max_bytes} bytes)");
+        let mut chunk = [0u8; 64 * 1024];
+        let mut last_pct: u8 = 255;
+        loop {
+            let n = reader.read(&mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            if buf.len() > max_bytes {
+                anyhow::bail!("Download exceeded maximum allowed size ({max_bytes} bytes)");
+            }
+            if let Some(pct) = (buf.len() as u64 * 100)
+                .checked_div(total)
+                .map(|p| p.min(100) as u8)
+            {
+                if pct != last_pct {
+                    last_pct = pct;
+                    on_progress(pct);
+                }
+            }
         }
         return Ok(buf);
     }

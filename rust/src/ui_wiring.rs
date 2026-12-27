@@ -19,7 +19,8 @@ use crate::drivers::base::Rgb;
 use crate::platform::autostart::{apply_autostart, WindowsAutostartOps};
 use crate::platform::win_shell::{pick_color_dialog_async, TrayController};
 use crate::updater::{
-    check_latest_github_release, download_and_verify_installer, launch_installer_silent, UpdateInfo,
+    check_latest_github_release, download_and_verify_installer, launch_installer_silent,
+    open_release_url, UpdateInfo,
 };
 use crate::{build_wave_commands, sync_ui_from_config, MainWindow};
 
@@ -124,29 +125,50 @@ pub fn wire_ui_callbacks<F>(
         ui.on_check_update_clicked(move || {
             let Some(w) = ui_weak.upgrade() else { return };
             let lbl = w.get_update_label();
-            if lbl.as_str() == "Checking..." || lbl.as_str() == "Updating..." {
+            let s = lbl.as_str();
+            if s == "Checking..." || s.starts_with("Downloading") || s == "Installing..." {
                 return;
             }
-            // 2nd click when a verified update release is known: download, check SHA-256, launch.
+            // 2nd click when a verified update release is known: download with %, verify SHA-256, launch.
             let pending_opt = PENDING_UPDATE.with(|slot| slot.borrow().clone());
             if let Some(info) = pending_opt {
                 if w.get_update_ready() {
-                    w.set_update_label("Updating...".into());
+                    w.set_update_label("Downloading 0%".into());
                     let weak_bg = ui_weak.clone();
                     let tx = tx_quit.clone();
+                    let retry_tag = info.tag.clone();
+                    let fallback_url = info.release_url.clone();
                     std::thread::spawn(move || {
-                        let res = download_and_verify_installer(&info)
-                            .and_then(|path| launch_installer_silent(&path));
+                        let weak_prog = weak_bg.clone();
+                        let res = download_and_verify_installer(&info, move |pct| {
+                            let wp = weak_prog.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(u) = wp.upgrade() {
+                                    u.set_update_label(format!("Downloading {pct}%").into());
+                                }
+                            });
+                        })
+                        .and_then(|path| {
+                            let wi = weak_bg.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(u) = wi.upgrade() {
+                                    u.set_update_label("Installing...".into());
+                                }
+                            });
+                            launch_installer_silent(&path)
+                        });
                         match res {
                             Ok(()) => {
                                 let _ = tx.send(AppCommand::Quit);
                             }
                             Err(err) => {
                                 tracing::error!("Auto-update failed: {err}");
+                                open_release_url(&fallback_url);
                                 let _ = slint::invoke_from_event_loop(move || {
                                     if let Some(u) = weak_bg.upgrade() {
-                                        u.set_update_ready(false);
-                                        u.set_update_label("Update failed".into());
+                                        // Restore retryable Update label (matches Python _on_update_failed).
+                                        u.set_update_ready(true);
+                                        u.set_update_label(format!("Update {retry_tag}").into());
                                     }
                                 });
                             }

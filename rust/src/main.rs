@@ -35,11 +35,11 @@ use drivers::transport::HidApiTransport;
 use drivers::DriverManager;
 use platform::autostart::{AutostartOps, WindowsAutostartOps};
 use platform::hotkeys::{self, HotkeyEvent};
-use platform::ipc::{self, send_pipe_command, InstanceMutex, MUTEX_NAME, PIPE_NAME};
-use platform::win_shell::{
-    reregister_raw_input_keyboard, spawn_ipc_pipe_server, spawn_raw_input_power_thread,
-    TrayController,
+use platform::ipc::{
+    self, send_pipe_command, spawn_ipc_pipe_server, InstanceMutex, MUTEX_NAME, PIPE_NAME,
 };
+use platform::raw_input::{reregister_raw_input_keyboard, spawn_raw_input_power_thread};
+use platform::win_shell::TrayController;
 use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 
 thread_local! {
@@ -62,6 +62,14 @@ fn parse_cli_ipc_command(args: &[String]) -> Option<String> {
             "--off" => return Some("OFF".to_string()),
             "--on" => return Some("ON".to_string()),
             "--toggle" => return Some("TOGGLE".to_string()),
+            "--cmd" => {
+                if let Some(val) = args.get(i + 1) {
+                    let up = val.trim().to_ascii_uppercase();
+                    if matches!(up.as_str(), "ON" | "OFF" | "TOGGLE" | "SHOW") {
+                        return Some(up);
+                    }
+                }
+            }
             "--mode" => {
                 if let Some(val) = args.get(i + 1) {
                     return Some(format!("MODE:{val}"));
@@ -486,6 +494,41 @@ fn main() -> anyhow::Result<()> {
         }
     });
 
+    let wake_toggle = wake_tx.clone();
+    let gui_created_toggle = Arc::clone(&gui_created);
+    let weak_for_toggle = Arc::clone(&ui_weak_slot);
+    let timer_for_toggle = Arc::clone(&timer_active_slot);
+    let cmd_for_toggle = cmd_tx.clone();
+    let on_toggle_gui: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        if gui_created_toggle.load(Ordering::SeqCst) {
+            let weak_opt = weak_for_toggle.lock().ok().and_then(|g| g.clone());
+            let timer_t = Arc::clone(&timer_for_toggle);
+            let tx_t = cmd_for_toggle.clone();
+            if let Some(weak) = weak_opt {
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak.upgrade() {
+                        if w.window().is_visible() {
+                            if let Ok(mut g) = timer_t.lock() {
+                                *g = false;
+                            }
+                            let _ = tx_t.send(AppCommand::SetGuiVisible(false));
+                            let _ = w.hide();
+                        } else {
+                            if let Ok(mut g) = timer_t.lock() {
+                                *g = true;
+                            }
+                            let _ = tx_t.send(AppCommand::SetGuiVisible(true));
+                            let _ = w.show();
+                            ui_wiring::maybe_check_updates(w.as_weak(), false);
+                        }
+                    }
+                });
+            }
+        } else {
+            let _ = wake_toggle.send(true);
+        }
+    });
+
     let wake_quit = wake_tx.clone();
     let gui_created_quit = Arc::clone(&gui_created);
     let on_quit_gui: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
@@ -531,6 +574,7 @@ fn main() -> anyhow::Result<()> {
         resume_rx,
         Arc::clone(&shared),
         on_show_gui,
+        on_toggle_gui,
         on_quit_gui,
         on_config_sync,
     );
@@ -674,6 +718,9 @@ fn main() -> anyhow::Result<()> {
                 }
                 if w.get_device_error().as_str() != st.device_error {
                     w.set_device_error(st.device_error.clone().into());
+                }
+                if w.get_live_status().as_str() != st.status_text {
+                    w.set_live_status(st.status_text.clone().into());
                 }
                 let next_vec: Vec<Color> = st.preview_24.iter().copied().map(to_color).collect();
                 let changed = next_vec

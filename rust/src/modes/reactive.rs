@@ -208,6 +208,12 @@ impl RgbMode for SystemMonitorMode {
     fn name(&self) -> &'static str {
         "System Monitor"
     }
+    fn status_text(&self) -> Option<String> {
+        Some(format!(
+            "CPU {:.0}%  |  RAM {:.0}%",
+            self.smooth_cpu, self.smooth_ram
+        ))
+    }
     fn on_activate(&mut self) {
         if self.override_metrics.is_none() {
             let m = self.monitor.sample();
@@ -423,6 +429,7 @@ pub struct RippleTypeMode {
     ripples: Vec<RippleWave>,
     palette_phase: f32,
     elapsed: f32,
+    key_count: u64,
 }
 
 impl Default for RippleTypeMode {
@@ -434,12 +441,14 @@ impl Default for RippleTypeMode {
             ripples: Vec::new(),
             palette_phase: 0.0,
             elapsed: 0.0,
+            key_count: 0,
         }
     }
 }
 
 impl RippleTypeMode {
     pub fn on_key_event(&mut self, vk: u16, make_code: u16, is_e0: bool, palette: &[Rgb]) {
+        self.key_count = self.key_count.saturating_add(1);
         let zone = map_raw_key_to_loq_zone(vk, make_code, is_e0);
         let color = if self.use_palette {
             self.palette_phase = (self.palette_phase + 0.11).rem_euclid(1.0);
@@ -481,6 +490,14 @@ impl RgbMode for RippleTypeMode {
     fn on_activate(&mut self) {
         self.ripples.clear();
         self.elapsed = 0.0;
+        self.key_count = 0;
+    }
+    fn status_text(&self) -> Option<String> {
+        Some(if self.key_count == 0 {
+            "Internal KBD — start typing".to_string()
+        } else {
+            format!("Keys: {}", self.key_count)
+        })
     }
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput {
         self.elapsed += ctx.dt;
@@ -610,6 +627,22 @@ impl RgbMode for WpmHeatmapMode {
     }
     fn name(&self) -> &'static str {
         "WPM Heatmap"
+    }
+    fn status_text(&self) -> Option<String> {
+        let heat = (self.smoothed_wpm / 95.0).min(1.0);
+        let tier = if heat < 0.22 {
+            "Cool Blue"
+        } else if heat < 0.52 {
+            "Steady Green"
+        } else if heat < 0.80 {
+            "Warm Orange"
+        } else {
+            "Blazing Red"
+        };
+        Some(format!(
+            "Live Speed: {:.0} WPM  •  {tier}",
+            self.smoothed_wpm
+        ))
     }
     fn on_raw_key(
         &mut self,

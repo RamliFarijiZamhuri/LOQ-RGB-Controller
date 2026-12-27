@@ -1,0 +1,604 @@
+// Reusable Storm Grey Matte UI controls and shared mode list structs.
+
+export struct ModeItem {
+    id: string,
+    name: string,
+    desc: string,
+    fav: bool,
+    active: bool,
+}
+
+export struct ModePair {
+    left: ModeItem,
+    right: ModeItem,
+    has-right: bool,
+}
+
+export struct ModeTriple {
+    a: ModeItem,
+    b: ModeItem,
+    c: ModeItem,
+    has-b: bool,
+    has-c: bool,
+}
+
+// Physical mini keycap (matches Python InteractiveKeycap)
+export component Keycap inherits Rectangle {
+    in property <string> label;
+    in property <bool> pressed-flash: false;
+
+    height: 22px;
+    min-width: 24px;
+    background: transparent;
+
+    // Base shadow lip
+    Rectangle {
+        x: 0.5px;
+        y: 2px;
+        width: parent.width - 1px;
+        height: parent.height - 2.5px;
+        border-radius: 4px;
+        background: #0E0F12;
+    }
+
+    // Moving top face
+    Rectangle {
+        x: 0.5px;
+        y: pressed-flash ? 2px : 0.5px;
+        width: parent.width - 1px;
+        height: parent.height - 3px;
+        border-radius: 4px;
+        background: pressed-flash ? #323846 : #26282F;
+        border-width: 1px;
+        border-color: pressed-flash ? #3B82F6 : #EEF0F426;
+
+        animate background { duration: 120ms; easing: ease-out; }
+        animate border-color { duration: 120ms; easing: ease-out; }
+
+        Text {
+            text: label;
+            color: pressed-flash ? #EEF0F4 : #A1A6B2;
+            font-family: "Consolas";
+            font-size: 11px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Reusable sliding segmented pill bar (matches Python SlidingSegmentBar)
+export component SlidingSegBar inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> selected-index: 0;
+    in property <bool> last-is-danger: false;
+    in property <bool> brightness-mode: false;
+    in property <bool> use-mono: false;
+    in property <length> bar-height: 36px;
+    callback selected(int);
+
+    private property <int> count: max(1, labels.length);
+    private property <length> pad: 3px;
+    private property <length> inner-w: max(1px, self.width - pad * 2);
+    private property <length> seg-w: inner-w / count;
+    private property <bool> active-danger: last-is-danger && selected-index == count - 1;
+    private property <color> pill-bg: active-danger ? #E5484D
+        : brightness-mode ? (selected-index == 0 ? #5E6470 : selected-index == 1 ? #9198A6 : selected-index == 2 ? #C4C9D4 : #ECEEF2)
+        : #ECEEF2;
+
+    height: bar-height;
+    border-radius: 8px;
+    background: #131417;
+    border-width: 1px;
+    border-color: #EEF0F414;
+
+    // Subtle brightness halo behind active pill when brightness-mode is enabled
+    if brightness-mode: Rectangle {
+        x: pad + selected-index * seg-w - 1px;
+        y: pad - 1px;
+        width: seg-w + 2px;
+        height: parent.height - pad * 2 + 2px;
+        border-radius: 7px;
+        background: transparent;
+        border-width: 2px;
+        border-color: #ECEEF2;
+        opacity: selected-index == 0 ? 0.04 : selected-index == 1 ? 0.12 : selected-index == 2 ? 0.22 : 0.36;
+
+        animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+
+    Rectangle {
+        x: pad + selected-index * seg-w;
+        y: pad;
+        width: seg-w;
+        height: parent.height - pad * 2;
+        border-radius: 6px;
+        background: pill-bg;
+
+        animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate background { duration: 160ms; easing: ease-out; }
+    }
+
+    for lbl[idx] in labels: Rectangle {
+        x: pad + idx * seg-w;
+        y: pad;
+        width: seg-w;
+        height: parent.height - pad * 2;
+        border-radius: 6px;
+        background: (!is-sel && seg-ta.has-hover) ? #2E313966 : transparent;
+        private property <bool> is-sel: idx == selected-index;
+
+        animate background { duration: 120ms; easing: ease-out; }
+
+        Text {
+            text: lbl;
+            color: is-sel
+                ? ((last-is-danger && idx == count - 1) || (brightness-mode && idx == 0) ? #FFFFFF : #131417)
+                : (seg-ta.has-hover ? #EEF0F4 : #A1A6B2);
+            font-family: use-mono ? "Consolas" : "Montserrat";
+            font-size: 12px;
+            font-weight: is-sel ? 600 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 120ms; easing: ease-out; }
+        }
+
+        seg-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.selected(idx); }
+        }
+    }
+}
+
+export component PillBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> checked: false;
+    in property <bool> danger: false;
+    in property <bool> primary: false;
+    in property <bool> ghost: false;
+    in property <bool> update-ready: false;
+    in property <bool> use-mono: false;
+    in property <bool> show-star: false;
+    in property <length> btn-height: 28px;
+    in property <int> font-px: 12;
+    callback clicked();
+
+    height: btn-height;
+    border-radius: 8px;
+    opacity: enabled ? 1.0 : 0.42;
+    border-width: 1px;
+    border-color: click-on ? #EEF0F455
+        : primary ? transparent
+        : update-ready ? #3B82F659
+        : danger ? (ta.has-hover ? #E5484D6B : #E5484D3D)
+        : checked ? #ECEEF2
+        : ghost ? #EEF0F424
+        : (ta.has-hover ? #EEF0F429 : #EEF0F414);
+    background: primary ? (ta.pressed ? #DCE0E8 : (ta.has-hover ? #FFFFFF : #ECEEF2))
+        : update-ready ? (ta.has-hover ? #3B82F642 : #3B82F629)
+        : danger ? (ta.pressed ? #E5484D48 : (ta.has-hover ? #E5484D38 : #E5484D1F))
+        : checked ? #ECEEF2
+        : ghost ? (ta.has-hover ? #EEF0F41F : #EEF0F40F)
+        : (ta.pressed ? #212329 : (ta.has-hover ? #2E3139 : #26282F));
+    clip: true;
+
+    private property <bool> click-on: false;
+    private property <float> click-t: 0.0;
+    private property <float> click-ease: 1.0 - Math.pow(1.0 - click-t, 4.0);
+    click-timer := Timer {
+        interval: 16ms;
+        running: click-on;
+        triggered => {
+            click-t += 0.055;
+            if (click-t >= 1.0) {
+                click-on = false;
+                click-t = 0.0;
+            }
+        }
+    }
+
+    if click-on: Rectangle {
+        x: (-0.4 + click-ease * 1.8) * parent.width;
+        y: 0px;
+        width: parent.width * 0.45;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, #FFFFFF36 50%, transparent 100%);
+        opacity: (1.0 - click-t) * (1.0 - click-t);
+    }
+
+    animate background { duration: 110ms; easing: ease-out; }
+    animate border-color { duration: 110ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        alignment: center;
+
+        if show-star: Rectangle {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - 16px) / 2;
+            background: transparent;
+
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                stroke: checked ? #131417 : (ta.has-hover ? #EEF0F4 : #A1A6B2);
+                stroke-width: 1.5px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                fill: checked ? #131417 : transparent;
+                commands: "M 12 2.5 L 14.9 8.6 L 21.6 9.5 L 16.7 14.2 L 17.9 20.9 L 12 17.7 L 6.1 20.9 L 7.3 14.2 L 2.4 9.5 L 9.1 8.6 Z";
+            }
+        }
+
+        Text {
+            text: label;
+            font-family: use-mono ? "Consolas" : "Montserrat";
+            color: primary ? #131417
+                : update-ready ? (ta.has-hover ? #DBEAFE : #93C5FD)
+                : danger ? (ta.has-hover ? #FFFFFF : #F28B8E)
+                : checked ? #131417
+                : (ta.has-hover ? #EEF0F4 : #A1A6B2);
+            font-size: font-px * 1px;
+            font-weight: (primary || checked || update-ready) ? 600 : 500;
+            vertical-alignment: center;
+            animate color { duration: 120ms; easing: ease-out; }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.click-t = 0.0;
+            root.click-on = true;
+            root.clicked();
+        }
+    }
+}
+
+// Spectrum palette button matching Python AnimatedPaletteButton (full wash + 2.5px bottom ribbon)
+export component PaletteBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> checked: false;
+    in property <brush> wash-gradient;
+    in property <brush> ribbon-gradient;
+    callback clicked();
+
+    min-width: 0px;
+    preferred-width: 0px;
+    height: 32px;
+    border-radius: 8px;
+    background: #1D1F25;
+    opacity: enabled ? 1.0 : 0.36;
+    border-width: checked && enabled ? 1.5px : 1px;
+    border-color: checked && enabled ? #ECEEF2 : (ta.has-hover && enabled ? #EEF0F45E : #EEF0F416);
+    clip: true;
+
+    animate opacity { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 120ms; easing: ease-out; }
+
+    // Seamless flowing spectrum wash (only runs when active or hovered, pauses when idle/disabled)
+    private property <bool> flow-active: enabled && (checked || ta.has-hover);
+    private property <float> flow-t: 0.0;
+    flow-timer := Timer {
+        interval: 33ms;
+        running: flow-active;
+        triggered => {
+            flow-t = Math.mod(flow-t + 0.012, 1.0);
+        }
+    }
+
+    // Two seamless tiled gradient copies scrolling smoothly horizontally
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 7px;
+        clip: true;
+
+        Rectangle {
+            x: -flow-t * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: wash-gradient;
+            opacity: checked ? 0.78 : (ta.has-hover ? 0.58 : 0.36);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+        Rectangle {
+            x: (1.0 - flow-t) * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: wash-gradient;
+            opacity: checked ? 0.78 : (ta.has-hover ? 0.58 : 0.36);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+    }
+
+    private property <bool> shimmer-on: false;
+    private property <float> shimmer-t: 0.0;
+    private property <float> shimmer-ease: 1.0 - Math.pow(1.0 - shimmer-t, 4.5);
+    private property <length> ripple-x: 0px;
+    private property <length> ripple-y: 0px;
+    shimmer-timer := Timer {
+        interval: 16ms;
+        running: shimmer-on;
+        triggered => {
+            shimmer-t += 0.042;
+            if (shimmer-t >= 1.0) {
+                shimmer-on = false;
+                shimmer-t = 0.0;
+            }
+        }
+    }
+
+    // Tactile click ripple + smooth ease-out shimmer sweep (matches Python AnimatedPaletteButton)
+    if shimmer-on: Rectangle {
+        x: ripple-x - self.width / 2;
+        y: ripple-y - self.height / 2;
+        width: max(parent.width, parent.height) * 1.4 * shimmer-ease;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        opacity: 0.18 * (1.0 - shimmer-t) * (1.0 - shimmer-t);
+    }
+    if shimmer-on: Rectangle {
+        x: (-0.35 + shimmer-ease * 1.7) * parent.width;
+        y: 0px;
+        width: 64px;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, #FFFFFF66 50%, transparent 100%);
+        opacity: (1.0 - shimmer-t) * (1.0 - shimmer-t);
+    }
+
+    // Crisp flowing 2px spectrum ribbon neatly inset inside rounded bottom edge
+    Rectangle {
+        x: 4px;
+        y: parent.height - 3.5px;
+        width: max(0px, parent.width - 8px);
+        height: 2px;
+        border-radius: 1px;
+        clip: true;
+
+        Rectangle {
+            x: -flow-t * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: ribbon-gradient;
+            opacity: checked ? 0.96 : (ta.has-hover ? 0.84 : 0.62);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+        Rectangle {
+            x: (1.0 - flow-t) * parent.width;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: ribbon-gradient;
+            opacity: checked ? 0.96 : (ta.has-hover ? 0.84 : 0.62);
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+    }
+
+    Text {
+        text: label;
+        color: checked ? #FFFFFF : (ta.has-hover ? #FFFFFF : #EEF0F4);
+        font-size: 12px;
+        font-weight: checked ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.ripple-x = self.mouse-x;
+                root.ripple-y = self.mouse-y;
+                root.shimmer-t = 0.0;
+                root.shimmer-on = true;
+            }
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled(bool);
+
+    height: 26px;
+    horizontal-stretch: 0;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        Rectangle {
+            width: 34px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            background: checked ? #3B82F6 : (ts-ta.has-hover ? #1F2126 : #131417);
+            border-width: 1px;
+            border-color: checked ? #3B82F6 : (ts-ta.has-hover ? #EEF0F438 : #EEF0F424);
+
+            animate background { duration: 140ms; easing: ease-out; }
+            animate border-color { duration: 140ms; easing: ease-out; }
+
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                x: checked ? 18px : 2px;
+                y: 2px;
+                background: checked ? #FFFFFF : #A1A6B2;
+                animate x { duration: 140ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate background { duration: 120ms; easing: ease-out; }
+            }
+        }
+
+        Text {
+            text: label;
+            color: checked ? #EEF0F4 : (ts-ta.has-hover ? #EEF0F4 : #A1A6B2);
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+            animate color { duration: 120ms; easing: ease-out; }
+        }
+    }
+
+    ts-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+export component SwatchBtn inherits Rectangle {
+    in property <string> label;
+    in property <color> swatch;
+    in property <bool> dimmed: false;
+    callback clicked();
+
+    min-width: 0px;
+    preferred-width: 0px;
+    height: 28px;
+    border-radius: 8px;
+    background: dimmed ? #1F2126 : swatch;
+    border-width: 1px;
+    border-color: dimmed ? #EEF0F414 : (ta.has-hover ? #FFFFFFB0 : #FFFFFF33);
+    opacity: dimmed ? 0.50 : 1.0;
+
+    animate background { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 110ms; easing: ease-out; }
+    animate opacity { duration: 140ms; easing: ease-out; }
+
+    Text {
+        text: label;
+        color: dimmed ? #787D8A : (((swatch.red / 255.0) * 0.299 + (swatch.green / 255.0) * 0.587 + (swatch.blue / 255.0) * 0.114) > 0.58 ? #131417 : #FFFFFF);
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        enabled: !dimmed;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component StormSlider inherits Rectangle {
+    in-out property <int> value: 55;
+    in property <int> min-val: 0;
+    in property <int> max-val: 100;
+    in property <string> wave-commands: "";
+    in property <bool> use-wave: false;
+    callback changed(int);
+
+    height: 22px;
+    background: transparent;
+
+    private property <float> ratio: clamp((value - min-val) / max(1, max-val - min-val), 0.0, 1.0);
+    private property <bool> draw-wave: use-wave && value > 0 && value < 98;
+
+    // Recessed Storm Grey track
+    Rectangle {
+        y: 9px;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: #131417;
+
+        // Pure rectangle fill when straight (0 gaps at 0%..100% on any window width)
+        if !draw-wave && ratio > 0.0: Rectangle {
+            x: 0px;
+            width: min(parent.width, (parent.width - 14px) * ratio + 7px);
+            height: 4px;
+            border-radius: 2px;
+            background: #3B82F6;
+        }
+    }
+
+    // Exact 1:1 pixel coordinates (fit: preserve disables Slint auto-scaling/centering)
+    if draw-wave: Path {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        fit: preserve;
+        fill: transparent;
+        stroke: #3B82F6;
+        stroke-width: 5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        opacity: ta.pressed ? 0.28 : (ta.has-hover ? 0.20 : 0.12);
+        commands: wave-commands;
+        animate opacity { duration: 120ms; easing: ease-out; }
+    }
+    if draw-wave: Path {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        fit: preserve;
+        fill: transparent;
+        stroke: #3B82F6;
+        stroke-width: 2.6px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: wave-commands;
+    }
+
+    Rectangle {
+        x: (parent.width - 14px) * ratio;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: (ta.has-hover || ta.pressed) ? #FFFFFF : #ECEEF2;
+        border-width: 1px;
+        border-color: ta.pressed ? #3B82F6 : #13141780;
+
+        animate background { duration: 120ms; easing: ease-out; }
+        animate border-color { duration: 120ms; easing: ease-out; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        moved => {
+            if (self.pressed) {
+                let r = clamp(self.mouse-x / max(1px, root.width), 0.0, 1.0);
+                let v = Math.round(min-val + r * (max-val - min-val));
+                if (v != value) {
+                    value = v;
+                    root.changed(v);
+                }
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                let r = clamp(self.mouse-x / max(1px, root.width), 0.0, 1.0);
+                let v = Math.round(min-val + r * (max-val - min-val));
+                value = v;
+                root.changed(v);
+            }
+        }
+    }
+}

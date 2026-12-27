@@ -320,6 +320,14 @@ fn ipc_autostart_power_and_raw_input_guards() {
     assert_eq!(parse_ipc_command("show"), Some(("SHOW".into(), "".into())));
     assert_eq!(parse_ipc_command("mode:../../evil"), None);
     assert_eq!(parse_ipc_command("exec:calc"), None);
+    assert_eq!(
+        crate::parse_cli_ipc_command(&["app".into(), "--cmd".into(), "off".into()]),
+        Some("OFF".into())
+    );
+    assert_eq!(
+        crate::parse_cli_ipc_command(&["app".into(), "--cmd".into(), "invalid".into()]),
+        None
+    );
 
     assert!(is_resume_event(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC));
     assert!(is_sleep_gap(std::time::Duration::from_millis(1200)));

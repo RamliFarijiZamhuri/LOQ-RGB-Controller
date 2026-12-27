@@ -162,6 +162,9 @@ pub trait RgbMode: Send {
     }
     fn on_activate(&mut self) {}
     fn on_deactivate(&mut self) {}
+    fn status_text(&self) -> Option<String> {
+        None
+    }
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput;
 }
 
