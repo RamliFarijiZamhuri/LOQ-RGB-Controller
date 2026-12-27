@@ -34,12 +34,13 @@ pub fn lookup_device_name(hdevice: HANDLE) -> Option<String> {
         {
             return None;
         }
-        let mut buf = vec![0u16; len as usize];
+        let mut buf = vec![0u16; len as usize + 1];
+        let mut cap = buf.len() as u32;
         let got = GetRawInputDeviceInfoW(
             Some(hdevice),
             RIDI_DEVICENAME,
             Some(buf.as_mut_ptr().cast()),
-            &mut len,
+            &mut cap,
         );
         if got == 0 || got == u32::MAX {
             return None;

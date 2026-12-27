@@ -45,7 +45,8 @@ use hotkeys::HotkeyEvent;
 use ipc::{send_pipe_command, InstanceMutex, MUTEX_NAME, PIPE_NAME};
 use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use win_shell::{
-    pick_color_dialog, spawn_ipc_pipe_server, spawn_raw_input_power_thread, TrayController,
+    pick_color_dialog_async, reregister_raw_input_keyboard, spawn_ipc_pipe_server,
+    spawn_raw_input_power_thread, TrayController,
 };
 
 fn to_color(c: Rgb) -> Color {
@@ -571,6 +572,8 @@ fn main() -> anyhow::Result<()> {
 
     // Create MainWindow on demand.
     let ui = MainWindow::new()?;
+    // winit overwrites process-wide keyboard Raw Input registration during EventLoop::new().
+    reregister_raw_input_keyboard();
     gui_created.store(true, Ordering::SeqCst);
     if let Ok(mut slot) = ui_weak_slot.lock() {
         *slot = Some(ui.as_weak());
@@ -624,6 +627,8 @@ fn main() -> anyhow::Result<()> {
     let sweep_state = Rc::new(RefCell::new(-1.0_f32));
     let last_mode_seen = Rc::new(RefCell::new(ui_cfg.borrow().active_mode.clone()));
     let last_wide_seen = Rc::new(RefCell::new(ui.get_is_wide()));
+    type ColorApplyFn = Box<dyn FnOnce(&mut AppConfig, Rgb) + Send + 'static>;
+    let (pick_tx, pick_rx) = mpsc::channel::<(Rgb, ColorApplyFn)>();
     let preview_timer = Rc::new(Timer::default());
     {
         let ui_weak = ui.as_weak();
@@ -636,7 +641,16 @@ fn main() -> anyhow::Result<()> {
         let lms = Rc::clone(&last_mode_seen);
         let lws = Rc::clone(&last_wide_seen);
         let wp_t = Rc::clone(&wave_phase);
+        let cfg_t = Rc::clone(&ui_cfg);
+        let commit_t = commit_cfg.clone();
         preview_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
+            while let Ok((picked, apply)) = pick_rx.try_recv() {
+                let mut cfg = cfg_t.borrow_mut();
+                apply(&mut cfg, picked);
+                let next = cfg.clone();
+                drop(cfg);
+                commit_t(next, false);
+            }
             if !active_flag.lock().map(|g| *g).unwrap_or(false) {
                 return;
             }
@@ -936,21 +950,23 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_static_zone_clicked(move |idx| {
             let z = (idx as usize).min(3);
             let cur = static_colors_rgb(&c.borrow())[z];
-            if let Some(picked) = pick_color_dialog(cur) {
-                let mut cfg = c.borrow_mut();
-                let mut cols = static_colors_rgb(&cfg);
-                if cfg.static_sync_all {
-                    cols = [picked; 4];
-                } else {
-                    cols[z] = picked;
-                }
-                set_static_colors_rgb(&mut cfg, cols);
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async(cur, move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    let mut cols = static_colors_rgb(cfg);
+                    if cfg.static_sync_all {
+                        cols = [col; 4];
+                    } else {
+                        cols[z] = col;
+                    }
+                    set_static_colors_rgb(cfg, cols);
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
     {
@@ -1009,14 +1025,16 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_reactive_accent_clicked(move || {
             let rc = c.borrow().reactive_color;
-            if let Some(picked) = pick_color_dialog((rc[0], rc[1], rc[2])) {
-                let mut cfg = c.borrow_mut();
-                cfg.reactive_color = [picked.0, picked.1, picked.2];
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async((rc[0], rc[1], rc[2]), move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    cfg.reactive_color = [col.0, col.1, col.2];
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
     {
@@ -1057,33 +1075,37 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_mode_accent_clicked(move || {
             let mid = c.borrow().active_mode.clone();
             let cur = get_accent_color(&c.borrow(), &mid);
-            if let Some(picked) = pick_color_dialog(cur) {
-                let mut cfg = c.borrow_mut();
-                set_accent_color(&mut cfg, &mid, picked);
-                if mid == "dual_clash" && extra_bool(&cfg, "dual_clash_sync_both", false) {
-                    set_dual_right_color(&mut cfg, picked);
-                }
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async(cur, move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    set_accent_color(cfg, &mid, col);
+                    if mid == "dual_clash" && extra_bool(cfg, "dual_clash_sync_both", false) {
+                        set_dual_right_color(cfg, col);
+                    }
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_dual_right_clicked(move || {
             let cur = get_dual_right_color(&c.borrow());
-            if let Some(picked) = pick_color_dialog(cur) {
-                let mut cfg = c.borrow_mut();
-                set_dual_right_color(&mut cfg, picked);
-                if extra_bool(&cfg, "dual_clash_sync_both", false) {
-                    set_accent_color(&mut cfg, "dual_clash", picked);
-                }
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async(cur, move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    set_dual_right_color(cfg, col);
+                    if extra_bool(cfg, "dual_clash_sync_both", false) {
+                        set_accent_color(cfg, "dual_clash", col);
+                    }
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
     {
@@ -1151,21 +1173,23 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_audio_zone_clicked(move |idx| {
             let z = (idx as usize).min(3);
             let cur = get_zone_colors(&c.borrow(), "audio_zone_colors")[z];
-            if let Some(picked) = pick_color_dialog(cur) {
-                let mut cfg = c.borrow_mut();
-                let mut cols = get_zone_colors(&cfg, "audio_zone_colors");
-                if extra_bool(&cfg, "audio_sync_all", false) {
-                    cols = [picked; 4];
-                } else {
-                    cols[z] = picked;
-                }
-                set_zone_colors(&mut cfg, "audio_zone_colors", cols);
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async(cur, move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    let mut cols = get_zone_colors(cfg, "audio_zone_colors");
+                    if extra_bool(cfg, "audio_sync_all", false) {
+                        cols = [col; 4];
+                    } else {
+                        cols[z] = col;
+                    }
+                    set_zone_colors(cfg, "audio_zone_colors", cols);
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
     {
@@ -1184,21 +1208,23 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
+        let tx = pick_tx.clone();
         ui.on_step_zone_clicked(move |idx| {
             let z = (idx as usize).min(3);
             let cur = get_zone_colors(&c.borrow(), "step_ladder_zone_colors")[z];
-            if let Some(picked) = pick_color_dialog(cur) {
-                let mut cfg = c.borrow_mut();
-                let mut cols = get_zone_colors(&cfg, "step_ladder_zone_colors");
-                if extra_bool(&cfg, "step_ladder_sync_all", false) {
-                    cols = [picked; 4];
-                } else {
-                    cols[z] = picked;
-                }
-                set_zone_colors(&mut cfg, "step_ladder_zone_colors", cols);
-                commit(cfg.clone(), false);
-            }
+            let tx = tx.clone();
+            pick_color_dialog_async(cur, move |picked| {
+                let apply: ColorApplyFn = Box::new(move |cfg, col| {
+                    let mut cols = get_zone_colors(cfg, "step_ladder_zone_colors");
+                    if extra_bool(cfg, "step_ladder_sync_all", false) {
+                        cols = [col; 4];
+                    } else {
+                        cols[z] = col;
+                    }
+                    set_zone_colors(cfg, "step_ladder_zone_colors", cols);
+                });
+                let _ = tx.send((picked, apply));
+            });
         });
     }
 

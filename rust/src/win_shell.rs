@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, OnceLock};
 use std::thread;
@@ -27,9 +27,9 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon,
     DestroyMenu, GetCursorPos, GetMessageW, PostMessageW, RegisterClassW, SetForegroundWindow,
-    TrackPopupMenu, CS_HREDRAW, CS_VREDRAW, HWND_MESSAGE, ICONINFO, MF_POPUP, MF_SEPARATOR,
-    MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY, WM_INPUT,
-    WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
+    TrackPopupMenu, TranslateMessage, CS_HREDRAW, CS_VREDRAW, HWND_MESSAGE, ICONINFO, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY,
+    WM_INPUT, WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
 };
 
 use crate::app_state::{AppCommand, PROFILE_IDS};
@@ -46,38 +46,65 @@ const CMD_PROFILE_BASE: usize = 1100;
 const CMD_MODE_BASE: usize = 1200;
 
 static RAW_KEY_TX: OnceLock<Sender<InternalKeyEvent>> = OnceLock::new();
+static RAW_INPUT_HWND: AtomicIsize = AtomicIsize::new(0);
+static RAW_DEVICE_CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<isize, bool>>> =
+    OnceLock::new();
 static RESUME_TX: OnceLock<Sender<()>> = OnceLock::new();
 static TRAY_CMD_TX: OnceLock<Sender<AppCommand>> = OnceLock::new();
 static TRAY_MODE_IDS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
+static PICKER_OPEN: AtomicBool = AtomicBool::new(false);
+static CUSTOM_COLORS: OnceLock<std::sync::Mutex<[COLORREF; 16]>> = OnceLock::new();
 
 fn to_wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(Some(0)).collect()
 }
 
-/// Native Windows color picker dialog (`ChooseColorW`, zero extra dependencies).
-pub fn pick_color_dialog(initial: Rgb) -> Option<Rgb> {
-    static mut CUSTOM_COLORS: [COLORREF; 16] = [COLORREF(0x0026_282F); 16];
-    let init_ref =
-        COLORREF(u32::from(initial.0) | (u32::from(initial.1) << 8) | (u32::from(initial.2) << 16));
-    unsafe {
-        let mut cc = CHOOSECOLORW {
-            lStructSize: std::mem::size_of::<CHOOSECOLORW>() as u32,
-            rgbResult: init_ref,
-            lpCustColors: std::ptr::addr_of_mut!(CUSTOM_COLORS).cast(),
-            Flags: CC_FULLOPEN | CC_RGBINIT,
-            ..Default::default()
-        };
-        if ChooseColorW(&mut cc).as_bool() {
-            let v = cc.rgbResult.0;
-            Some((
-                (v & 0xFF) as u8,
-                ((v >> 8) & 0xFF) as u8,
-                ((v >> 16) & 0xFF) as u8,
-            ))
-        } else {
-            None
-        }
+/// Non-blocking native Windows color picker dialog (`ChooseColorW`) on a worker thread,
+/// keeping the Slint event loop and live preview animation responsive while picking colors.
+pub fn pick_color_dialog_async(initial: Rgb, on_picked: impl FnOnce(Rgb) + Send + 'static) {
+    if PICKER_OPEN
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
     }
+    thread::spawn(move || {
+        let colors =
+            CUSTOM_COLORS.get_or_init(|| std::sync::Mutex::new([COLORREF(0x0026_282F); 16]));
+        let mut local = colors
+            .lock()
+            .map(|g| *g)
+            .unwrap_or([COLORREF(0x0026_282F); 16]);
+        let init_ref = COLORREF(
+            u32::from(initial.0) | (u32::from(initial.1) << 8) | (u32::from(initial.2) << 16),
+        );
+        let picked = unsafe {
+            let mut cc = CHOOSECOLORW {
+                lStructSize: std::mem::size_of::<CHOOSECOLORW>() as u32,
+                rgbResult: init_ref,
+                lpCustColors: local.as_mut_ptr(),
+                Flags: CC_FULLOPEN | CC_RGBINIT,
+                ..Default::default()
+            };
+            if ChooseColorW(&mut cc).as_bool() {
+                let v = cc.rgbResult.0;
+                Some((
+                    (v & 0xFF) as u8,
+                    ((v >> 8) & 0xFF) as u8,
+                    ((v >> 16) & 0xFF) as u8,
+                ))
+            } else {
+                None
+            }
+        };
+        if let Ok(mut g) = colors.lock() {
+            *g = local;
+        }
+        PICKER_OPEN.store(false, Ordering::SeqCst);
+        if let Some(rgb) = picked {
+            on_picked(rgb);
+        }
+    });
 }
 
 /// Single-instance Named Pipe server handling validated `SHOW`/`ON`/`OFF`/`TOGGLE`/`MODE:*`/`PROFILE:*`.
@@ -157,39 +184,59 @@ unsafe extern "system" fn raw_input_wnd_proc(
         return LRESULT(0);
     }
     if msg == WM_INPUT {
-        let mut size = 0u32;
+        let mut raw = RAWINPUT::default();
+        let mut size = std::mem::size_of::<RAWINPUT>() as u32;
         let header_size = std::mem::size_of::<RAWINPUTHEADER>() as u32;
         let hraw = HRAWINPUT(lparam.0 as *mut core::ffi::c_void);
-        if GetRawInputData(hraw, RID_INPUT, None, &mut size, header_size) == 0
-            && size > 0
-            && size <= 256
-        {
-            let mut buf = vec![0u8; size as usize];
-            let got = GetRawInputData(
-                hraw,
-                RID_INPUT,
-                Some(buf.as_mut_ptr().cast()),
-                &mut size,
-                header_size,
-            );
-            if got == size && size >= header_size {
-                let raw = &*(buf.as_ptr().cast::<RAWINPUT>());
-                if raw.header.dwType == 1 {
-                    // RIM_TYPEKEYBOARD == 1
-                    if let Some(path) = lookup_device_name(raw.header.hDevice) {
-                        if is_internal_keyboard_path(&path) {
-                            let kb = raw.data.keyboard;
-                            let is_down = (kb.Flags & 0x01) == 0; // RI_KEY_BREAK == 0x01
-                            let is_e0 = (kb.Flags & 0x02) != 0; // RI_KEY_E0 == 0x02
-                            if let Some(tx) = RAW_KEY_TX.get() {
-                                let _ = tx.send(InternalKeyEvent {
-                                    vk: kb.VKey,
-                                    make_code: kb.MakeCode,
-                                    is_down,
-                                    is_e0,
-                                });
+        let got = GetRawInputData(
+            hraw,
+            RID_INPUT,
+            Some((&mut raw as *mut RAWINPUT).cast()),
+            &mut size,
+            header_size,
+        );
+        if got != u32::MAX && got >= header_size && raw.header.dwType == 1 {
+            // RIM_TYPEKEYBOARD == 1; ignore Windows 0x00/0xFF sentinel events.
+            let kb = raw.data.keyboard;
+            if kb.VKey != 0 && kb.VKey != 0xFF {
+                let hdev = raw.header.hDevice;
+                let key = hdev.0 as isize;
+                let cache = RAW_DEVICE_CACHE
+                    .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+                let cached = cache.lock().ok().and_then(|m| m.get(&key).copied());
+                let is_internal = match cached {
+                    Some(v) => v,
+                    None => {
+                        if let Some(path) = lookup_device_name(hdev) {
+                            let internal = is_internal_keyboard_path(&path);
+                            tracing::info!(
+                                "RawInput keyboard detected [{}]: {}",
+                                if internal {
+                                    "INTERNAL"
+                                } else {
+                                    "EXTERNAL (ignored)"
+                                },
+                                path
+                            );
+                            if let Ok(mut m) = cache.lock() {
+                                m.insert(key, internal);
                             }
+                            internal
+                        } else {
+                            false
                         }
+                    }
+                };
+                if is_internal {
+                    let is_down = (kb.Flags & 0x01) == 0; // RI_KEY_BREAK == 0x01
+                    let is_e0 = (kb.Flags & 0x02) != 0; // RI_KEY_E0 == 0x02
+                    if let Some(tx) = RAW_KEY_TX.get() {
+                        let _ = tx.send(InternalKeyEvent {
+                            vk: kb.VKey,
+                            make_code: kb.MakeCode,
+                            is_down,
+                            is_e0,
+                        });
                     }
                 }
             }
@@ -197,6 +244,28 @@ unsafe extern "system" fn raw_input_wnd_proc(
         return LRESULT(0);
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+/// Re-claim process-wide Raw Input keyboard sink after `winit` creates its EventLoop
+/// (winit calls `RegisterRawInputDevices` for usage 0x01/0x06 in `EventLoop::new`, overwriting ours).
+pub fn reregister_raw_input_keyboard() {
+    let raw = RAW_INPUT_HWND.load(Ordering::SeqCst);
+    if raw == 0 {
+        return;
+    }
+    let hwnd = HWND(raw as *mut core::ffi::c_void);
+    let rid = [RAWINPUTDEVICE {
+        usUsagePage: 0x01,
+        usUsage: 0x06,
+        dwFlags: RIDEV_INPUTSINK,
+        hwndTarget: hwnd,
+    }];
+    unsafe {
+        match RegisterRawInputDevices(&rid, std::mem::size_of::<RAWINPUTDEVICE>() as u32) {
+            Ok(()) => tracing::info!("RawInput keyboard sink re-registered after winit init"),
+            Err(err) => tracing::error!("RawInput re-register failed: {err}"),
+        }
+    }
 }
 
 /// Hidden message-only window hosting both Raw Input (internal keyboard only) & `WM_POWERBROADCAST`.
@@ -217,9 +286,12 @@ pub fn spawn_raw_input_power_thread(
             lpszClassName: PCWSTR(class_name.as_ptr()),
             ..Default::default()
         };
-        RegisterClassW(&wc);
+        let atom = RegisterClassW(&wc);
+        if atom == 0 {
+            tracing::error!("RawInput RegisterClassW failed");
+        }
 
-        let Ok(hwnd) = CreateWindowExW(
+        let hwnd = match CreateWindowExW(
             Default::default(),
             PCWSTR(class_name.as_ptr()),
             PCWSTR(class_name.as_ptr()),
@@ -232,20 +304,31 @@ pub fn spawn_raw_input_power_thread(
             None,
             Some(hinst.into()),
             None,
-        ) else {
-            return;
+        ) {
+            Ok(h) => h,
+            Err(err) => {
+                tracing::error!("RawInput CreateWindowExW failed: {err}");
+                return;
+            }
         };
 
+        RAW_INPUT_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
         let rid = [RAWINPUTDEVICE {
             usUsagePage: 0x01,
             usUsage: 0x06,
             dwFlags: RIDEV_INPUTSINK,
             hwndTarget: hwnd,
         }];
-        let _ = RegisterRawInputDevices(&rid, std::mem::size_of::<RAWINPUTDEVICE>() as u32);
+        if let Err(err) = RegisterRawInputDevices(&rid, std::mem::size_of::<RAWINPUTDEVICE>() as u32)
+        {
+            tracing::error!("RegisterRawInputDevices failed: {err}");
+            return;
+        }
+        tracing::info!("RawInput internal keyboard listener active");
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            let _ = TranslateMessage(&msg);
             let _ = windows::Win32::UI::WindowsAndMessaging::DispatchMessageW(&msg);
         }
     })

@@ -1233,8 +1233,6 @@ component LoqDeckPreview inherits Rectangle {
     in property <float> brightness-scale: 1.0;
     in property <float> sweep-pos: -1.0;
     in property <bool> is-off: false;
-    in property <bool> interactive: false;
-    callback zone-clicked(int);
 
     height: 108px;
     border-radius: 8px;
@@ -1282,8 +1280,6 @@ component LoqDeckPreview inherits Rectangle {
             horizontal-stretch: 0.26;
             border-radius: 5px;
             background: #0E0F12;
-            border-width: interactive && z1-ta.has-hover ? 1.5px : 0px;
-            border-color: #ECEEF2;
             Rectangle {
                 border-radius: 5px;
                 background: is-off ? transparent : zone-colors[0];
@@ -1299,7 +1295,6 @@ component LoqDeckPreview inherits Rectangle {
                 KeycapRow { vertical-stretch: 1.0;  ratios: [1.6, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
                 KeycapRow { vertical-stretch: 1.08; ratios: [1.3, 1.0, 1.0, 1.7];      legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
-            z1-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(0); } }
         }
 
         // Z2: F5-F8, 5-8, TYUI, GHJK, Spacebar
@@ -1307,8 +1302,6 @@ component LoqDeckPreview inherits Rectangle {
             horizontal-stretch: 0.27;
             border-radius: 5px;
             background: #0E0F12;
-            border-width: interactive && z2-ta.has-hover ? 1.5px : 0px;
-            border-color: #ECEEF2;
             Rectangle {
                 border-radius: 5px;
                 background: is-off ? transparent : zone-colors[1];
@@ -1324,7 +1317,6 @@ component LoqDeckPreview inherits Rectangle {
                 KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
                 KeycapRow { vertical-stretch: 1.08; ratios: [4.2, 1.0];                legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
-            z2-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(1); } }
         }
 
         // Z3: F9-F12, 9-0-=Bksp, OP[], L;'Enter, RShift
@@ -1332,8 +1324,6 @@ component LoqDeckPreview inherits Rectangle {
             horizontal-stretch: 0.25;
             border-radius: 5px;
             background: #0E0F12;
-            border-width: interactive && z3-ta.has-hover ? 1.5px : 0px;
-            border-color: #ECEEF2;
             Rectangle {
                 border-radius: 5px;
                 background: is-off ? transparent : zone-colors[2];
@@ -1349,7 +1339,6 @@ component LoqDeckPreview inherits Rectangle {
                 KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.8];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
                 KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
-            z3-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(2); } }
         }
 
         // Z4: Arrows + Numpad cluster
@@ -1357,8 +1346,6 @@ component LoqDeckPreview inherits Rectangle {
             horizontal-stretch: 0.22;
             border-radius: 5px;
             background: #0E0F12;
-            border-width: interactive && z4-ta.has-hover ? 1.5px : 0px;
-            border-color: #ECEEF2;
             Rectangle {
                 border-radius: 5px;
                 background: is-off ? transparent : zone-colors[3];
@@ -1374,7 +1361,6 @@ component LoqDeckPreview inherits Rectangle {
                 KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
                 KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
             }
-            z4-ta := TouchArea { mouse-cursor: interactive ? pointer : default; clicked => { root.zone-clicked(3); } }
         }
     }
 
@@ -2166,8 +2152,6 @@ export component MainWindow inherits Window {
                             brightness-scale: brightness-scale;
                             sweep-pos: deck-sweep-pos;
                             is-off: is-off;
-                            interactive: active-mode == "static";
-                            zone-clicked(z) => { root.static-zone-clicked(z); }
                         }
                     }
                 }
