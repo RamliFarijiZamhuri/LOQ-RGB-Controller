@@ -5,6 +5,8 @@ pub mod ite_4zone;
 pub mod lamparray_24zone;
 pub mod transport;
 
+use std::time::{Duration, Instant};
+
 use base::{Rgb, VENDOR_ID};
 use transport::{HidDeviceInfo, HidError, HidTransport};
 
@@ -36,6 +38,7 @@ pub struct DriverManager<T: HidTransport> {
     connected: bool,
     device_info: Option<HidDeviceInfo>,
     last_error: Option<String>,
+    last_lamp_write: Option<Instant>,
 }
 
 impl<T: HidTransport> DriverManager<T> {
@@ -46,6 +49,7 @@ impl<T: HidTransport> DriverManager<T> {
             connected: false,
             device_info: None,
             last_error: None,
+            last_lamp_write: None,
         }
     }
 
@@ -144,14 +148,15 @@ impl<T: HidTransport> DriverManager<T> {
         self.transport.close();
         self.connected = false;
         self.device_info = None;
+        self.last_lamp_write = None;
     }
 
-    pub fn send_frame_24(&mut self, zones: &[Rgb; 24], brightness: i32) -> bool {
+    pub fn send_frame_24(&mut self, zones: &[Rgb; 24], brightness: i32, force: bool) -> bool {
         if !self.connected && !self.connect() {
             return false;
         }
         let ok = match self.kind {
-            ActiveDriverKind::LampArray24Zone => self.send_packets_24(zones, brightness),
+            ActiveDriverKind::LampArray24Zone => self.send_packets_24(zones, brightness, force),
             ActiveDriverKind::Ite4Zone => {
                 let z4 = crate::engine::downsample_24_to_4(zones);
                 let pkt = ite_4zone::build_feature_report(z4, brightness, 4, false);
@@ -180,7 +185,7 @@ impl<T: HidTransport> DriverManager<T> {
                         v24[i * 6 + j] = rgb;
                     }
                 }
-                self.send_packets_24(&v24, brightness)
+                self.send_packets_24(&v24, brightness, true)
             }
         };
         if !ok {
@@ -209,9 +214,23 @@ impl<T: HidTransport> DriverManager<T> {
         ok
     }
 
-    fn send_packets_24(&mut self, zones: &[Rgb; 24], brightness: i32) -> bool {
+    fn send_packets_24(&mut self, zones: &[Rgb; 24], brightness: i32, force: bool) -> bool {
         let pkts = lamparray_24zone::build_frame_packets(zones, brightness);
-        pkts.iter()
-            .all(|pkt| self.transport.send_feature_report(pkt).is_ok())
+        // Match Python MCU pacing: 3-packet Multi >= 28 ms (~35 FPS), 1-packet Range >= 14 ms.
+        let min_gap = Duration::from_millis(if pkts.len() >= 3 { 28 } else { 14 });
+        if !force
+            && self
+                .last_lamp_write
+                .is_some_and(|t| t.elapsed() < min_gap)
+        {
+            return true;
+        }
+        let ok = pkts
+            .iter()
+            .all(|pkt| self.transport.send_feature_report(pkt).is_ok());
+        if ok {
+            self.last_lamp_write = Some(Instant::now());
+        }
+        ok
     }
 }

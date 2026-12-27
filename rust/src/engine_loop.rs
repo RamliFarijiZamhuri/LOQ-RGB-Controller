@@ -335,9 +335,11 @@ pub fn spawn_engine_thread(
                 }
                 if (should_send || st.need_static_send)
                     && st.manager.is_connected()
-                    && !st
-                        .manager
-                        .send_frame_24(&frame_24, st.engine.brightness_level)
+                    && !st.manager.send_frame_24(
+                        &frame_24,
+                        st.engine.brightness_level,
+                        !is_animated || st.need_static_send,
+                    )
                 {
                     tracing::warn!("HID write failed; will reconnect");
                     st.update_device_status();

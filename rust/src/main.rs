@@ -355,7 +355,7 @@ fn main() -> anyhow::Result<()> {
         while start.elapsed() < Duration::from_secs(3) {
             let (frame_24, should_send) = engine.step(wave.as_mut(), 0.016);
             if should_send {
-                let _ = manager.send_frame_24(&frame_24, engine.brightness_level);
+                let _ = manager.send_frame_24(&frame_24, engine.brightness_level, false);
             }
             std::thread::sleep(Duration::from_millis(16));
         }
@@ -1408,6 +1408,12 @@ mod tests {
             4,
             4
         ));
+        // Unforced multi-packet write within 28 ms skips cleanly without disconnecting.
+        let mut multi = [(0, 0, 0); 24];
+        multi[0] = (255, 0, 0);
+        assert!(lamp.send_frame_24(&multi, 4, false));
+        assert!(lamp.is_connected());
+        assert_eq!(lamp.transport().sent_reports.len(), 4);
         assert!(lamp.turn_off());
         // 1 control (0x06) + 3 multi (0x04) + 1 range off (0x05)
         assert_eq!(lamp.transport().sent_reports.len(), 5);
