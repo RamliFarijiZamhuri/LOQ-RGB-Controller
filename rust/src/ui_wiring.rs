@@ -18,10 +18,16 @@ use crate::config::AppConfig;
 use crate::drivers::base::Rgb;
 use crate::platform::autostart::{apply_autostart, WindowsAutostartOps};
 use crate::platform::win_shell::{pick_color_dialog_async, TrayController};
-use crate::updater::check_latest_github_release;
+use crate::updater::{
+    check_latest_github_release, download_and_verify_installer, launch_installer_silent, UpdateInfo,
+};
 use crate::{build_wave_commands, sync_ui_from_config, MainWindow};
 
 pub type ColorApplyFn = Box<dyn FnOnce(&mut AppConfig, Rgb) + Send + 'static>;
+
+thread_local! {
+    static PENDING_UPDATE: RefCell<Option<UpdateInfo>> = const { RefCell::new(None) };
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn wire_ui_callbacks<F>(
@@ -57,30 +63,63 @@ pub fn wire_ui_callbacks<F>(
     }
     {
         let ui_weak = ui.as_weak();
+        let tx_quit = cmd_tx.clone();
         ui.on_check_update_clicked(move || {
-            if let Some(w) = ui_weak.upgrade() {
-                if w.get_update_label().as_str() == "Checking..." {
+            let Some(w) = ui_weak.upgrade() else { return };
+            let lbl = w.get_update_label();
+            if lbl.as_str() == "Checking..." || lbl.as_str() == "Updating..." {
+                return;
+            }
+            // 2nd click when a verified update release is known: download, check SHA-256, launch.
+            let pending_opt = PENDING_UPDATE.with(|slot| slot.borrow().clone());
+            if let Some(info) = pending_opt {
+                if w.get_update_ready() {
+                    w.set_update_label("Updating...".into());
+                    let weak_bg = ui_weak.clone();
+                    let tx = tx_quit.clone();
+                    std::thread::spawn(move || {
+                        let res = download_and_verify_installer(&info)
+                            .and_then(|path| launch_installer_silent(&path));
+                        match res {
+                            Ok(()) => {
+                                let _ = tx.send(AppCommand::Quit);
+                            }
+                            Err(err) => {
+                                tracing::error!("Auto-update failed: {err}");
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    if let Some(u) = weak_bg.upgrade() {
+                                        u.set_update_ready(false);
+                                        u.set_update_label("Update failed".into());
+                                    }
+                                });
+                            }
+                        }
+                    });
                     return;
                 }
-                w.set_update_label("Checking...".into());
             }
+            w.set_update_label("Checking...".into());
             let weak_bg = ui_weak.clone();
             std::thread::spawn(move || {
                 let res = check_latest_github_release(APP_VERSION);
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = weak_bg.upgrade() {
+                    if let Some(u) = weak_bg.upgrade() {
                         match res {
-                            Ok((tag, true)) => {
-                                w.set_update_ready(true);
-                                w.set_update_label(format!("Update {tag}").into());
+                            Ok((tag, Some(info))) => {
+                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = Some(info));
+                                u.set_update_ready(true);
+                                u.set_update_label(format!("Update {tag}").into());
                             }
-                            Ok((_tag, false)) => {
-                                w.set_update_ready(false);
-                                w.set_update_label("Up to date".into());
+                            Ok((_tag, None)) => {
+                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
+                                u.set_update_ready(false);
+                                u.set_update_label("Up to date".into());
                             }
-                            Err(_) => {
-                                w.set_update_ready(false);
-                                w.set_update_label("Offline".into());
+                            Err(err) => {
+                                tracing::warn!("Update check failed: {err}");
+                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
+                                u.set_update_ready(false);
+                                u.set_update_label("Offline".into());
                             }
                         }
                     }

@@ -1,15 +1,19 @@
-#![allow(dead_code)]
 //! Secure GitHub Releases auto-updater:
-//! - Strict HTTPS URL whitelist + manual per-hop redirect guard
-//! - Size caps (`64 KB` checksums, `150 MB` installer)
+//! - Strict HTTPS URL whitelist + manual per-hop redirect guard (Windows SChannel TLS)
+//! - Size caps (`64 KB` checksums/metadata, `150 MB` installer)
 //! - Exact Python-compatible `SHA256SUMS.txt` parser & constant-time SHA-256 verification
-//! - Two embedded public key slots + soft-fail signature hook (to be populated at Fase 6 release).
+//! - Two embedded public key slots + soft-fail signature hook (populated at Fase 6 release).
 
 use std::io::Read;
-use std::path::Path;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
+
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 pub const DEFAULT_REPO: &str = "RamliFarijiZamhuri/LOQ-RGB-Controller";
 pub const ALLOWED_PREFIXES: &[&str] = &[
@@ -29,8 +33,18 @@ pub const BACKUP_PUBKEY: &str = "";
 pub enum SignatureStatus {
     NotConfigured,
     MissingSignature,
+    #[allow(dead_code)]
     Valid,
     InvalidSoftFail(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateInfo {
+    pub tag: String,
+    pub installer_name: String,
+    pub installer_url: String,
+    pub checksums_url: String,
+    pub sig_url: Option<String>,
 }
 
 pub fn is_trusted_download_url(url: &str) -> bool {
@@ -133,8 +147,60 @@ fn build_secure_agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-/// Check the latest GitHub Release tag with strict size cap (`64 KB`) and zero redirects.
-pub fn check_latest_github_release(current_version: &str) -> Result<(String, bool), String> {
+/// Extract validated release assets matching Python `v2.1.0` contract (`*-Setup.exe` + `SHA256SUMS.txt`).
+pub fn parse_release_update_info(json: &serde_json::Value) -> Option<UpdateInfo> {
+    let tag = json.get("tag_name")?.as_str()?.trim().to_string();
+    let assets = json.get("assets")?.as_array()?;
+    let mut installer: Option<(String, String)> = None;
+    let mut checksums_url: Option<String> = None;
+    let mut sig_url: Option<String> = None;
+
+    for asset in assets {
+        let Some(raw_name) = asset.get("name").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Some(url) = asset
+            .get("browser_download_url")
+            .and_then(serde_json::Value::as_str)
+        else {
+            continue;
+        };
+        if !is_trusted_download_url(url) {
+            continue;
+        }
+        let Some(safe_name) = Path::new(raw_name)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+        else {
+            continue;
+        };
+        if safe_name != raw_name {
+            continue;
+        }
+        let lower = safe_name.to_ascii_lowercase();
+        if lower.ends_with("-setup.exe") {
+            installer = Some((safe_name, url.to_string()));
+        } else if lower == "sha256sums.txt" {
+            checksums_url = Some(url.to_string());
+        } else if lower == "sha256sums.txt.minisig" {
+            sig_url = Some(url.to_string());
+        }
+    }
+
+    let (installer_name, installer_url) = installer?;
+    Some(UpdateInfo {
+        tag,
+        installer_name,
+        installer_url,
+        checksums_url: checksums_url?,
+        sig_url,
+    })
+}
+
+/// Check the latest GitHub Release with strict size cap (`64 KB`) and zero redirects.
+pub fn check_latest_github_release(
+    current_version: &str,
+) -> Result<(String, Option<UpdateInfo>), String> {
     let api_url = format!("https://api.github.com/repos/{DEFAULT_REPO}/releases/latest");
     let agent = build_secure_agent(Duration::from_secs(6));
     let resp = agent
@@ -161,8 +227,83 @@ pub fn check_latest_github_release(current_version: &str) -> Result<(String, boo
         .get("tag_name")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| "Missing tag_name".to_string())?;
-    let newer = is_newer_version(current_version, tag);
-    Ok((tag.to_string(), newer))
+    if !is_newer_version(current_version, tag) {
+        return Ok((tag.to_string(), None));
+    }
+    let info = parse_release_update_info(&json)
+        .ok_or_else(|| "Release missing trusted Setup.exe or SHA256SUMS.txt".to_string())?;
+    Ok((tag.to_string(), Some(info)))
+}
+
+pub fn updates_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("LOQ-RGB-Controller").join("Updates")
+}
+
+/// Download `SHA256SUMS.txt` and installer, verify SHA-256 (constant-time) & optional soft-fail signature,
+/// and write the verified installer into `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates`.
+pub fn download_and_verify_installer(info: &UpdateInfo) -> anyhow::Result<PathBuf> {
+    if !is_trusted_download_url(&info.installer_url)
+        || !is_trusted_download_url(&info.checksums_url)
+    {
+        anyhow::bail!("Release contains untrusted update URL");
+    }
+    let safe_name = Path::new(&info.installer_name)
+        .file_name()
+        .ok_or_else(|| anyhow::anyhow!("Invalid installer filename"))?;
+    let sums_bytes = fetch_trusted_bytes(
+        &info.checksums_url,
+        MAX_CHECKSUMS_BYTES,
+        Duration::from_secs(15),
+    )?;
+    let sums_text = String::from_utf8(sums_bytes)?;
+    let expected = parse_sha256sums(&sums_text, &safe_name.to_string_lossy())
+        .ok_or_else(|| anyhow::anyhow!("Installer hash missing from SHA256SUMS.txt"))?;
+
+    let sig_text = match &info.sig_url {
+        Some(url) if is_trusted_download_url(url) => {
+            fetch_trusted_bytes(url, MAX_CHECKSUMS_BYTES, Duration::from_secs(10))
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+        }
+        _ => None,
+    };
+    match verify_signature_soft_fail(sums_text.as_bytes(), sig_text.as_deref()) {
+        SignatureStatus::Valid | SignatureStatus::NotConfigured => {}
+        SignatureStatus::MissingSignature => {
+            tracing::warn!("SHA256SUMS.txt signature missing (soft-fail in v2.3.0)");
+        }
+        SignatureStatus::InvalidSoftFail(reason) => {
+            tracing::warn!("SHA256SUMS.txt signature invalid (soft-fail in v2.3.0): {reason}");
+        }
+    }
+
+    let installer_bytes = fetch_trusted_bytes(
+        &info.installer_url,
+        MAX_INSTALLER_BYTES,
+        Duration::from_secs(60),
+    )?;
+    let actual = sha256_hex(&installer_bytes);
+    if !constant_time_eq(&actual, &expected) {
+        anyhow::bail!("SHA-256 mismatch for downloaded installer");
+    }
+
+    let dir = updates_dir();
+    std::fs::create_dir_all(&dir)?;
+    let dest = dir.join(safe_name);
+    std::fs::write(&dest, &installer_bytes)?;
+    Ok(dest)
+}
+
+/// Launch the verified Inno Setup installer detached with Python-compatible silent upgrade flags.
+pub fn launch_installer_silent(installer_path: &Path) -> anyhow::Result<()> {
+    Command::new(installer_path)
+        .args(["/SILENT", "/CLOSEAPPLICATIONS", "/RELAUNCH=1"])
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        .spawn()?;
+    Ok(())
 }
 
 /// Fetch bytes from a trusted GitHub HTTPS URL, checking every redirect hop & enforcing `max_bytes`.

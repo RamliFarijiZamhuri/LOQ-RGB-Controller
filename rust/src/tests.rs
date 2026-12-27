@@ -406,6 +406,38 @@ fn updater_semver_sums_and_security_checks() {
         verify_signature_soft_fail(b"x", None),
         SignatureStatus::NotConfigured
     );
+
+    let good = serde_json::json!({
+        "tag_name": "v2.4.0",
+        "assets": [
+            {
+                "name": "LOQ-RGB-Controller-v2.4.0-Setup.exe",
+                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/LOQ-RGB-Controller-v2.4.0-Setup.exe"
+            },
+            {
+                "name": "SHA256SUMS.txt",
+                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/SHA256SUMS.txt"
+            }
+        ]
+    });
+    let info = crate::updater::parse_release_update_info(&good).unwrap();
+    assert_eq!(info.tag, "v2.4.0");
+    assert_eq!(info.installer_name, "LOQ-RGB-Controller-v2.4.0-Setup.exe");
+
+    let evil = serde_json::json!({
+        "tag_name": "v2.4.0",
+        "assets": [
+            {
+                "name": "../evil-Setup.exe",
+                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/evil-Setup.exe"
+            },
+            {
+                "name": "SHA256SUMS.txt",
+                "browser_download_url": "https://evil.example/SHA256SUMS.txt"
+            }
+        ]
+    });
+    assert!(crate::updater::parse_release_update_info(&evil).is_none());
 }
 
 #[test]
