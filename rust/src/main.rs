@@ -26,7 +26,8 @@ use std::time::Duration;
 use app_state::{
     apply_profile, extra_bool, extra_str, get_accent_color, get_accent_use_palette,
     get_dual_right_color, get_zone_colors, mode_short_desc, mode_sort_order,
-    save_current_into_profile, static_colors_rgb, AppCommand, SharedStatus, APP_VERSION,
+    save_current_into_profile, save_mode_settings, static_colors_rgb, AppCommand, SharedStatus,
+    APP_VERSION,
 };
 use config::{default_config_path, AppConfig};
 use drivers::base::Rgb;
@@ -597,6 +598,8 @@ fn main() -> anyhow::Result<()> {
                 save_current_into_profile(&mut c, &pid);
             }
             c.sanitize();
+            let active = c.active_mode.clone();
+            save_mode_settings(&mut c, &active);
             let _ = c.save_to(&path);
             if let Ok(mut m) = mirror.lock() {
                 *m = c.clone();

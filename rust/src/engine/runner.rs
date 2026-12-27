@@ -6,7 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::app_state::{
-    apply_profile, extract_mode_settings, mode_sort_order, AppCommand, SharedStatus,
+    apply_profile, extract_mode_settings, mode_sort_order, save_mode_settings,
+    switch_mode_with_settings, AppCommand, SharedStatus,
 };
 use crate::config::{default_config_path, AppConfig};
 use crate::drivers::transport::HidApiTransport;
@@ -163,26 +164,19 @@ impl EngineState {
                     all_ids
                 };
                 if let Some(&first_id) = cycle_ids.first() {
-                    let select = |cfg: &mut AppConfig, id: &str| {
-                        cfg.active_mode = id.to_string();
-                        cfg.last_active_mode = id.to_string();
-                        if cfg.active_profile == "off" {
-                            cfg.active_profile = cfg.last_active_profile.clone();
-                        }
-                    };
                     if self.is_off {
-                        select(&mut next, first_id);
+                        switch_mode_with_settings(&mut next, first_id);
                     } else if let Some(pos) =
                         cycle_ids.iter().position(|&id| id == self.cfg.active_mode)
                     {
                         if pos + 1 < cycle_ids.len() {
-                            select(&mut next, cycle_ids[pos + 1]);
+                            switch_mode_with_settings(&mut next, cycle_ids[pos + 1]);
                         } else {
                             next.active_profile = "off".to_string();
                             next.active_mode = "off".to_string();
                         }
                     } else {
-                        select(&mut next, first_id);
+                        switch_mode_with_settings(&mut next, first_id);
                     }
                     self.persist_and_apply(next);
                 }
@@ -190,11 +184,7 @@ impl EngineState {
             AppCommand::SelectMode(id) => {
                 if self.modes.iter().any(|m| m.id() == id) {
                     let mut next = self.cfg.clone();
-                    next.active_mode = id.clone();
-                    next.last_active_mode = id;
-                    if next.active_profile == "off" {
-                        next.active_profile = next.last_active_profile.clone();
-                    }
+                    switch_mode_with_settings(&mut next, &id);
                     self.persist_and_apply(next);
                 }
             }
@@ -211,6 +201,8 @@ impl EngineState {
             AppCommand::StepBrightness(delta) => {
                 let mut next = self.cfg.clone();
                 next.brightness = (next.brightness + delta).clamp(1, 4);
+                let active = next.active_mode.clone();
+                save_mode_settings(&mut next, &active);
                 self.persist_and_apply(next);
             }
             AppCommand::ShowWindow => (self.on_show_gui)(),

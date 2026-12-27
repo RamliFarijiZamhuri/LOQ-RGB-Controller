@@ -411,3 +411,57 @@ fn updater_semver_sums_and_security_checks() {
         SignatureStatus::NotConfigured
     );
 }
+
+#[test]
+fn per_mode_settings_stay_independent_across_switches() {
+    use crate::app_state::{save_mode_settings, switch_mode_with_settings};
+    let mut cfg = crate::config::AppConfig {
+        active_mode: "smooth_wave".to_string(),
+        brightness: 2,
+        speed: 1,
+        smoothness: 80,
+        fps: 30,
+        palette: "Vaporwave".to_string(),
+        ..Default::default()
+    };
+    save_mode_settings(&mut cfg, "smooth_wave");
+
+    // First time opening an unconfigured mode starts with all bars full.
+    switch_mode_with_settings(&mut cfg, "ripple_type");
+    assert_eq!(
+        (cfg.brightness, cfg.speed, cfg.smoothness, cfg.fps),
+        (4, 4, 100, 60)
+    );
+    cfg.brightness = 3;
+    cfg.speed = 2;
+    cfg.smoothness = 0;
+    cfg.fps = 45;
+    cfg.palette = "Rainbow".to_string();
+    save_mode_settings(&mut cfg, "ripple_type");
+
+    // Switching back restores smooth_wave's own 5 settings verbatim.
+    switch_mode_with_settings(&mut cfg, "smooth_wave");
+    assert_eq!(
+        (
+            cfg.brightness,
+            cfg.speed,
+            cfg.smoothness,
+            cfg.fps,
+            cfg.palette.as_str()
+        ),
+        (2, 1, 80, 30, "Vaporwave")
+    );
+
+    // Switching to ripple_type restores its own 5 settings verbatim.
+    switch_mode_with_settings(&mut cfg, "ripple_type");
+    assert_eq!(
+        (
+            cfg.brightness,
+            cfg.speed,
+            cfg.smoothness,
+            cfg.fps,
+            cfg.palette.as_str()
+        ),
+        (3, 2, 0, 45, "Rainbow")
+    );
+}

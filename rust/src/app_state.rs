@@ -357,6 +357,76 @@ pub fn extract_mode_settings(cfg: &AppConfig) -> ModeSettings {
     }
 }
 
+/// Persist the 5 right-panel settings (`brightness`, `speed`, `smoothness`, `fps`, `palette`)
+/// under `config.json["mode_settings"][mode_id]` (harmlessly ignored by Python v2.1.0).
+pub fn save_mode_settings(cfg: &mut AppConfig, mode_id: &str) {
+    if mode_id.is_empty() || mode_id == "off" {
+        return;
+    }
+    let entry = cfg
+        .extra
+        .entry("mode_settings".to_string())
+        .or_insert_with(|| json!({}));
+    if !entry.is_object() {
+        *entry = json!({});
+    }
+    if let Some(map) = entry.as_object_mut() {
+        map.insert(
+            mode_id.to_string(),
+            json!({
+                "brightness": cfg.brightness,
+                "speed": cfg.speed,
+                "smoothness": cfg.smoothness,
+                "fps": cfg.fps,
+                "palette": cfg.palette,
+            }),
+        );
+    }
+}
+
+/// Switch `cfg.active_mode` and restore that mode's saved right-panel settings
+/// (defaulting bars to full: brightness=4, speed=4, smoothness=100, fps=60 on first open).
+pub fn switch_mode_with_settings(cfg: &mut AppConfig, mode_id: &str) {
+    let prev = cfg.active_mode.clone();
+    if !prev.is_empty() && prev != "off" {
+        save_mode_settings(cfg, &prev);
+    }
+    if let Some(m) = cfg
+        .extra
+        .get("mode_settings")
+        .and_then(Value::as_object)
+        .and_then(|map| map.get(mode_id))
+        .and_then(Value::as_object)
+    {
+        if let Some(v) = m.get("brightness").and_then(Value::as_i64) {
+            cfg.brightness = v as i32;
+        }
+        if let Some(v) = m.get("speed").and_then(Value::as_i64) {
+            cfg.speed = v as i32;
+        }
+        if let Some(v) = m.get("smoothness").and_then(Value::as_i64) {
+            cfg.smoothness = v as i32;
+        }
+        if let Some(v) = m.get("fps").and_then(Value::as_i64) {
+            cfg.fps = v as i32;
+        }
+        if let Some(v) = m.get("palette").and_then(Value::as_str) {
+            cfg.palette = v.to_string();
+        }
+    } else {
+        cfg.brightness = 4;
+        cfg.speed = 4;
+        cfg.smoothness = 100;
+        cfg.fps = 60;
+    }
+    cfg.active_mode = mode_id.to_string();
+    cfg.last_active_mode = mode_id.to_string();
+    if cfg.active_profile == "off" {
+        cfg.active_profile = cfg.last_active_profile.clone();
+    }
+    save_mode_settings(cfg, mode_id);
+}
+
 pub fn save_current_into_profile(cfg: &mut AppConfig, profile_id: &str) {
     if !PROFILE_IDS.contains(&profile_id) || cfg.active_mode == "off" {
         return;
@@ -436,4 +506,6 @@ pub fn apply_profile(cfg: &mut AppConfig, profile_id: &str) {
     cfg.last_active_profile = profile_id.to_string();
     cfg.last_active_mode = cfg.active_mode.clone();
     cfg.sanitize();
+    let active = cfg.active_mode.clone();
+    save_mode_settings(cfg, &active);
 }

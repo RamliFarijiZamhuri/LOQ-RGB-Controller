@@ -12,7 +12,7 @@ use crate::app_state::{
     apply_profile, extra_bool, find_preset, get_accent_color, get_dual_right_color,
     get_zone_colors, set_accent_color, set_accent_use_palette, set_dual_right_color,
     set_extra_bool, set_extra_str, set_static_colors_rgb, set_zone_colors, static_colors_rgb,
-    AppCommand,
+    switch_mode_with_settings, AppCommand,
 };
 use crate::config::AppConfig;
 use crate::drivers::base::Rgb;
@@ -130,11 +130,7 @@ pub fn wire_ui_callbacks<F>(
         let commit = commit_cfg.clone();
         ui.on_mode_selected(move |id| {
             let mut cfg = c.borrow_mut();
-            cfg.active_mode = id.to_string();
-            cfg.last_active_mode = id.to_string();
-            if cfg.active_profile == "off" {
-                cfg.active_profile = cfg.last_active_profile.clone();
-            }
+            switch_mode_with_settings(&mut cfg, id.as_str());
             commit(cfg.clone(), true);
         });
     }
