@@ -5,7 +5,7 @@ pub mod reactive;
 pub mod wave;
 
 use crate::drivers::base::Rgb;
-use crate::palettes::{get_palette, sample_palette};
+use crate::engine::palettes::{get_palette, sample_palette};
 
 pub const PHYSICAL_ZONE_COUNT: usize = 4;
 pub const VIRTUAL_ZONE_COUNT: usize = 24;

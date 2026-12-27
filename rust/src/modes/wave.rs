@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use super::{clamp_rgb, ModeOutput, RenderContext, RgbMode, VIRTUAL_ZONE_COUNT};
 use crate::drivers::base::Rgb;
-use crate::palettes::{sample_palette, CYBERPUNK};
+use crate::engine::palettes::{sample_palette, CYBERPUNK};
 
 pub struct StaticMode {
     pub colors: [Rgb; 4],

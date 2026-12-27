@@ -1,5 +1,8 @@
 //! Core 24-zone RGB engine: down/upsampling, exponential smoothing, frame-diffing, and driver pacing.
 
+pub mod palettes;
+pub mod runner;
+
 use crate::drivers::base::{clamp_level, Rgb};
 use crate::modes::{
     clamp_rgb, ModeOutput, RenderContext, RgbMode, PHYSICAL_ZONE_COUNT, VIRTUAL_ZONE_COUNT,

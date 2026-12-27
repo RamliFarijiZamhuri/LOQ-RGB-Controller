@@ -2,25 +2,19 @@
 
 slint::include_modules!();
 
-mod ambilight;
 mod app_state;
-mod audio;
-mod autostart;
 mod config;
 mod diagnose;
 mod drivers;
 mod engine;
-mod engine_loop;
-mod hotkeys;
-mod ipc;
 mod log;
 mod modes;
-mod palettes;
-mod power;
-mod raw_input;
-mod sysmon;
+mod platform;
+mod ui_wiring;
 mod updater;
-mod win_shell;
+
+#[cfg(test)]
+mod tests;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,24 +24,22 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_state::{
-    apply_profile, extra_bool, extra_str, find_preset, get_accent_color, get_accent_use_palette,
+    apply_profile, extra_bool, extra_str, get_accent_color, get_accent_use_palette,
     get_dual_right_color, get_zone_colors, mode_short_desc, mode_sort_order,
-    save_current_into_profile, set_accent_color, set_accent_use_palette, set_dual_right_color,
-    set_extra_bool, set_extra_str, set_static_colors_rgb, set_zone_colors, static_colors_rgb,
-    AppCommand, SharedStatus, APP_VERSION,
+    save_current_into_profile, static_colors_rgb, AppCommand, SharedStatus, APP_VERSION,
 };
-use autostart::{apply_autostart, AutostartOps, WindowsAutostartOps};
 use config::{default_config_path, AppConfig};
 use drivers::base::Rgb;
 use drivers::transport::HidApiTransport;
 use drivers::DriverManager;
-use hotkeys::HotkeyEvent;
-use ipc::{send_pipe_command, InstanceMutex, MUTEX_NAME, PIPE_NAME};
-use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
-use win_shell::{
-    pick_color_dialog_async, reregister_raw_input_keyboard, spawn_ipc_pipe_server,
-    spawn_raw_input_power_thread, TrayController,
+use platform::autostart::{AutostartOps, WindowsAutostartOps};
+use platform::hotkeys::{self, HotkeyEvent};
+use platform::ipc::{self, send_pipe_command, InstanceMutex, MUTEX_NAME, PIPE_NAME};
+use platform::win_shell::{
+    reregister_raw_input_keyboard, spawn_ipc_pipe_server, spawn_raw_input_power_thread,
+    TrayController,
 };
+use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 
 fn to_color(c: Rgb) -> Color {
     Color::from_rgb_u8(c.0, c.1, c.2)
@@ -175,7 +167,7 @@ fn is_fixed_palette_mode(mode_id: &str) -> bool {
 }
 
 /// Build exact logical-pixel SVG path for `AnimatedHaloSlider` (`fit: preserve`, 0..knob center).
-fn build_wave_commands(smoothness: i32, phase: f32, full_w: f32) -> String {
+pub(crate) fn build_wave_commands(smoothness: i32, phase: f32, full_w: f32) -> String {
     use std::fmt::Write;
     let ratio = (smoothness.clamp(0, 100) as f32) / 100.0;
     if ratio <= 0.0 {
@@ -205,7 +197,7 @@ fn build_wave_commands(smoothness: i32, phase: f32, full_w: f32) -> String {
     out
 }
 
-fn sync_ui_from_config(
+pub(crate) fn sync_ui_from_config(
     ui: &MainWindow,
     cfg: &AppConfig,
     modes_meta: &[(&'static str, &'static str)],
@@ -260,7 +252,7 @@ fn sync_ui_from_config(
     ui.set_step_zone_colors(zones_model(get_zone_colors(cfg, "step_ladder_zone_colors")));
 }
 
-fn check_latest_github_release() -> Result<(String, bool), String> {
+pub(crate) fn check_latest_github_release() -> Result<(String, bool), String> {
     let api_url = format!(
         "https://api.github.com/repos/{}/releases/latest",
         updater::DEFAULT_REPO
@@ -365,14 +357,14 @@ fn main() -> anyhow::Result<()> {
     }
 
     if args.iter().any(|a| a == "--probe-sensors") {
-        let mut meter = audio::AudioPeakMeter::new();
+        let mut meter = platform::audio::AudioPeakMeter::new();
         let peak = meter.read();
         meter.close();
-        let mut sys = sysmon::SysMonitor::default();
+        let mut sys = platform::sysmon::SysMonitor::default();
         let _ = sys.sample();
         std::thread::sleep(Duration::from_millis(180));
         let m = sys.sample();
-        let amb = ambilight::capture_4_slices(1.35);
+        let amb = platform::ambilight::capture_4_slices(1.35);
         println!(
             "Audio    : avail={} master={:.2} L={:.2} R={:.2}",
             peak.available, peak.master, peak.left, peak.right
@@ -549,7 +541,7 @@ fn main() -> anyhow::Result<()> {
         }
     });
 
-    let engine_thread = engine_loop::spawn_engine_thread(
+    let engine_thread = engine::runner::spawn_engine_thread(
         cfg.clone(),
         cmd_rx,
         key_rx,
@@ -627,8 +619,7 @@ fn main() -> anyhow::Result<()> {
     let sweep_state = Rc::new(RefCell::new(-1.0_f32));
     let last_mode_seen = Rc::new(RefCell::new(ui_cfg.borrow().active_mode.clone()));
     let last_wide_seen = Rc::new(RefCell::new(ui.get_is_wide()));
-    type ColorApplyFn = Box<dyn FnOnce(&mut AppConfig, Rgb) + Send + 'static>;
-    let (pick_tx, pick_rx) = mpsc::channel::<(Rgb, ColorApplyFn)>();
+    let (pick_tx, pick_rx) = mpsc::channel::<(Rgb, ui_wiring::ColorApplyFn)>();
     let preview_timer = Rc::new(Timer::default());
     {
         let ui_weak = ui.as_weak();
@@ -744,525 +735,18 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Wire UI callbacks
-    {
-        let tx = cmd_tx.clone();
-        let ui_weak = ui.as_weak();
-        ui.on_reconnect_clicked(move || {
-            if let Some(w) = ui_weak.upgrade() {
-                w.set_refresh_flash(true);
-                let w2 = w.as_weak();
-                Timer::single_shot(Duration::from_millis(320), move || {
-                    if let Some(u) = w2.upgrade() {
-                        u.set_refresh_flash(false);
-                    }
-                });
-            }
-            let _ = tx.send(AppCommand::Reconnect);
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        ui.on_check_update_clicked(move || {
-            if let Some(w) = ui_weak.upgrade() {
-                if w.get_update_label().as_str() == "Checking..." {
-                    return;
-                }
-                w.set_update_label("Checking...".into());
-            }
-            let weak_bg = ui_weak.clone();
-            std::thread::spawn(move || {
-                let res = check_latest_github_release();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = weak_bg.upgrade() {
-                        match res {
-                            Ok((tag, true)) => {
-                                w.set_update_ready(true);
-                                w.set_update_label(format!("Update {tag}").into());
-                            }
-                            Ok((_tag, false)) => {
-                                w.set_update_ready(false);
-                                w.set_update_label("Up to date".into());
-                            }
-                            Err(_) => {
-                                w.set_update_ready(false);
-                                w.set_update_label("Offline".into());
-                            }
-                        }
-                    }
-                });
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_profile_selected(move |prof| {
-            let mut cfg = c.borrow_mut();
-            let p = prof.as_str();
-            if p == "off" {
-                cfg.active_profile = "off".into();
-                cfg.active_mode = "off".into();
-                commit(cfg.clone(), false);
-            } else {
-                apply_profile(&mut cfg, p);
-                commit(cfg.clone(), false);
-            }
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_turn_on_clicked(move || {
-            let mut cfg = c.borrow_mut();
-            let last = cfg.last_active_profile.clone();
-            apply_profile(&mut cfg, &last);
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let c = Rc::clone(&ui_cfg);
-        let fav = Rc::clone(&fav_only);
-        let meta = Rc::clone(&meta_rc);
-        ui.on_fav_filter_toggled(move |checked| {
-            *fav.borrow_mut() = checked;
-            if let Some(w) = ui_weak.upgrade() {
-                sync_ui_from_config(&w, &c.borrow(), &meta, checked);
-            }
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_mode_selected(move |id| {
-            let mut cfg = c.borrow_mut();
-            cfg.active_mode = id.to_string();
-            cfg.last_active_mode = id.to_string();
-            if cfg.active_profile == "off" {
-                cfg.active_profile = cfg.last_active_profile.clone();
-            }
-            commit(cfg.clone(), true);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_mode_fav_toggled(move |id| {
-            let mut cfg = c.borrow_mut();
-            let s = id.to_string();
-            if let Some(pos) = cfg.favorite_modes.iter().position(|x| x == &s) {
-                cfg.favorite_modes.remove(pos);
-            } else {
-                cfg.favorite_modes.push(s);
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_brightness_changed(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.brightness = v.clamp(1, 4);
-            commit(cfg.clone(), true);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_speed_changed(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.speed = v.clamp(1, 4);
-            commit(cfg.clone(), true);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        let ui_weak = ui.as_weak();
-        let wp = Rc::clone(&wave_phase);
-        ui.on_smoothness_changed(move |v| {
-            let clamped = v.clamp(0, 100);
-            let mut cfg = c.borrow_mut();
-            cfg.smoothness = clamped;
-            commit(cfg.clone(), true);
-            let mut ph = wp.borrow_mut();
-            *ph = (*ph + 0.35) % std::f32::consts::TAU;
-            if let Some(w) = ui_weak.upgrade() {
-                let span_w = if w.get_is_wide() { 348.0 } else { 312.0 };
-                w.set_smoothness_wave_cmds(build_wave_commands(clamped, *ph, span_w).into());
-            }
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_fps_changed(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.fps = v.clamp(15, 60);
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_palette_changed(move |p| {
-            let mut cfg = c.borrow_mut();
-            cfg.palette = p.to_string();
-            commit(cfg.clone(), true);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_autostart_toggled(move |enabled| {
-            let exe = std::env::current_exe().unwrap_or_default();
-            let mut ops = WindowsAutostartOps;
-            let res = apply_autostart(&mut ops, enabled, &exe);
-            let mut cfg = c.borrow_mut();
-            cfg.start_with_windows = res.is_ok() && enabled;
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        let tray_c = Arc::clone(&tray);
-        ui.on_tray_toggled(move |enabled| {
-            tray_c.set_visible(enabled);
-            let mut cfg = c.borrow_mut();
-            cfg.show_tray_icon = enabled;
-            commit(cfg.clone(), false);
-        });
-    }
-
-    // Contextual option callbacks
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_static_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.static_sync_all = v;
-            if v {
-                let first = static_colors_rgb(&cfg)[0];
-                set_static_colors_rgb(&mut cfg, [first; 4]);
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_static_zone_clicked(move |idx| {
-            let z = (idx as usize).min(3);
-            let cur = static_colors_rgb(&c.borrow())[z];
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    let mut cols = static_colors_rgb(cfg);
-                    if cfg.static_sync_all {
-                        cols = [col; 4];
-                    } else {
-                        cols[z] = col;
-                    }
-                    set_static_colors_rgb(cfg, cols);
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_preset_clicked(move |name| {
-            let Some(colors) = find_preset(name.as_str()) else {
-                return;
-            };
-            let mut cfg = c.borrow_mut();
-            match cfg.active_mode.as_str() {
-                "audio_visualizer" => {
-                    set_zone_colors(&mut cfg, "audio_zone_colors", colors);
-                    set_accent_use_palette(&mut cfg, "audio_visualizer", false);
-                    set_extra_bool(&mut cfg, "audio_sync_all", false);
-                }
-                "step_ladder" => {
-                    set_zone_colors(&mut cfg, "step_ladder_zone_colors", colors);
-                    set_accent_use_palette(&mut cfg, "step_ladder", false);
-                    set_extra_bool(&mut cfg, "step_ladder_sync_all", false);
-                }
-                _ => {
-                    set_static_colors_rgb(&mut cfg, colors);
-                    cfg.static_sync_all = false;
-                }
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_wave_dir_changed(move |right| {
-            let mut cfg = c.borrow_mut();
-            cfg.wave_direction = if right { "right" } else { "left" }.into();
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_reactive_palette_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.reactive_use_palette = v;
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_reactive_glow_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.reactive_base_glow = v;
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_reactive_accent_clicked(move || {
-            let rc = c.borrow().reactive_color;
-            let tx = tx.clone();
-            pick_color_dialog_async((rc[0], rc[1], rc[2]), move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    cfg.reactive_color = [col.0, col.1, col.2];
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_pulse_style_changed(move |cylon| {
-            let mut cfg = c.borrow_mut();
-            set_extra_str(
-                &mut cfg,
-                "pulse_submode",
-                if cylon {
-                    "cylon_scanner"
-                } else {
-                    "pulse_center"
-                },
-            );
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_mode_palette_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            let mid = cfg.active_mode.clone();
-            set_accent_use_palette(&mut cfg, &mid, v);
-            // Match Python: turning Palette ON disables Sync for multi-color modes.
-            if v {
-                match mid.as_str() {
-                    "dual_clash" => set_extra_bool(&mut cfg, "dual_clash_sync_both", false),
-                    "audio_visualizer" => set_extra_bool(&mut cfg, "audio_sync_all", false),
-                    "step_ladder" => set_extra_bool(&mut cfg, "step_ladder_sync_all", false),
-                    _ => {}
-                }
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_mode_accent_clicked(move || {
-            let mid = c.borrow().active_mode.clone();
-            let cur = get_accent_color(&c.borrow(), &mid);
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    set_accent_color(cfg, &mid, col);
-                    if mid == "dual_clash" && extra_bool(cfg, "dual_clash_sync_both", false) {
-                        set_dual_right_color(cfg, col);
-                    }
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_dual_right_clicked(move || {
-            let cur = get_dual_right_color(&c.borrow());
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    set_dual_right_color(cfg, col);
-                    if extra_bool(cfg, "dual_clash_sync_both", false) {
-                        set_accent_color(cfg, "dual_clash", col);
-                    }
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_dual_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            set_extra_bool(&mut cfg, "dual_clash_sync_both", v);
-            if v {
-                set_accent_use_palette(&mut cfg, "dual_clash", false);
-                let left = get_accent_color(&cfg, "dual_clash");
-                set_dual_right_color(&mut cfg, left);
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_aurora_style_changed(move |rain| {
-            let mut cfg = c.borrow_mut();
-            set_extra_str(
-                &mut cfg,
-                "aurora_submode",
-                if rain { "raindrop" } else { "aurora" },
-            );
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_ambilight_boost_changed(move |v| {
-            let mut cfg = c.borrow_mut();
-            cfg.ambilight_boost = v.clamp(100, 180);
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_audio_style_changed(move |lr| {
-            let mut cfg = c.borrow_mut();
-            set_extra_str(
-                &mut cfg,
-                "audio_style",
-                if lr { "left_right" } else { "center_out" },
-            );
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_audio_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            set_extra_bool(&mut cfg, "audio_sync_all", v);
-            if v {
-                set_accent_use_palette(&mut cfg, "audio_visualizer", false);
-                let first = get_zone_colors(&cfg, "audio_zone_colors")[0];
-                set_zone_colors(&mut cfg, "audio_zone_colors", [first; 4]);
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_audio_zone_clicked(move |idx| {
-            let z = (idx as usize).min(3);
-            let cur = get_zone_colors(&c.borrow(), "audio_zone_colors")[z];
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    let mut cols = get_zone_colors(cfg, "audio_zone_colors");
-                    if extra_bool(cfg, "audio_sync_all", false) {
-                        cols = [col; 4];
-                    } else {
-                        cols[z] = col;
-                    }
-                    set_zone_colors(cfg, "audio_zone_colors", cols);
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let commit = commit_cfg.clone();
-        ui.on_step_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            set_extra_bool(&mut cfg, "step_ladder_sync_all", v);
-            if v {
-                set_accent_use_palette(&mut cfg, "step_ladder", false);
-                let first = get_zone_colors(&cfg, "step_ladder_zone_colors")[0];
-                set_zone_colors(&mut cfg, "step_ladder_zone_colors", [first; 4]);
-            }
-            commit(cfg.clone(), false);
-        });
-    }
-    {
-        let c = Rc::clone(&ui_cfg);
-        let tx = pick_tx.clone();
-        ui.on_step_zone_clicked(move |idx| {
-            let z = (idx as usize).min(3);
-            let cur = get_zone_colors(&c.borrow(), "step_ladder_zone_colors")[z];
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    let mut cols = get_zone_colors(cfg, "step_ladder_zone_colors");
-                    if extra_bool(cfg, "step_ladder_sync_all", false) {
-                        cols = [col; 4];
-                    } else {
-                        cols[z] = col;
-                    }
-                    set_zone_colors(cfg, "step_ladder_zone_colors", cols);
-                });
-                let _ = tx.send((picked, apply));
-            });
-        });
-    }
-
-    // Hide (pause preview timer, zero CPU) & Quit
-    let hide_window = {
-        let ui_weak = ui.as_weak();
-        let tx = cmd_tx.clone();
-        let active_flag = Arc::clone(&timer_active_slot);
-        move || {
-            if let Ok(mut g) = active_flag.lock() {
-                *g = false;
-            }
-            let _ = tx.send(AppCommand::SetGuiVisible(false));
-            if let Some(w) = ui_weak.upgrade() {
-                let _ = w.hide();
-            }
-        }
-    };
-    {
-        let hw = hide_window.clone();
-        ui.on_hide_clicked(hw);
-    }
-    {
-        let hw = hide_window.clone();
-        ui.window().on_close_requested(move || {
-            hw();
-            slint::CloseRequestResponse::KeepWindowShown
-        });
-    }
-    {
-        let tx = cmd_tx.clone();
-        ui.on_quit_clicked(move || {
-            let _ = tx.send(AppCommand::Quit);
-        });
-    }
+    ui_wiring::wire_ui_callbacks(
+        &ui,
+        Rc::clone(&ui_cfg),
+        Rc::clone(&fav_only),
+        Rc::clone(&meta_rc),
+        Rc::clone(&wave_phase),
+        cmd_tx.clone(),
+        pick_tx,
+        Arc::clone(&timer_active_slot),
+        Arc::clone(&tray),
+        commit_cfg,
+    );
 
     ui.show()?;
     slint::run_event_loop_until_quit()?;
@@ -1272,419 +756,4 @@ fn main() -> anyhow::Result<()> {
     let _ = cmd_tx.send(AppCommand::Quit);
     let _ = engine_thread.join();
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::diagnose::build_diagnose_report;
-    use crate::drivers::ite_4zone::{build_feature_report, build_off_report, REPORT_LENGTH};
-    use crate::drivers::lamparray_24zone::{
-        build_control_report, build_frame_packets, build_off_report as build_lamp_off,
-        DYNAMIC_LIGHTING_HINT, LAMP_ARRAY_PACKET_SIZE,
-    };
-    use crate::drivers::transport::{mock::MockTransport, HidDeviceInfo};
-    use crate::drivers::{ActiveDriverKind, DriverManager};
-
-    fn fake_4zone() -> HidDeviceInfo {
-        HidDeviceInfo {
-            vendor_id: 0x048D,
-            product_id: 0xC993,
-            usage_page: 0xFF89,
-            usage: 0x00CC,
-            interface_number: 0,
-            product_string: "ITE Device(8295)".to_string(),
-            path: "mock://4zone".to_string(),
-        }
-    }
-
-    fn fake_24zone() -> HidDeviceInfo {
-        HidDeviceInfo {
-            vendor_id: 0x048D,
-            product_id: 0xC693,
-            usage_page: 0x0059,
-            usage: 0x0001,
-            interface_number: 0,
-            product_string: "ITE Device(8295) LampArray".to_string(),
-            path: "mock://24zone".to_string(),
-        }
-    }
-
-    #[test]
-    fn ite_4zone_report_matches_python_bytes() {
-        let pkt = build_feature_report(
-            [(255, 0, 128), (0, 200, 0), (0, 0, 255), (100, 100, 100)],
-            2, // 50% scale
-            4,
-            false,
-        );
-        assert_eq!(pkt.len(), REPORT_LENGTH);
-        assert_eq!(&pkt[0..5], &[0xCC, 0x16, 0x01, 0x04, 0x02]);
-        assert_eq!(&pkt[5..17], &[128, 0, 64, 0, 100, 0, 0, 0, 128, 50, 50, 50]);
-        assert!(pkt[17..].iter().all(|&b| b == 0));
-
-        let off = build_off_report();
-        assert_eq!(&off[0..5], &[0xCC, 0x16, 0x00, 0x01, 0x00]);
-        assert!(off[5..].iter().all(|&b| b == 0));
-
-        // All-black frame must emit true Hardware Off
-        let black = build_feature_report([(0, 0, 0); 4], 4, 4, false);
-        assert_eq!(black, off);
-    }
-
-    #[test]
-    fn lamparray_24zone_reports_match_python_bytes() {
-        assert_eq!(build_control_report(false), [0x06, 0x00]);
-        assert_eq!(build_control_report(true), [0x06, 0x01]);
-
-        let solid = build_frame_packets(&[(0, 200, 255); 24], 4);
-        assert_eq!(solid.len(), 1);
-        assert_eq!(solid[0].len(), LAMP_ARRAY_PACKET_SIZE);
-        assert_eq!(solid[0][0], 0x05);
-        assert_eq!(solid[0][1], 0x01);
-        assert_eq!(&solid[0][2..6], &[0, 0, 23, 0]);
-        assert_eq!(&solid[0][6..10], &[0, 200, 255, 0x01]);
-
-        let mut grad = [(0u8, 0u8, 0u8); 24];
-        grad[0] = (255, 0, 0);
-        let multi = build_frame_packets(&grad, 4);
-        assert_eq!(multi.len(), 3);
-        assert_eq!(multi[0][0], 0x04);
-        assert_eq!(multi[0][1], 0x08);
-        assert_eq!(multi[0][2], 0x00);
-        assert_eq!(multi[1][2], 0x00);
-        assert_eq!(multi[2][2], 0x01); // commit flag on 3rd packet
-        assert_eq!(&multi[0][19..23], &[255, 0, 0, 0x01]);
-
-        let off = build_lamp_off();
-        assert_eq!(off[0], 0x05);
-        assert_eq!(&off[6..10], &[0, 0, 0, 0x01]);
-    }
-
-    #[test]
-    fn driver_manager_prioritizes_24zone_and_keeps_hint_when_blocked() {
-        let mock = MockTransport {
-            devices: vec![fake_4zone(), fake_24zone()],
-            fail_open: true,
-            ..Default::default()
-        };
-        let mut mgr = DriverManager::new(mock);
-        assert!(!mgr.connect());
-        assert_eq!(mgr.kind(), ActiveDriverKind::LampArray24Zone);
-        assert_eq!(mgr.last_error(), Some(DYNAMIC_LIGHTING_HINT));
-
-        let mock_ok = MockTransport {
-            devices: vec![fake_4zone(), fake_24zone()],
-            ..Default::default()
-        };
-        let mut mgr_ok = DriverManager::new(mock_ok);
-        assert!(mgr_ok.connect());
-        assert_eq!(mgr_ok.kind(), ActiveDriverKind::LampArray24Zone);
-        assert_eq!(mgr_ok.transport().sent_reports, vec![vec![0x06, 0x00]]);
-    }
-
-    #[test]
-    fn diagnose_report_marks_both_targets() {
-        let report = build_diagnose_report(&[fake_4zone(), fake_24zone()], "Lenovo LOQ 15IRX9");
-        assert!(report.contains("[MATCH 4-Zone]"));
-        assert!(report.contains("[MATCH 24-Zone LampArray]"));
-        assert!(report.contains("1 matching 24-Zone LampArray, 1 matching 4-Zone RGB target."));
-    }
-
-    #[test]
-    fn driver_manager_send_and_turn_off_both_kinds() {
-        let mut ite = DriverManager::new(MockTransport {
-            devices: vec![fake_4zone()],
-            ..Default::default()
-        });
-        assert!(ite.send_frame_4zone([(0, 200, 255); 4], 4, 4));
-        assert_eq!(ite.kind(), ActiveDriverKind::Ite4Zone);
-        assert!(ite.turn_off());
-        assert_eq!(ite.transport().sent_reports.len(), 2);
-        assert_eq!(ite.transport().sent_reports[1][2], 0x00);
-
-        let mut lamp = DriverManager::new(MockTransport {
-            devices: vec![fake_24zone()],
-            ..Default::default()
-        });
-        assert!(lamp.send_frame_4zone(
-            [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)],
-            4,
-            4
-        ));
-        // Unforced multi-packet write within 28 ms skips cleanly without disconnecting.
-        let mut multi = [(0, 0, 0); 24];
-        multi[0] = (255, 0, 0);
-        assert!(lamp.send_frame_24(&multi, 4, false));
-        assert!(lamp.is_connected());
-        assert_eq!(lamp.transport().sent_reports.len(), 4);
-        assert!(lamp.turn_off());
-        // 1 control (0x06) + 3 multi (0x04) + 1 range off (0x05)
-        assert_eq!(lamp.transport().sent_reports.len(), 5);
-        assert_eq!(lamp.transport().sent_reports[4][0], 0x05);
-
-        let mut failing = DriverManager::new(MockTransport {
-            devices: vec![fake_4zone()],
-            fail_first_report: true,
-            ..Default::default()
-        });
-        assert!(!failing.send_frame_4zone([(255, 0, 0); 4], 4, 4));
-        assert!(!failing.is_connected());
-    }
-
-    #[test]
-    fn all_19_core_modes_render_cleanly_across_palettes_and_speeds() {
-        use crate::modes::RgbMode;
-        let mut list = crate::modes::core_modes();
-        assert_eq!(list.len(), 19);
-        for mode in &mut list {
-            assert!(!mode.id().is_empty() && !mode.name().is_empty());
-            mode.on_activate();
-            for &palette in crate::palettes::PALETTE_NAMES {
-                for &speed in &[0.45, 0.90, 1.40, 2.00] {
-                    for &dt in &[0.0, 0.016, 0.05, 0.25] {
-                        let ctx = crate::modes::RenderContext::new(dt, speed, palette);
-                        let _ = mode.render(&ctx);
-                    }
-                }
-            }
-        }
-        // Exercise alternate sub-modes (raindrop & cylon scanner) + custom accent paths
-        let ctx = crate::modes::RenderContext::new(0.05, 1.4, "Cyberpunk");
-        let mut aurora = crate::modes::effects::AuroraRainMode::default();
-        aurora.raindrop = true;
-        aurora.on_activate();
-        for _ in 0..20 {
-            let _ = aurora.render(&ctx);
-        }
-        let mut cylon = crate::modes::effects::PulseScannerMode::default();
-        cylon.cylon = true;
-        cylon.use_palette = false;
-        cylon.accent_color = (0, 200, 255);
-        cylon.on_activate();
-        for _ in 0..20 {
-            let _ = cylon.render(&ctx);
-        }
-    }
-
-    #[test]
-    fn engine_sampling_diffing_and_smoothing_behave_correctly() {
-        let z4 = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (100, 100, 100)];
-        let z24 = crate::engine::upsample_4_to_24(&z4);
-        assert_eq!(crate::engine::downsample_24_to_4(&z24), z4);
-
-        let a = [(10, 20, 30)];
-        assert!(crate::engine::frames_exceed_threshold(&a, None, 2));
-        assert!(!crate::engine::frames_exceed_threshold(
-            &[(11, 20, 30)],
-            Some(&a),
-            2
-        ));
-        assert!(crate::engine::frames_exceed_threshold(
-            &[(0, 20, 30)],
-            Some(&[(1, 20, 30)]),
-            2
-        ));
-
-        let mut eng = crate::engine::RgbEngine::default();
-        let mut st = crate::modes::wave::StaticMode::default();
-        let (f1, send1) = eng.step(&mut st, 0.016);
-        assert!(send1);
-        assert_eq!(f1[0], (0, 240, 255));
-        let (_f2, send2) = eng.step(&mut st, 0.016);
-        assert!(!send2);
-        eng.reset_cache();
-        let (_f3, send3) = eng.step(&mut st, 0.016);
-        assert!(send3);
-    }
-
-    #[test]
-    fn all_24_modes_and_reactive_inputs_work() {
-        use crate::audio::AudioPeak;
-        use crate::modes::reactive::{
-            map_raw_key_to_loq_zone, AudioVisualizerMode, RippleTypeMode, ScreenAmbilightMode,
-            SystemMonitorMode, WpmHeatmapMode,
-        };
-        use crate::modes::{ModeOutput, RenderContext, RgbMode};
-        use crate::sysmon::SysMetrics;
-
-        assert_eq!(crate::modes::all_modes().len(), 24);
-        assert_eq!(map_raw_key_to_loq_zone(0x10, 0x2A, false), 0); // LShift
-        assert_eq!(map_raw_key_to_loq_zone(0x10, 0x36, false), 2); // RShift
-        assert_eq!(map_raw_key_to_loq_zone(0x0D, 0x1C, false), 2); // Main Enter
-        assert_eq!(map_raw_key_to_loq_zone(0x0D, 0x1C, true), 3); // Numpad Enter
-
-        let ctx = RenderContext::new(0.05, 1.4, "Cyberpunk");
-
-        let mut vis = AudioVisualizerMode::default();
-        vis.set_test_peak(AudioPeak {
-            master: 0.7,
-            left: 0.8,
-            right: 0.4,
-            available: true,
-        });
-        assert!(matches!(vis.render(&ctx), ModeOutput::Zones24(_)));
-
-        let mut sys = SystemMonitorMode::default();
-        sys.set_test_metrics(SysMetrics {
-            cpu_percent: 90.0,
-            ram_percent: 92.0,
-        });
-        assert!(matches!(sys.render(&ctx), ModeOutput::Zones4(_)));
-
-        let mut amb = ScreenAmbilightMode::default();
-        amb.set_test_slices([(10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120)]);
-        assert_eq!(
-            amb.render(&ctx),
-            ModeOutput::Zones4([(10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120)])
-        );
-
-        let mut rip = RippleTypeMode::default();
-        assert_eq!(rip.render(&ctx), ModeOutput::Zones24([(0, 0, 0); 24]));
-        rip.on_key_event(0x41, 0x1E, false, crate::palettes::CYBERPUNK);
-        assert_ne!(rip.render(&ctx), ModeOutput::Zones24([(0, 0, 0); 24]));
-
-        let mut wpm = WpmHeatmapMode::default();
-        for _ in 0..10 {
-            wpm.on_key_down(0x41);
-        }
-        wpm.on_key_down(0x10); // Shift ignored
-        assert!(matches!(wpm.render(&ctx), ModeOutput::Zones24(_)));
-    }
-
-    #[test]
-    fn config_preserves_unknown_python_fields_and_migrates_safely() {
-        let dir = std::env::temp_dir().join(format!("loq-cfg-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.json");
-
-        // Real-style Python v2.1.0 JSON with extra fields and legacy mode id
-        let input = r#"{
-            "config_version": 2,
-            "active_mode": "reactive_typing",
-            "brightness": 99,
-            "palette": "InvalidPalette",
-            "profiles": { "profile_1": { "mode": "smooth_wave" } },
-            "audio_sync_all": true
-        }"#;
-        std::fs::write(&path, input).unwrap();
-        let loaded = crate::config::AppConfig::load_from(&path);
-        assert_eq!(loaded.config_version, crate::config::CURRENT_CONFIG_VERSION);
-        assert_eq!(loaded.active_mode, "ripple_type");
-        assert_eq!(loaded.brightness, 4);
-        assert_eq!(loaded.palette, "Cyberpunk");
-        assert!(loaded.extra.contains_key("profiles"));
-        assert!(loaded.extra.contains_key("audio_sync_all"));
-        assert!(dir.join("config.json.bak").exists());
-
-        // Round-trip preserves Python fields verbatim
-        let saved = std::fs::read_to_string(&path).unwrap();
-        assert!(saved.contains("audio_sync_all"));
-        assert!(saved.contains("profile_1"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn ipc_autostart_power_and_raw_input_guards() {
-        use crate::autostart::{apply_autostart, AutostartOps};
-        use crate::ipc::parse_ipc_command;
-        use crate::power::{
-            is_resume_event, is_sleep_gap, PBT_APMRESUMEAUTOMATIC, WM_POWERBROADCAST,
-        };
-        use crate::raw_input::is_internal_keyboard_path;
-
-        assert_eq!(
-            parse_ipc_command("mode:smooth_wave"),
-            Some(("MODE".into(), "smooth_wave".into()))
-        );
-        assert_eq!(parse_ipc_command("show"), Some(("SHOW".into(), "".into())));
-        assert_eq!(parse_ipc_command("mode:../../evil"), None);
-        assert_eq!(parse_ipc_command("exec:calc"), None);
-
-        assert!(is_resume_event(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC));
-        assert!(is_sleep_gap(std::time::Duration::from_millis(1200)));
-        assert!(!is_sleep_gap(std::time::Duration::from_millis(50)));
-
-        assert!(is_internal_keyboard_path(r"\\?\ACPI#MSFT0001#4&123#{guid}"));
-        assert!(is_internal_keyboard_path(
-            r"\\?\HID#VID_048D&PID_C993#{guid}"
-        ));
-        assert!(!is_internal_keyboard_path(
-            r"\\?\HID#VID_1A2C&PID_0001#{guid}"
-        ));
-        assert!(!is_internal_keyboard_path(""));
-
-        struct MockAuto {
-            fail_task: bool,
-            task: bool,
-            reg: bool,
-        }
-        impl AutostartOps for MockAuto {
-            fn set_task(&mut self, en: bool, _e: &str, _a: &str) -> Result<(), String> {
-                if en && self.fail_task {
-                    return Err("denied".into());
-                }
-                self.task = en;
-                Ok(())
-            }
-            fn set_registry(&mut self, en: bool, _c: &str) -> Result<(), String> {
-                self.reg = en;
-                Ok(())
-            }
-            fn is_task_enabled(&self) -> bool {
-                self.task
-            }
-            fn is_registry_enabled(&self) -> bool {
-                self.reg
-            }
-        }
-        let exe = std::path::Path::new(r"C:\App\LOQ-RGB-Controller.exe");
-        let mut ops = MockAuto {
-            fail_task: false,
-            task: false,
-            reg: true,
-        };
-        assert_eq!(
-            apply_autostart(&mut ops, true, exe).unwrap(),
-            "task_scheduler"
-        );
-        assert!(ops.task && !ops.reg); // legacy Run entry cleaned up
-        let mut fb = MockAuto {
-            fail_task: true,
-            task: false,
-            reg: false,
-        };
-        assert_eq!(
-            apply_autostart(&mut fb, true, exe).unwrap(),
-            "registry_fallback"
-        );
-        assert!(!fb.task && fb.reg);
-        assert_eq!(apply_autostart(&mut fb, false, exe).unwrap(), "disabled");
-        assert!(!fb.task && !fb.reg);
-    }
-
-    #[test]
-    fn updater_semver_sums_and_security_checks() {
-        use crate::updater::{
-            constant_time_eq, is_newer_version, is_trusted_download_url, parse_sha256sums,
-            sha256_hex, verify_signature_soft_fail, SignatureStatus,
-        };
-        assert!(is_newer_version("v2.1.0", "v2.3.0"));
-        assert!(is_newer_version("v2.3.0-dev", "v2.3.0"));
-        assert!(!is_newer_version("v2.3.0", "v2.1.0"));
-        assert!(is_trusted_download_url(
-            "https://github.com/org/repo/releases/x"
-        ));
-        assert!(!is_trusted_download_url("https://evil.example/Setup.exe"));
-
-        let digest = sha256_hex(b"loq-installer");
-        let sums = format!("{digest}  LOQ-RGB-Controller-v2.3.0-Setup.exe\n");
-        let got = parse_sha256sums(&sums, "LOQ-RGB-Controller-v2.3.0-Setup.exe").unwrap();
-        assert!(constant_time_eq(&got, &digest));
-        assert!(!constant_time_eq(&got, &"0".repeat(64)));
-        assert_eq!(
-            verify_signature_soft_fail(b"x", None),
-            SignatureStatus::NotConfigured
-        );
-    }
 }

@@ -6,11 +6,11 @@ use std::f32::consts::{PI, TAU};
 use std::time::Instant;
 
 use super::{clamp_rgb, lerp_rgb, ModeOutput, RenderContext, RgbMode, VIRTUAL_ZONE_COUNT};
-use crate::ambilight::capture_4_slices;
-use crate::audio::{AudioPeak, AudioPeakMeter};
 use crate::drivers::base::Rgb;
-use crate::palettes::sample_palette;
-use crate::sysmon::{SysMetrics, SysMonitor};
+use crate::engine::palettes::sample_palette;
+use crate::platform::ambilight::capture_4_slices;
+use crate::platform::audio::{AudioPeak, AudioPeakMeter};
+use crate::platform::sysmon::{SysMetrics, SysMonitor};
 
 // --- 1. Music Visualizer (WASAPI read-only peak meter, zero mic access) ---
 pub struct AudioVisualizerMode {

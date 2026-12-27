@@ -34,9 +34,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::app_state::{AppCommand, PROFILE_IDS};
 use crate::drivers::base::Rgb;
-use crate::ipc::{parse_ipc_command, PIPE_NAME};
-use crate::power::is_resume_event;
-use crate::raw_input::{is_internal_keyboard_path, lookup_device_name, InternalKeyEvent};
+use crate::platform::ipc::{parse_ipc_command, PIPE_NAME};
+use crate::platform::power::is_resume_event;
+use crate::platform::raw_input::{is_internal_keyboard_path, lookup_device_name, InternalKeyEvent};
 
 const WM_TRAY_ICON: u32 = WM_APP + 42;
 const CMD_OPEN: usize = 1001;

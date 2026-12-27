@@ -11,11 +11,11 @@ use crate::app_state::{
 use crate::config::{default_config_path, AppConfig};
 use crate::drivers::transport::HidApiTransport;
 use crate::drivers::DriverManager;
+use crate::engine::palettes::get_palette;
 use crate::engine::RgbEngine;
 use crate::modes::{all_modes, RgbMode};
-use crate::palettes::get_palette;
-use crate::power::is_sleep_gap;
-use crate::raw_input::InternalKeyEvent;
+use crate::platform::power::is_sleep_gap;
+use crate::platform::raw_input::InternalKeyEvent;
 
 struct EngineState {
     cfg: AppConfig,
@@ -235,11 +235,13 @@ pub fn spawn_engine_thread(
     on_config_sync: Arc<dyn Fn(AppConfig) + Send + Sync>,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
-        let mut engine = RgbEngine::default();
-        engine.brightness_level = initial_cfg.brightness;
-        engine.speed_level = initial_cfg.speed;
-        engine.smoothness_percent = initial_cfg.smoothness;
-        engine.palette_name = initial_cfg.palette.clone();
+        let mut engine = RgbEngine {
+            brightness_level: initial_cfg.brightness,
+            speed_level: initial_cfg.speed,
+            smoothness_percent: initial_cfg.smoothness,
+            palette_name: initial_cfg.palette.clone(),
+            ..Default::default()
+        };
         let mut modes = all_modes();
         modes.sort_by_key(|m| mode_sort_order(m.id()));
         let settings = extract_mode_settings(&initial_cfg);
