@@ -120,17 +120,58 @@ pub fn verify_signature_soft_fail(_payload: &[u8], signature: Option<&str>) -> S
     }
 }
 
+fn build_secure_agent(timeout: Duration) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .max_redirects(0)
+        .timeout_global(Some(timeout))
+        .build()
+        .into()
+}
+
+/// Check the latest GitHub Release tag with strict size cap (`64 KB`) and zero redirects.
+pub fn check_latest_github_release(current_version: &str) -> Result<(String, bool), String> {
+    let api_url = format!("https://api.github.com/repos/{DEFAULT_REPO}/releases/latest");
+    let agent = build_secure_agent(Duration::from_secs(6));
+    let resp = agent
+        .get(&api_url)
+        .header(
+            "User-Agent",
+            concat!("LOQ-RGB-Controller/", env!("CARGO_PKG_VERSION")),
+        )
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("Offline: {e}"))?;
+    let mut buf = Vec::new();
+    resp.into_body()
+        .into_reader()
+        .take((MAX_CHECKSUMS_BYTES + 1) as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Read error: {e}"))?;
+    if buf.len() > MAX_CHECKSUMS_BYTES {
+        return Err("Response too large".to_string());
+    }
+    let json: serde_json::Value =
+        serde_json::from_slice(&buf).map_err(|e| format!("Bad response: {e}"))?;
+    let tag = json
+        .get("tag_name")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "Missing tag_name".to_string())?;
+    let newer = is_newer_version(current_version, tag);
+    Ok((tag.to_string(), newer))
+}
+
 /// Fetch bytes from a trusted GitHub HTTPS URL, checking every redirect hop & enforcing `max_bytes`.
 pub fn fetch_trusted_bytes(
     url: &str,
     max_bytes: usize,
     timeout: Duration,
 ) -> anyhow::Result<Vec<u8>> {
-    let config = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .timeout_global(Some(timeout))
-        .build();
-    let agent: ureq::Agent = config.into();
+    let agent = build_secure_agent(timeout);
     let mut current = url.to_string();
 
     for _ in 0..=MAX_REDIRECTS {

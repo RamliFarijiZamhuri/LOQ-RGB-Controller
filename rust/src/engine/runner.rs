@@ -158,11 +158,7 @@ impl EngineState {
                     .copied()
                     .filter(|id| next.favorite_modes.iter().any(|f| f == id))
                     .collect();
-                let cycle_ids = if fav_ids.len() >= 2 {
-                    fav_ids
-                } else {
-                    all_ids
-                };
+                let cycle_ids = if fav_ids.len() >= 2 { fav_ids } else { all_ids };
                 if let Some(&first_id) = cycle_ids.first() {
                     if self.is_off {
                         switch_mode_with_settings(&mut next, first_id);
@@ -378,7 +374,9 @@ pub fn spawn_engine_thread(
                     && !st.manager.send_frame_24(
                         &frame_24,
                         st.engine.brightness_level,
-                        !is_animated || st.need_static_send || frame_24.iter().all(|&c| c == (0, 0, 0)),
+                        !is_animated
+                            || st.need_static_send
+                            || frame_24.iter().all(|&c| c == (0, 0, 0)),
                     )
                 {
                     tracing::warn!("HID write failed; will reconnect");

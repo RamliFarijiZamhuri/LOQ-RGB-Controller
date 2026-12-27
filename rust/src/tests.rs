@@ -130,11 +130,7 @@ fn driver_manager_send_and_turn_off_both_kinds() {
         devices: vec![fake_24zone()],
         ..Default::default()
     });
-    assert!(lamp.send_frame_4zone(
-        [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)],
-        4,
-        4
-    ));
+    assert!(lamp.send_frame_4zone([(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)], 4, 4));
     // Unforced multi-packet write within 28 ms skips cleanly without disconnecting.
     let mut multi = [(0, 0, 0); 24];
     multi[0] = (255, 0, 0);

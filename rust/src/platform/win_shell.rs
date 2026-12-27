@@ -319,7 +319,8 @@ pub fn spawn_raw_input_power_thread(
             dwFlags: RIDEV_INPUTSINK,
             hwndTarget: hwnd,
         }];
-        if let Err(err) = RegisterRawInputDevices(&rid, std::mem::size_of::<RAWINPUTDEVICE>() as u32)
+        if let Err(err) =
+            RegisterRawInputDevices(&rid, std::mem::size_of::<RAWINPUTDEVICE>() as u32)
         {
             tracing::error!("RegisterRawInputDevices failed: {err}");
             return;

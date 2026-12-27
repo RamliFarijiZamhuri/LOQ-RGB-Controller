@@ -239,11 +239,7 @@ impl<T: HidTransport> DriverManager<T> {
         let pkts = lamparray_24zone::build_frame_packets(zones, brightness);
         // Match Python MCU pacing: 3-packet Multi >= 28 ms (~35 FPS), 1-packet Range >= 14 ms.
         let min_gap = Duration::from_millis(if pkts.len() >= 3 { 28 } else { 14 });
-        if !force
-            && self
-                .last_write_time
-                .is_some_and(|t| t.elapsed() < min_gap)
-        {
+        if !force && self.last_write_time.is_some_and(|t| t.elapsed() < min_gap) {
             return true;
         }
         let slices: Vec<&[u8]> = pkts.iter().map(|p| p.as_slice()).collect();

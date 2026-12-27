@@ -257,36 +257,6 @@ pub(crate) fn sync_ui_from_config(
     ui.set_step_zone_colors(zones_model(get_zone_colors(cfg, "step_ladder_zone_colors")));
 }
 
-pub(crate) fn check_latest_github_release() -> Result<(String, bool), String> {
-    let api_url = format!(
-        "https://api.github.com/repos/{}/releases/latest",
-        updater::DEFAULT_REPO
-    );
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(6)))
-        .build()
-        .into();
-    let resp = agent
-        .get(&api_url)
-        .header(
-            "User-Agent",
-            concat!("LOQ-RGB-Controller/", env!("CARGO_PKG_VERSION")),
-        )
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| format!("Offline: {e}"))?;
-    let json: serde_json::Value = resp
-        .into_body()
-        .read_json()
-        .map_err(|e| format!("Bad response: {e}"))?;
-    let tag = json
-        .get("tag_name")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "Missing tag_name".to_string())?;
-    let newer = updater::is_newer_version(APP_VERSION, tag);
-    Ok((tag.to_string(), newer))
-}
-
 fn main() -> anyhow::Result<()> {
     let _log_guard = log::init_logging();
     let args: Vec<String> = std::env::args().collect();

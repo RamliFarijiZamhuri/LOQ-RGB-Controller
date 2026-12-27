@@ -37,7 +37,17 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Name: "autostart"; Description: "Start silently in background with &Windows (--minimized)"; GroupDescription: "Startup:"
 
 [Files]
+#ifdef SourceExe
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "LOQ-RGB-Controller.exe"; Flags: ignoreversion
+#else
 Source: "..\dist\LOQ-RGB-Controller\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+
+#ifdef SourceExe
+[InstallDelete]
+; Remove leftover Python --onedir runtime files when upgrading v2.1.0 -> v2.3.0+ Rust.
+Type: filesandordirs; Name: "{app}\_internal"
+#endif
 
 [Icons]
 Name: "{userprograms}\LOQ RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"

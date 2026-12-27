@@ -12,13 +12,14 @@ use crate::app_state::{
     apply_profile, extra_bool, find_preset, get_accent_color, get_dual_right_color,
     get_zone_colors, set_accent_color, set_accent_use_palette, set_dual_right_color,
     set_extra_bool, set_extra_str, set_static_colors_rgb, set_zone_colors, static_colors_rgb,
-    switch_mode_with_settings, AppCommand,
+    switch_mode_with_settings, AppCommand, APP_VERSION,
 };
 use crate::config::AppConfig;
 use crate::drivers::base::Rgb;
 use crate::platform::autostart::{apply_autostart, WindowsAutostartOps};
 use crate::platform::win_shell::{pick_color_dialog_async, TrayController};
-use crate::{build_wave_commands, check_latest_github_release, sync_ui_from_config, MainWindow};
+use crate::updater::check_latest_github_release;
+use crate::{build_wave_commands, sync_ui_from_config, MainWindow};
 
 pub type ColorApplyFn = Box<dyn FnOnce(&mut AppConfig, Rgb) + Send + 'static>;
 
@@ -65,7 +66,7 @@ pub fn wire_ui_callbacks<F>(
             }
             let weak_bg = ui_weak.clone();
             std::thread::spawn(move || {
-                let res = check_latest_github_release();
+                let res = check_latest_github_release(APP_VERSION);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak_bg.upgrade() {
                         match res {
@@ -552,5 +553,4 @@ pub fn wire_ui_callbacks<F>(
             let _ = tx.send(AppCommand::Quit);
         });
     }
-
 }
