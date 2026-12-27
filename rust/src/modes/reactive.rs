@@ -328,7 +328,6 @@ impl RgbMode for ScreenAmbilightMode {
 // --- 4. Ripple Type (internal keyboard events injected from Raw Input in Fase 4) ---
 const ZONE_CENTERS: [f32; 4] = [2.5, 8.5, 14.5, 20.5];
 
-#[allow(dead_code)]
 pub fn map_raw_key_to_loq_zone(vk: u16, make_code: u16, is_e0: bool) -> usize {
     match vk {
         0x10 => {
@@ -440,7 +439,6 @@ impl Default for RippleTypeMode {
 }
 
 impl RippleTypeMode {
-    #[allow(dead_code)]
     pub fn on_key_event(&mut self, vk: u16, make_code: u16, is_e0: bool, palette: &[Rgb]) {
         let zone = map_raw_key_to_loq_zone(vk, make_code, is_e0);
         let color = if self.use_palette {
@@ -581,7 +579,6 @@ impl Default for WpmHeatmapMode {
 }
 
 impl WpmHeatmapMode {
-    #[allow(dead_code)]
     pub fn on_key_down(&mut self, vk: u16) {
         // Ignore modifier & lock keys just like Python `IGNORED_MODIFIER_VKS`.
         if matches!(
