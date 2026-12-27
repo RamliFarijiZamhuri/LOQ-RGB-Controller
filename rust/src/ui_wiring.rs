@@ -1,10 +1,10 @@
 //! Slint GUI callback wiring (profiles, modes, sliders, contextual pickers, toggles, window controls).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Timer};
 
@@ -25,8 +25,65 @@ use crate::{build_wave_commands, sync_ui_from_config, MainWindow};
 
 pub type ColorApplyFn = Box<dyn FnOnce(&mut AppConfig, Rgb) + Send + 'static>;
 
+const UPDATE_RECHECK_COOLDOWN: Duration = Duration::from_secs(7200);
+
 thread_local! {
     static PENDING_UPDATE: RefCell<Option<UpdateInfo>> = const { RefCell::new(None) };
+    static LAST_UPDATE_OK: Cell<Option<Instant>> = const { Cell::new(None) };
+    static UPDATE_CHECKING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Trigger a background GitHub release check (silent when `manual == false`, 2h cooldown after success).
+pub(crate) fn maybe_check_updates(ui_weak: slint::Weak<MainWindow>, manual: bool) {
+    if UPDATE_CHECKING.with(Cell::get) || PENDING_UPDATE.with(|slot| slot.borrow().is_some()) {
+        return;
+    }
+    if !manual
+        && LAST_UPDATE_OK.with(|slot| {
+            slot.get()
+                .is_some_and(|t| t.elapsed() < UPDATE_RECHECK_COOLDOWN)
+        })
+    {
+        return;
+    }
+    if manual {
+        if let Some(u) = ui_weak.upgrade() {
+            u.set_update_label("Checking...".into());
+        }
+    }
+    UPDATE_CHECKING.with(|slot| slot.set(true));
+    std::thread::spawn(move || {
+        let res = check_latest_github_release(APP_VERSION);
+        let _ = slint::invoke_from_event_loop(move || {
+            UPDATE_CHECKING.with(|slot| slot.set(false));
+            let Some(u) = ui_weak.upgrade() else { return };
+            match res {
+                Ok((tag, Some(info))) => {
+                    LAST_UPDATE_OK.with(|slot| slot.set(Some(Instant::now())));
+                    PENDING_UPDATE.with(|slot| *slot.borrow_mut() = Some(info));
+                    u.set_update_ready(true);
+                    u.set_update_label(format!("Update {tag}").into());
+                }
+                Ok((_tag, None)) => {
+                    LAST_UPDATE_OK.with(|slot| slot.set(Some(Instant::now())));
+                    PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
+                    u.set_update_ready(false);
+                    if manual {
+                        u.set_update_label("Up to date".into());
+                    }
+                }
+                Err(err) => {
+                    // Leave LAST_UPDATE_OK unset so the next restore retries when back online.
+                    tracing::warn!("Update check failed: {err}");
+                    PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
+                    u.set_update_ready(false);
+                    if manual {
+                        u.set_update_label("Offline".into());
+                    }
+                }
+            }
+        });
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -98,33 +155,7 @@ pub fn wire_ui_callbacks<F>(
                     return;
                 }
             }
-            w.set_update_label("Checking...".into());
-            let weak_bg = ui_weak.clone();
-            std::thread::spawn(move || {
-                let res = check_latest_github_release(APP_VERSION);
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(u) = weak_bg.upgrade() {
-                        match res {
-                            Ok((tag, Some(info))) => {
-                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = Some(info));
-                                u.set_update_ready(true);
-                                u.set_update_label(format!("Update {tag}").into());
-                            }
-                            Ok((_tag, None)) => {
-                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
-                                u.set_update_ready(false);
-                                u.set_update_label("Up to date".into());
-                            }
-                            Err(err) => {
-                                tracing::warn!("Update check failed: {err}");
-                                PENDING_UPDATE.with(|slot| *slot.borrow_mut() = None);
-                                u.set_update_ready(false);
-                                u.set_update_label("Offline".into());
-                            }
-                        }
-                    }
-                });
-            });
+            maybe_check_updates(ui_weak.clone(), true);
         });
     }
     {

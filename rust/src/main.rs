@@ -477,6 +477,7 @@ fn main() -> anyhow::Result<()> {
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak.upgrade() {
                         let _ = w.show();
+                        ui_wiring::maybe_check_updates(w.as_weak(), false);
                     }
                 });
             }
@@ -734,6 +735,7 @@ fn main() -> anyhow::Result<()> {
     );
 
     ui.show()?;
+    ui_wiring::maybe_check_updates(ui.as_weak(), false);
     slint::run_event_loop_until_quit()?;
 
     drop(preview_timer);
