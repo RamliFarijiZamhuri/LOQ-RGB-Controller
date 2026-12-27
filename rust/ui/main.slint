@@ -1391,6 +1391,7 @@ export component MainWindow inherits Window {
 
     in property <string> app-version: "v2.3.0-dev";
     in property <string> device-label: "Connecting...";
+    in property <string> device-error: "";
     in property <string> device-subtitle: "4-Zone Controller";
     in property <bool> device-connected: false;
     in property <string> update-label: "Check Update";
@@ -1634,6 +1635,10 @@ export component MainWindow inherits Window {
                             font-weight: 500;
                             vertical-alignment: center;
                         }
+                    }
+
+                    st-ta := TouchArea {
+                        mouse-cursor: (!device-connected && device-error != "") ? help : default;
                     }
                 }
 
@@ -2338,6 +2343,28 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // Hover tooltip for disconnected / Dynamic Lighting hint (matches Python header tooltip)
+    if st-ta.has-hover && !device-connected && device-error != "": Rectangle {
+        width: Math.min(360px, tip-text.preferred-width + 24px);
+        height: tip-text.preferred-height + 16px;
+        x: Math.max(16px, parent.width - self.width - 20px);
+        y: 52px;
+        border-radius: 8px;
+        background: #18191D;
+        border-width: 1px;
+        border-color: #E5A93C66;
+
+        tip-text := Text {
+            x: 12px;
+            y: 8px;
+            width: parent.width - 24px;
+            text: device-error;
+            color: #EEF0F4;
+            font-size: 11px;
+            wrap: word-wrap;
         }
     }
 }

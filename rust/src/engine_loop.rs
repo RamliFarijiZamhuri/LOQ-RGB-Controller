@@ -37,13 +37,18 @@ impl EngineState {
     }
 
     fn update_device_status(&self) {
-        let (label, conn) = if self.manager.is_connected() {
-            (self.manager.kind().label().to_string(), true)
+        let (label, conn, err) = if self.manager.is_connected() {
+            (self.manager.kind().label().to_string(), true, String::new())
         } else {
-            ("No device".to_string(), false)
+            (
+                "No device".to_string(),
+                false,
+                self.manager.last_error().unwrap_or_default().to_string(),
+            )
         };
         if let Ok(mut guard) = self.shared.lock() {
             guard.device_label = label;
+            guard.device_error = err;
             guard.connected = conn;
         }
     }

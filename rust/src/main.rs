@@ -695,6 +695,9 @@ fn main() -> anyhow::Result<()> {
                 if w.get_device_connected() != st.connected {
                     w.set_device_connected(st.connected);
                 }
+                if w.get_device_error().as_str() != st.device_error {
+                    w.set_device_error(st.device_error.clone().into());
+                }
                 let next_vec: Vec<Color> = st.preview_24.iter().copied().map(to_color).collect();
                 let changed = next_vec
                     .iter()

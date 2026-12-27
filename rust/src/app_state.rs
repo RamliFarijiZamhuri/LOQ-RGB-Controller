@@ -128,6 +128,7 @@ pub enum AppCommand {
 #[derive(Debug, Clone)]
 pub struct SharedStatus {
     pub device_label: String,
+    pub device_error: String,
     pub connected: bool,
     pub active_mode: String,
     pub active_profile: String,
@@ -140,6 +141,7 @@ impl Default for SharedStatus {
     fn default() -> Self {
         Self {
             device_label: "Connecting...".to_string(),
+            device_error: String::new(),
             connected: false,
             active_mode: "smooth_wave".to_string(),
             active_profile: "profile_1".to_string(),
