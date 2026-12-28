@@ -15,7 +15,7 @@ export component ModeCard inherits Rectangle {
     border-radius: 8px;
     clip: true;
     border-width: 1px;
-    border-color: item.active ? #EEF0F429 : (ta.has-hover ? #EEF0F41F : #EEF0F414);
+    border-color: fx-on ? live-accent : (item.active ? #EEF0F429 : (ta.has-hover ? #EEF0F41F : #EEF0F414));
     background: item.active
         ? (ta.pressed ? #26282F : #30343E)
         : (ta.pressed ? #212329 : (ta.has-hover ? #2E3139 : #26282F));
@@ -84,6 +84,61 @@ export component ModeCard inherits Rectangle {
                 fx-on = false;
                 fx-t = 0.0;
             }
+        }
+    }
+
+    // Shared click-only soft glow (outer rim bloom + radial burst from click point, 0% idle CPU)
+    if fx-on: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 8px;
+
+        // Soft radial bloom expanding from where the card was clicked
+        Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: 56px + fx-ease * max(parent.width, parent.height) * 0.95;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, live-accent 0%, transparent 70%);
+            opacity: 0.28 * fx-fade;
+        }
+
+        // Layered inner rim glow (lightweight software-rendered bloom)
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            border-radius: 8px;
+            border-width: 6px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.14 * fx-fade;
+        }
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            border-radius: 8px;
+            border-width: 3px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.28 * fx-fade;
+        }
+        Rectangle {
+            x: 0.5px;
+            y: 0.5px;
+            width: parent.width - 1px;
+            height: parent.height - 1px;
+            border-radius: 7.5px;
+            border-width: 1.5px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.72 * fx-fade;
         }
     }
 
