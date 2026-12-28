@@ -75,6 +75,30 @@ impl<T: HidTransport> DriverManager<T> {
     }
 
     pub fn connect(&mut self) -> bool {
+        self.connect_inner(false, lamparray_24zone::promote_windows_lighting)
+    }
+
+    pub fn connect_force(&mut self) -> bool {
+        self.connect_inner(true, lamparray_24zone::promote_windows_lighting)
+    }
+
+    pub(crate) fn connect_inner(&mut self, force: bool, promote: impl FnOnce() -> bool) -> bool {
+        if self.try_connect_once() {
+            return true;
+        }
+        if !force || self.last_error.as_deref() != Some(lamparray_24zone::DYNAMIC_LIGHTING_HINT) {
+            return false;
+        }
+        // If Legion Lighting Controller sits at slot #1, promote WindowsLighting once and retry.
+        if promote() {
+            tracing::info!("Promoted WindowsLighting to priority #1; retrying LampArray connect.");
+            std::thread::sleep(Duration::from_millis(100));
+            return self.try_connect_once();
+        }
+        false
+    }
+
+    fn try_connect_once(&mut self) -> bool {
         self.disconnect();
         let devices = match self.transport.enumerate(VENDOR_ID) {
             Ok(d) => d,

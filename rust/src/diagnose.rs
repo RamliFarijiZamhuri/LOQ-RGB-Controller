@@ -77,8 +77,18 @@ pub fn run_diagnose<T: HidTransport>(transport: &mut T) -> anyhow::Result<PathBu
     if let Some(parent) = out_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::write(&out_path, &report);
+    let saved = std::fs::write(&out_path, &report).is_ok();
     print!("{report}");
-    println!("Saved report to: {}", out_path.display());
+    if saved {
+        println!("\nSaved report to: {}", out_path.display());
+        println!(
+            r"Open %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt, copy its contents, and paste it into your GitHub Issue."
+        );
+    } else {
+        println!(
+            "\nCould not save report to {}. Please copy the output above and paste it into your GitHub Issue.",
+            out_path.display()
+        );
+    }
     Ok(out_path)
 }

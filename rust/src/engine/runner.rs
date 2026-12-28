@@ -124,7 +124,7 @@ impl EngineState {
             AppCommand::ApplyConfig(new_cfg) => self.apply_new_cfg(*new_cfg),
             AppCommand::SetGuiVisible(v) => self.gui_visible = v,
             AppCommand::Reconnect => {
-                let _ = self.manager.connect();
+                let _ = self.manager.connect_force();
                 self.update_device_status();
                 self.engine.reset_cache();
                 self.need_static_send = true;
@@ -264,7 +264,7 @@ pub fn spawn_engine_thread(
             on_config_sync,
         };
 
-        let _ = st.manager.connect();
+        let _ = st.manager.connect_force();
         st.update_device_status();
         if !st.is_off {
             if let Some(idx) = st.active_idx {
@@ -321,7 +321,7 @@ pub fn spawn_engine_thread(
             }
             if resumed {
                 tracing::info!("Sleep/wake detected; reconnecting HID device");
-                let _ = st.manager.connect();
+                let _ = st.manager.connect_force();
                 st.update_device_status();
                 st.engine.reset_cache();
                 st.need_static_send = true;

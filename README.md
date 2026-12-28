@@ -45,7 +45,7 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 > This app talks directly to the Lenovo ITE USB HID controller (`0x048D`). Running two RGB controllers at the same time causes flickering because both write to the same HID interface.
 > - **Lenovo Vantage / Legion Space:** Turn off the built-in RGB profile or background permissions — on **LOQ Gen 10/11**, **completely quit Legion Space** from the system tray / Task Manager (closing its window alone can still hold the keyboard handle). Alternatively, switch to **Lenovo Legion Toolkit** with *Disable Lenovo Vantage*. If you open Vantage/Legion Space, toggle this app to **Off** first with `Ctrl + Alt + Space`.
 > - **Third-party RGB tools:** Do not run simultaneously with the RGB module of **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, or other ITE HID utilities.
-> - **Windows Dynamic Lighting:** Turn off `Settings → Personalization → Dynamic Lighting` (**Off**). Required for 24-Zone models because Windows locks the `0x0059` handle while enabled.
+> - **Windows Dynamic Lighting:** On 24-Zone (`0x0059`) models, **Legion Space** can place `Legion Lighting Controller` above `Dynamic Lighting Background Controller` under `Settings → Personalization → Dynamic Lighting → Background light control`. Keeping `Dynamic Lighting Background Controller` at **#1** still works even with Dynamic Lighting **On** (the app also auto-promotes it on startup / **Reconnect**). Turning Dynamic Lighting **Off** remains the safest fallback if colors flicker or revert to Windows effects while idle.
 > - **`Fn + Space` shortcut:** Avoid pressing `Fn + Space` (Lenovo EC shortcut) while this app is running; use `Ctrl + Alt + Space` instead.
 
 ---
@@ -81,7 +81,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 | **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Directly Tested** | **Primary reference unit** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). Both Python `v2.0.0` and Rust `v2.3.0-dev` verified on hardware (all 24 modes, Raw Input isolation, global hotkeys, and brightness scaling). |
 | **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (not *White Backlight*) with ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, `0xCC 0x16` protocol). PID is detected automatically. |
 | **Other Lenovo LOQ Gen 9** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (some `15IAX9` SKUs ship with *White Backlight*; check your SKU/PSREF). |
-| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Python-Confirmed)*** | Uses `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **User-confirmed working on Python `v2.0.0` (`15IRX10`); Rust `v2.3.0-dev` matches protocol bytes, `28/14 ms` MCU pacing, and D3-wake retry verbatim (not yet physically tested on Gen 10/11).** Completely quit **Legion Space** and turn *Windows Dynamic Lighting* **Off**. |
+| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Python-Confirmed)*** | Uses `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **User-confirmed working on Python `v2.0.0` (`15IRX10`, plus Legion user report with `Dynamic Lighting Background Controller` at #1); Rust `v2.3.0-dev` matches protocol bytes, `28/14 ms` MCU pacing, D3-wake retry, and `WindowsLighting` auto-promotion verbatim (not yet physically tested on Gen 10/11).** Completely quit **Legion Space** and place `Dynamic Lighting Background Controller` above `Legion Lighting Controller` (or turn *Windows Dynamic Lighting* **Off** if it still conflicts). |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` 4-Zone) | Gen 6–9 | Expected Compatible *(Untested)* | 4-Zone SKUs using the standard Lenovo ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Expected Compatible *(Untested)* | 4-Zone RGB SKUs using the ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 
@@ -92,7 +92,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run --manifest-path rust/Cargo.toml -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). If you test another Lenovo LOQ or Legion model, share your `--diagnose` output in a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run --manifest-path rust/Cargo.toml -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). Afterward, open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, copy its contents, and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
@@ -103,6 +103,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Independent per-mode settings:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, and `Palette` are now saved per mode under `config.json["mode_settings"]` (bars default to full on first open; top-level keys stay synced for clean rollback to Python `v2.0.0`/`v2.1.0`).
 - **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder` (ported from `dev` `43b4478`), click-only glow on `ModeCard` (0% idle CPU), non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
 - **Hardened IPC & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click SHA-256 verified auto-update with `%` progress, 2-hour background re-check cooldown, retryable label, and GitHub browser fallback. Offline `minisign` key rotation guide added in [`docs/KEY-ROTATION.md`](docs/KEY-ROTATION.md) (soft-fail placeholder in `v2.3.0`).
+- **24-Zone `WindowsLighting` auto-promotion & clearer `--diagnose`:** Ported from `dev` (`153da89`, `242328d`) — automatically promotes `WindowsLighting` to slot #1 in HKCU (no Admin) and retries once on startup / **Reconnect** / sleep-wake if 24-Zone LampArray is blocked, and instructs users to copy `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` after `--diagnose`.
 - **External `.py` plugins discontinued:** Removed in `v2.3.0` to eliminate embedded interpreter bloat and arbitrary Python code execution. Use built-in modes, profiles, and custom colors/presets instead.
 
 ---
@@ -187,7 +188,7 @@ loq-rgb-controller/
 │       ├── diagnose.rs         # Read-only --diagnose HID report
 │       ├── log.rs              # Daily rotating tracing logs under %APPDATA%\LOQ-RGB-Controller\logs
 │       ├── updater.rs          # SChannel HTTPS, URL/redirect guards, SHA-256, soft-fail key slots
-│       ├── tests.rs            # Unit tests (13 tests: drivers, modes, config, updater, IPC, autostart)
+│       ├── tests.rs            # Unit tests (15 tests: drivers, modes, config, updater, IPC, autostart)
 │       ├── drivers/            # HidTransport trait + MockTransport, ite_4zone, lamparray_24zone, DriverManager
 │       ├── engine/             # RgbEngine (24->4, smoothing, diffing), runner thread, palettes
 │       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 standalone mode files)
@@ -264,7 +265,7 @@ cargo build --manifest-path rust/Cargo.toml --release
 .\rust\target\release\loq-rgb-controller.exe --profile profile_2
 .\rust\target\release\loq-rgb-controller.exe --mode breathing_glow
 
-# Hardware & sensor diagnostics
+# Hardware & sensor diagnostics (saves report to %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt)
 .\rust\target\release\loq-rgb-controller.exe --diagnose
 .\rust\target\release\loq-rgb-controller.exe --smoke-test
 .\rust\target\release\loq-rgb-controller.exe --probe-sensors
@@ -287,8 +288,8 @@ Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrading over Python `v
 ## Troubleshooting
 
 - **Windows SmartScreen ("Windows protected your PC"):** Click **More info → Run anyway** (unsigned open-source build), or verify the download against `SHA256SUMS.txt`.
-- **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space** and turn **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting`) to **Off**.
-- **HID device not detected / 24-Zone fails to connect:** Hover the status badge in the top-right header to see the error tooltip, or run `--diagnose`. On **24-Zone (LOQ Gen 10/11)** models, **completely quit Legion Space** (system tray / Task Manager), turn **Windows Dynamic Lighting** off, and click the refresh button in the header.
+- **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space**, keep **Dynamic Lighting Background Controller** at **#1** under `Settings → Personalization → Dynamic Lighting → Background light control`, or turn **Windows Dynamic Lighting** **Off**.
+- **HID device not detected / 24-Zone fails to connect:** Hover the status badge in the top-right header to see the error tooltip, or run `--diagnose`, then open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` and copy its contents into a GitHub Issue. On **24-Zone (LOQ Gen 10/11 & Legion)** models, **completely quit Legion Space** (system tray / Task Manager), drag **Dynamic Lighting Background Controller** above **Legion Lighting Controller** (or turn **Windows Dynamic Lighting** **Off**), and click the refresh button in the header.
 - **Debugging reactive modes / Raw Input:** Check daily rotating logs in `%APPDATA%\LOQ-RGB-Controller\logs\loq-rgb.log.*` — the app logs detected keyboard paths (`INTERNAL` vs `EXTERNAL`) and updater/HID status.
 - **Window does not reopen:** Launching the executable again sends `SHOW` over the Named Pipe (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) to restore the existing window.
 

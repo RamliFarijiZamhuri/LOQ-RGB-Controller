@@ -4,7 +4,8 @@ use crate::diagnose::build_diagnose_report;
 use crate::drivers::ite_4zone::{build_feature_report, build_off_report, REPORT_LENGTH};
 use crate::drivers::lamparray_24zone::{
     build_control_report, build_frame_packets, build_off_report as build_lamp_off,
-    DYNAMIC_LIGHTING_HINT, LAMP_ARRAY_PACKET_SIZE,
+    find_windows_lighting_slot, DYNAMIC_LIGHTING_HINT, LAMP_ARRAY_PACKET_SIZE,
+    WINDOWS_LIGHTING_PROVIDER,
 };
 use crate::drivers::transport::{mock::MockTransport, HidDeviceInfo};
 use crate::drivers::{ActiveDriverKind, DriverManager};
@@ -104,6 +105,62 @@ fn driver_manager_prioritizes_24zone_and_keeps_hint_when_blocked() {
     assert!(mgr_ok.connect());
     assert_eq!(mgr_ok.kind(), ActiveDriverKind::LampArray24Zone);
     assert_eq!(mgr_ok.transport().sent_reports, vec![vec![0x06, 0x00]]);
+}
+
+#[test]
+fn promote_windows_lighting_slot_detection_is_safe_and_idempotent() {
+    let needs_swap = vec![
+        ("1".into(), "LegionLighting".into()),
+        ("2".into(), "OtherApp".into()),
+        ("3".into(), WINDOWS_LIGHTING_PROVIDER.into()),
+        ("note".into(), WINDOWS_LIGHTING_PROVIDER.into()),
+    ];
+    assert_eq!(find_windows_lighting_slot(&needs_swap), Some("3".into()));
+
+    let already_first = vec![
+        ("1".into(), WINDOWS_LIGHTING_PROVIDER.into()),
+        ("2".into(), "LegionLighting".into()),
+    ];
+    assert_eq!(find_windows_lighting_slot(&already_first), None);
+
+    let missing_slot_1 = vec![("2".into(), WINDOWS_LIGHTING_PROVIDER.into())];
+    assert_eq!(find_windows_lighting_slot(&missing_slot_1), None);
+
+    let non_numeric = vec![
+        ("1".into(), "LegionLighting".into()),
+        ("backup".into(), WINDOWS_LIGHTING_PROVIDER.into()),
+    ];
+    assert_eq!(find_windows_lighting_slot(&non_numeric), None);
+}
+
+#[test]
+fn lamparray_force_connect_promotes_and_retries_once() {
+    let mut mgr = DriverManager::new(MockTransport {
+        devices: vec![fake_24zone()],
+        fail_first_report: true,
+        ..Default::default()
+    });
+    let mut calls = 0usize;
+    assert!(!mgr.connect_inner(false, || {
+        calls += 1;
+        true
+    }));
+    assert_eq!(calls, 0);
+    assert_eq!(mgr.last_error(), Some(DYNAMIC_LIGHTING_HINT));
+
+    let mut mgr_force = DriverManager::new(MockTransport {
+        devices: vec![fake_24zone()],
+        fail_first_report: true,
+        ..Default::default()
+    });
+    let mut force_calls = 0usize;
+    assert!(mgr_force.connect_inner(true, || {
+        force_calls += 1;
+        true
+    }));
+    assert_eq!(force_calls, 1);
+    assert_eq!(mgr_force.kind(), ActiveDriverKind::LampArray24Zone);
+    assert_eq!(mgr_force.transport().sent_reports, vec![vec![0x06, 0x00]]);
 }
 
 #[test]

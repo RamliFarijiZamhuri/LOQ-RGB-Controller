@@ -45,7 +45,7 @@ Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)
 > Aplikasi ini berbicara langsung ke controller USB HID Lenovo ITE (`0x048D`). Menjalankan dua pengendali RGB bersamaan akan membuat lampu berkedip karena sama-sama menulis ke interface HID yang sama.
 > - **Lenovo Vantage / Legion Space:** Matikan profil RGB bawaan atau izin background-nya — di **LOQ Gen 10/11**, **tutup penuh Legion Space** dari system tray / Task Manager (menutup jendelanya saja sering masih mengunci handle keyboard). Alternatif: gunakan **Lenovo Legion Toolkit** dengan *Disable Lenovo Vantage*. Jika perlu membuka Vantage/Legion Space, alihkan aplikasi ini ke **Off** terlebih dahulu dengan `Ctrl + Alt + Space`.
 > - **Software RGB pihak ketiga:** Jangan jalankan bersamaan dengan modul RGB **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, atau utilitas HID ITE lainnya.
-> - **Windows Dynamic Lighting:** Matikan `Settings → Personalization → Dynamic Lighting` (**Off**). Wajib untuk model 24-Zone karena Windows mengunci handle `0x0059` selama fitur ini aktif.
+> - **Windows Dynamic Lighting:** Pada model 24-Zone (`0x0059`), **Legion Space** dapat menempatkan `Legion Lighting Controller` di atas `Dynamic Lighting Background Controller` pada `Settings → Personalization → Dynamic Lighting → Background light control`. Menaruh `Dynamic Lighting Background Controller` di urutan **#1** tetap berjalan walau Dynamic Lighting **On** (aplikasi juga otomatis menaikkannya saat startup / **Reconnect**). Mematikan Dynamic Lighting ke **Off** tetap jadi opsi paling aman jika warna masih berkedip atau kembali ke efek Windows saat idle.
 > - **Shortcut `Fn + Space`:** Hindari menekan `Fn + Space` (shortcut EC Lenovo) saat aplikasi berjalan; gunakan `Ctrl + Alt + Space` sebagai gantinya.
 
 ---
@@ -81,7 +81,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 | **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Baik Python `v2.0.0` maupun Rust `v2.3.0-dev` terverifikasi di hardware (seluruh 24 mode, isolasi Raw Input, hotkey global, dan skala brightness). |
 | **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) dengan controller ITE (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, protokol `0xCC 0x16`). PID terdeteksi otomatis. |
 | **Lenovo LOQ Gen 9 Lainnya** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Diperkirakan Kompatibel *(Belum Diuji)* | Khusus SKU **4-Zone RGB** (sebagian SKU `15IAX9` memakai *White Backlight*; cek SKU/PSREF unit Anda). |
-| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Terkonfirmasi di Python)*** | Memakai `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **Terkonfirmasi berjalan oleh pengguna di Python `v2.0.0` (`15IRX10`); Rust `v2.3.0-dev` cocok byte-for-byte dengan protokol, pacing MCU `28/14 ms`, dan retry D3-wake (belum diuji fisik di Gen 10/11).** Tutup penuh **Legion Space** dan matikan *Windows Dynamic Lighting*. |
+| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Terkonfirmasi di Python)*** | Memakai `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **Terkonfirmasi berjalan oleh pengguna di Python `v2.0.0` (`15IRX10`, serta laporan pengguna Legion saat `Dynamic Lighting Background Controller` di urutan #1); Rust `v2.3.0-dev` cocok byte-for-byte dengan protokol, pacing MCU `28/14 ms`, retry D3-wake, dan auto-promotion `WindowsLighting` (belum diuji fisik di Gen 10/11).** Tutup penuh **Legion Space** dan taruh `Dynamic Lighting Background Controller` di atas `Legion Lighting Controller` (atau matikan *Windows Dynamic Lighting* ke **Off** jika masih bentrok). |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` 4-Zone) | Gen 6–9 | Diperkirakan Kompatibel *(Belum Diuji)* | SKU 4-Zone dengan controller ITE standar Lenovo (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Diperkirakan Kompatibel *(Belum Diuji)* | SKU 4-Zone RGB dengan controller ITE (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 
@@ -92,7 +92,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` mencegah pengiriman paket ke hardware vendor lain.
 
 > [!TIP]
-> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run --manifest-path rust/Cargo.toml -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Jika Anda menguji model Lenovo LOQ atau Legion lain, bagikan hasil `--diagnose` lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run --manifest-path rust/Cargo.toml -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Setelah itu, buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, salin isinya, dan tempel ke [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
@@ -103,6 +103,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Pengaturan terpisah per mode:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, dan `Palette` kini disimpan per mode di `config.json["mode_settings"]` (bar default penuh saat pertama dibuka; key top-level tetap sinkron untuk rollback aman ke Python `v2.0.0`/`v2.1.0`).
 - **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder` (port dari `dev` `43b4478`), glow khusus saat klik di `ModeCard` (0% CPU saat diam), pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
 - **Hardening IPC & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terverifikasi SHA-256 dengan progres `%`, cooldown cek latar belakang 2 jam, label retry, dan fallback browser GitHub. Panduan rotasi kunci offline `minisign` tersedia di [`docs/KEY-ROTATION.md`](docs/KEY-ROTATION.md) (placeholder soft-fail di `v2.3.0`).
+- **Auto-promotion `WindowsLighting` 24-Zone & pesan `--diagnose`:** Di-port dari `dev` (`153da89`, `242328d`) — otomatis menaikkan `WindowsLighting` ke urutan #1 di HKCU (tanpa Admin) dan mencoba ulang sekali saat startup / **Reconnect** / sleep-wake jika 24-Zone LampArray terblokir, serta mengarahkan pengguna menyalin `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` setelah `--diagnose`.
 - **Plugin eksternal `.py` dihentikan:** Dihapus di `v2.3.0` untuk menghindari beban interpreter Python tertanam dan risiko eksekusi kode arbitrer. Gunakan 24 mode bawaan, profil, serta warna/preset kustom.
 
 ---
@@ -187,7 +188,7 @@ loq-rgb-controller/
 │       ├── diagnose.rs         # Laporan HID --diagnose read-only
 │       ├── log.rs              # Log tracing harian di %APPDATA%\LOQ-RGB-Controller\logs
 │       ├── updater.rs          # HTTPS SChannel, guard URL/redirect, SHA-256, slot kunci soft-fail
-│       ├── tests.rs            # Unit test (13 test: driver, mode, config, updater, IPC, autostart)
+│       ├── tests.rs            # Unit test (15 test: driver, mode, config, updater, IPC, autostart)
 │       ├── drivers/            # Trait HidTransport + MockTransport, ite_4zone, lamparray_24zone, DriverManager
 │       ├── engine/             # RgbEngine (24->4, smoothing, diffing), thread runner, palet
 │       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 file mode terpisah)
@@ -264,7 +265,7 @@ cargo build --manifest-path rust/Cargo.toml --release
 .\rust\target\release\loq-rgb-controller.exe --profile profile_2
 .\rust\target\release\loq-rgb-controller.exe --mode breathing_glow
 
-# Diagnostik hardware & sensor
+# Diagnostik hardware & sensor (menyimpan laporan ke %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt)
 .\rust\target\release\loq-rgb-controller.exe --diagnose
 .\rust\target\release\loq-rgb-controller.exe --smoke-test
 .\rust\target\release\loq-rgb-controller.exe --probe-sensors
@@ -287,8 +288,8 @@ Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrade di atas Python `
 ## Troubleshooting
 
 - **Windows SmartScreen ("Windows protected your PC"):** Klik **More info → Run anyway** (build open-source tanpa tanda tangan), atau verifikasi unduhan dengan `SHA256SUMS.txt`.
-- **Berkedip atau warna saling berebut:** Nonaktifkan efek RGB di **Lenovo Vantage** / **Legion Space** dan ubah **Windows Dynamic Lighting** (`Settings → Personalization → Dynamic Lighting`) ke **Off**.
-- **Perangkat HID tidak terdeteksi / 24-Zone gagal terhubung:** Arahkan kursor ke badge status di kanan atas header untuk melihat tooltip error, atau jalankan `--diagnose`. Pada model **24-Zone (LOQ Gen 10/11)**, **tutup penuh Legion Space** (system tray / Task Manager), matikan **Windows Dynamic Lighting**, lalu klik tombol refresh di header.
+- **Berkedip atau warna saling berebut:** Nonaktifkan efek RGB di **Lenovo Vantage** / **Legion Space**, taruh **Dynamic Lighting Background Controller** di urutan **#1** pada `Settings → Personalization → Dynamic Lighting → Background light control`, atau matikan **Windows Dynamic Lighting** ke **Off**.
+- **Perangkat HID tidak terdeteksi / 24-Zone gagal terhubung:** Arahkan kursor ke badge status di kanan atas header untuk melihat tooltip error, atau jalankan `--diagnose`, lalu buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` dan salin isinya ke GitHub Issue. Pada model **24-Zone (LOQ Gen 10/11 & Legion)**, **tutup penuh Legion Space** (system tray / Task Manager), geser **Dynamic Lighting Background Controller** di atas **Legion Lighting Controller** (atau matikan **Windows Dynamic Lighting** ke **Off**), lalu klik tombol refresh di header.
 - **Debugging mode reaktif / Raw Input:** Cek log harian di `%APPDATA%\LOQ-RGB-Controller\logs\loq-rgb.log.*` — aplikasi mencatat jalur keyboard yang terdeteksi (`INTERNAL` vs `EXTERNAL`) serta status updater/HID.
 - **Jendela tidak terbuka kembali:** Menjalankan `.exe` sekali lagi mengirim perintah `SHOW` lewat Named Pipe (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) untuk memunculkan jendela yang sudah aktif.
 
