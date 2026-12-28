@@ -100,6 +100,29 @@ class TestV210Features(unittest.TestCase):
         vis.on_deactivate()
         self.assertTrue(loud.closed)
 
+    def test_palette_loop_wrap_has_no_color_snap(self) -> None:
+        # Advance just up to and across multiple loop wraps with a tiny step to catch any snap.
+        tiny_ctx = self._ctx(dt=1e-3)
+        for cls in (DualClashMode, StepLadderMode, HeartbeatMode):
+            mode = cls()
+            mode.on_activate()
+            prev = mode.render(tiny_ctx)
+            prev_phase = mode._phase
+            wraps = 0
+            for _ in range(15000):
+                cur = mode.render(tiny_ctx)
+                if mode._phase < prev_phase:
+                    wraps += 1
+                    max_delta = max(
+                        abs(c[ch] - p[ch]) for c, p in zip(cur, prev) for ch in range(3)
+                    )
+                    self.assertLessEqual(max_delta, 4, msg=f"{mode.mode_id} snapped at wrap: {max_delta}")
+                    if wraps >= 3:
+                        break
+                prev = cur
+                prev_phase = mode._phase
+            self.assertGreaterEqual(wraps, 3, msg=f"{mode.mode_id} did not wrap 3 times")
+
 
 if __name__ == "__main__":
     unittest.main()

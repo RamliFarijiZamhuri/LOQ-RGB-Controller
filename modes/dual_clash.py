@@ -32,7 +32,7 @@ class DualClashMode(BaseMode):
         self._accent_color: RGB = (0, 210, 255)
         self._right_color: RGB = (255, 40, 180)
         self._phase: float = 0.0
-        self._round: int = 0
+        self._color_offset: float = 0.0
 
     def configure(self, settings: dict[str, Any]) -> None:
         rc = settings.get("dual_clash_right_color")
@@ -45,15 +45,15 @@ class DualClashMode(BaseMode):
 
     def on_activate(self) -> None:
         self._phase = 0.0
-        self._round = 0
+        self._color_offset = 0.0
 
     def render(self, ctx: RenderContext) -> list[RGB]:
         # Full launch -> center clash -> rebound cycle paced by Speed (1..4)
         cycles_per_sec = 0.28 + ctx.speed * 0.34
-        prev_phase = self._phase
-        self._phase = (self._phase + ctx.dt * cycles_per_sec) % 1.0
-        if self._phase < prev_phase:
-            self._round = (self._round + 1) % 12
+        step = ctx.dt * cycles_per_sec
+        self._phase = (self._phase + step) % 1.0
+        # Drift palette continuously instead of stepping at loop wrap (avoids 1-frame snap)
+        self._color_offset = (self._color_offset + step * 0.19) % 1.0
 
         with self._lock:
             use_palette = self._use_palette
@@ -61,9 +61,8 @@ class DualClashMode(BaseMode):
             right_accent = self._right_color
 
         if use_palette:
-            base_offset = (self._round * 0.19) % 1.0
-            left_col = ctx.sample_palette(base_offset)
-            right_col = ctx.sample_palette((base_offset + 0.50) % 1.0)
+            left_col = ctx.sample_palette(self._color_offset)
+            right_col = ctx.sample_palette((self._color_offset + 0.50) % 1.0)
         else:
             left_col = accent
             right_col = right_accent

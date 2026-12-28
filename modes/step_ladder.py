@@ -49,10 +49,9 @@ class StepLadderMode(BaseMode):
 
     def render(self, ctx: RenderContext) -> list[RGB]:
         step_rate = 0.24 + ctx.speed * 0.26
-        prev = self._phase
-        self._phase = (self._phase + ctx.dt * step_rate) % 1.0
-        if self._phase < prev:
-            self._color_shift = (self._color_shift + 0.18) % 1.0
+        step = ctx.dt * step_rate
+        self._phase = (self._phase + step) % 1.0
+        self._color_shift = (self._color_shift + step * 0.18) % 1.0
 
         with self._lock:
             use_palette = self._use_palette
@@ -69,8 +68,8 @@ class StepLadderMode(BaseMode):
             rung_idx = (i * rungs) / float(VIRTUAL_ZONE_COUNT)
             diff = active_level - rung_idx
             if diff >= 0.0:
-                # Lit rung with gentle top highlight (smooth across native 24-Zone LEDs)
-                top_boost = math.exp(-((diff - 0.35) / 0.65) ** 2) * 0.28
+                # Fade top highlight in from 0 at diff=0 to match the smoothstep branch (0.72)
+                top_boost = math.exp(-((diff - 0.35) / 0.65) ** 2) * min(1.0, diff / 0.25) * 0.28
                 intensity = min(1.0, 0.72 + top_boost)
             elif diff > -1.1:
                 # Smoothstep S-curve fade-in on the approaching rung

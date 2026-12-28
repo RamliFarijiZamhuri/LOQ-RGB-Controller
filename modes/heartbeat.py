@@ -40,10 +40,9 @@ class HeartbeatMode(BaseMode):
     def render(self, ctx: RenderContext) -> list[RGB]:
         # Beat rate ~55..110 BPM scaled smoothly by speed level (1..4)
         beats_per_sec = 0.72 + ctx.speed * 0.42
-        prev_phase = self._phase
-        self._phase = (self._phase + ctx.dt * beats_per_sec) % 1.0
-        if self._phase < prev_phase:
-            self._palette_offset = (self._palette_offset + 0.12) % 1.0
+        step = ctx.dt * beats_per_sec
+        self._phase = (self._phase + step) % 1.0
+        self._palette_offset = (self._palette_offset + step * 0.12) % 1.0
 
         with self._lock:
             use_palette = self._use_palette
