@@ -200,6 +200,13 @@ impl Default for HeartbeatMode {
     }
 }
 
+impl HeartbeatMode {
+    #[cfg(test)]
+    pub fn phase(&self) -> f32 {
+        self.phase
+    }
+}
+
 impl RgbMode for HeartbeatMode {
     fn id(&self) -> &'static str {
         "heartbeat"
@@ -217,11 +224,10 @@ impl RgbMode for HeartbeatMode {
     }
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput {
         let beats_per_sec = 0.72 + ctx.speed * 0.42;
-        let prev = self.phase;
-        self.phase = (self.phase + ctx.dt * beats_per_sec).rem_euclid(1.0);
-        if self.phase < prev {
-            self.palette_offset = (self.palette_offset + 0.12).rem_euclid(1.0);
-        }
+        let step = ctx.dt * beats_per_sec;
+        self.phase = (self.phase + step).rem_euclid(1.0);
+        // Drift palette continuously instead of jumping on loop wrap.
+        self.palette_offset = (self.palette_offset + step * 0.12).rem_euclid(1.0);
         let center = (VIRTUAL_ZONE_COUNT - 1) as f32 / 2.0;
         let mut out = [(0, 0, 0); VIRTUAL_ZONE_COUNT];
         for (i, slot) in out.iter_mut().enumerate() {
@@ -251,7 +257,7 @@ pub struct DualClashMode {
     pub left_color: Rgb,
     pub right_color: Rgb,
     phase: f32,
-    round: usize,
+    color_offset: f32,
 }
 
 impl Default for DualClashMode {
@@ -261,8 +267,15 @@ impl Default for DualClashMode {
             left_color: (0, 210, 255),
             right_color: (255, 40, 180),
             phase: 0.0,
-            round: 0,
+            color_offset: 0.0,
         }
+    }
+}
+
+impl DualClashMode {
+    #[cfg(test)]
+    pub fn phase(&self) -> f32 {
+        self.phase
     }
 }
 
@@ -280,20 +293,17 @@ impl RgbMode for DualClashMode {
     }
     fn on_activate(&mut self) {
         self.phase = 0.0;
-        self.round = 0;
+        self.color_offset = 0.0;
     }
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput {
         let cycles_per_sec = 0.28 + ctx.speed * 0.34;
-        let prev = self.phase;
-        self.phase = (self.phase + ctx.dt * cycles_per_sec).rem_euclid(1.0);
-        if self.phase < prev {
-            self.round = (self.round + 1) % 12;
-        }
+        let step = ctx.dt * cycles_per_sec;
+        self.phase = (self.phase + step).rem_euclid(1.0);
+        self.color_offset = (self.color_offset + step * 0.19).rem_euclid(1.0);
         let (left_col, right_col) = if self.use_palette {
-            let off = (self.round as f32 * 0.19).rem_euclid(1.0);
             (
-                ctx.sample_palette(off),
-                ctx.sample_palette((off + 0.50).rem_euclid(1.0)),
+                ctx.sample_palette(self.color_offset),
+                ctx.sample_palette((self.color_offset + 0.50).rem_euclid(1.0)),
             )
         } else {
             (self.left_color, self.right_color)
@@ -374,6 +384,13 @@ impl Default for StepLadderMode {
     }
 }
 
+impl StepLadderMode {
+    #[cfg(test)]
+    pub fn phase(&self) -> f32 {
+        self.phase
+    }
+}
+
 impl RgbMode for StepLadderMode {
     fn id(&self) -> &'static str {
         "step_ladder"
@@ -391,11 +408,9 @@ impl RgbMode for StepLadderMode {
     }
     fn render(&mut self, ctx: &RenderContext<'_>) -> ModeOutput {
         let rate = 0.24 + ctx.speed * 0.26;
-        let prev = self.phase;
-        self.phase = (self.phase + ctx.dt * rate).rem_euclid(1.0);
-        if self.phase < prev {
-            self.color_shift = (self.color_shift + 0.18).rem_euclid(1.0);
-        }
+        let step = ctx.dt * rate;
+        self.phase = (self.phase + step).rem_euclid(1.0);
+        self.color_shift = (self.color_shift + step * 0.18).rem_euclid(1.0);
         let tri = if self.phase < 0.5 {
             self.phase * 2.0
         } else {
@@ -409,7 +424,9 @@ impl RgbMode for StepLadderMode {
             let rung_idx = (i as f32 * rungs) / VIRTUAL_ZONE_COUNT as f32;
             let diff = active_level - rung_idx;
             let intensity = if diff >= 0.0 {
-                let top_boost = (-((diff - 0.35) / 0.65).powi(2)).exp() * 0.28;
+                // Fade top highlight in from 0 at diff=0 to match the smoothstep branch (0.72).
+                let top_boost =
+                    (-((diff - 0.35) / 0.65).powi(2)).exp() * (diff / 0.25).min(1.0) * 0.28;
                 (0.72 + top_boost).min(1.0)
             } else if diff > -1.1 {
                 let t = (1.0 + diff / 1.1).clamp(0.0, 1.0);

@@ -501,3 +501,49 @@ fn per_mode_settings_stay_independent_across_switches() {
         (3, 2, 0, 45, "Rainbow")
     );
 }
+
+#[test]
+fn palette_loop_wrap_has_no_color_snap() {
+    use crate::modes::wave::{DualClashMode, HeartbeatMode, StepLadderMode};
+    use crate::modes::{ModeOutput, RenderContext, RgbMode};
+
+    fn check_wraps<M: RgbMode>(mut mode: M, phase_of: fn(&M) -> f32) {
+        let ctx = RenderContext::new(1e-3, 1.4, "Cyberpunk");
+        mode.on_activate();
+        let ModeOutput::Zones24(mut prev) = mode.render(&ctx) else {
+            panic!("{} must render 24 zones", mode.id());
+        };
+        let mut prev_phase = phase_of(&mode);
+        let mut wraps = 0usize;
+        for _ in 0..15000 {
+            let ModeOutput::Zones24(cur) = mode.render(&ctx) else {
+                panic!("{} must render 24 zones", mode.id());
+            };
+            let cur_phase = phase_of(&mode);
+            if cur_phase < prev_phase {
+                wraps += 1;
+                let max_delta = cur
+                    .iter()
+                    .zip(prev.iter())
+                    .flat_map(|(c, p)| [c.0.abs_diff(p.0), c.1.abs_diff(p.1), c.2.abs_diff(p.2)])
+                    .max()
+                    .unwrap_or(0);
+                assert!(
+                    max_delta <= 4,
+                    "{} snapped at wrap #{wraps}: delta={max_delta}",
+                    mode.id()
+                );
+                if wraps >= 3 {
+                    break;
+                }
+            }
+            prev = cur;
+            prev_phase = cur_phase;
+        }
+        assert!(wraps >= 3, "{} did not wrap 3 times", mode.id());
+    }
+
+    check_wraps(DualClashMode::default(), DualClashMode::phase);
+    check_wraps(StepLadderMode::default(), StepLadderMode::phase);
+    check_wraps(HeartbeatMode::default(), HeartbeatMode::phase);
+}
