@@ -93,7 +93,7 @@ This app does not hardcode a single Product ID. [`DriverManager`](core/drivers/m
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). If you test another Lenovo LOQ or Legion model, share your `--diagnose` output in a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). Afterward, open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, copy its contents, and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
@@ -310,10 +310,11 @@ python -m venv .venv
 ```
 
 ### 2. Diagnostics & benchmark (optional)
-Read-only check to list detected ITE interfaces (4-Zone or 24-Zone LampArray):
+Read-only check to list detected ITE interfaces (4-Zone or 24-Zone LampArray) and save the report to `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`:
 ```powershell
 .\.venv\Scripts\python.exe main.py --diagnose
 ```
+After running it, open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` and copy its contents when reporting hardware compatibility.
 Benchmark 60 FPS throughput, `avg/p95/max` latency, idle keep-alive/wake, and `force_reconnect`:
 ```powershell
 .\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 4.0
@@ -412,7 +413,7 @@ Restart the app and the new mode appears automatically in the grid.
 
 - **Windows SmartScreen ("Windows protected your PC"):** Click **More info → Run anyway** (unsigned open-source build), or verify the download against `SHA256SUMS.txt`.
 - **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space**, keep **Dynamic Lighting Background Controller** at **#1** under `Settings → Personalization → Dynamic Lighting → Background light control`, or turn **Windows Dynamic Lighting** **Off**.
-- **HID device not detected / 24-Zone fails to connect:** Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose`) to inspect `VID 0x048D` interfaces. On **24-Zone (LOQ Gen 10/11 & Legion)** models, **completely quit Legion Space** (system tray / Task Manager), drag **Dynamic Lighting Background Controller** above **Legion Lighting Controller** (or turn **Windows Dynamic Lighting** **Off**), and click **Reconnect** in the top-right header.
+- **HID device not detected / 24-Zone fails to connect:** Run `LOQ-RGB-Controller.exe --diagnose` (or `.\.venv\Scripts\python.exe main.py --diagnose`), then open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` and copy its contents to inspect `VID 0x048D` interfaces (or paste it into a GitHub Issue). On **24-Zone (LOQ Gen 10/11 & Legion)** models, **completely quit Legion Space** (system tray / Task Manager), drag **Dynamic Lighting Background Controller** above **Legion Lighting Controller** (or turn **Windows Dynamic Lighting** **Off**), and click **Reconnect** in the top-right header.
 - **Window does not reopen:** While running silently in the background, launching the `.exe` again restores the GUI via `127.0.0.1:49152`. Make sure local firewall software does not block `127.0.0.1` loopback connections.
 
 ---

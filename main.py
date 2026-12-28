@@ -2577,13 +2577,19 @@ def main() -> int:
     if args.diagnose:
         report = build_diagnose_report()
         out_path = get_config_dir() / "loq-rgb-diagnose.txt"
+        saved = False
         try:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(report, encoding="utf-8")
+            saved = True
         except OSError as exc:
             logger.warning("Could not save diagnostic file %s: %s", out_path, exc)
         print(report, end="")
-        print(f"Saved report to: {out_path}")
+        if saved:
+            print(f"\nSaved report to: {out_path}")
+            print(r"Open %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt, copy its contents, and paste it into your GitHub Issue.")
+        else:
+            print(f"\nCould not save report to {out_path}. Please copy the output above and paste it into your GitHub Issue.")
         return 0
 
     # Single-instance guard: if already running, forward CLI command (or SHOW) via 127.0.0.1:49152

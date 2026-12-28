@@ -93,7 +93,7 @@ Aplikasi ini tidak mengunci satu PID (*Product ID*) tertentu. [`DriverManager`](
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` menjaga paket tidak salah kirim ke hardware merek lain.
 
 > [!TIP]
-> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose` dari source) untuk melihat interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Jika Anda mencoba di seri Lenovo LOQ atau Legion lain, kirim hasil `--diagnose` lewat [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose` dari source) untuk melihat interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Setelah selesai, buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, salin isinya, lalu tempel di [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
@@ -310,10 +310,11 @@ python -m venv .venv
 ```
 
 ### 2. Cek hardware & benchmark (opsional)
-Diagnostik *read-only* untuk melihat controller ITE (4-Zone atau 24-Zone LampArray) yang terdeteksi:
+Diagnostik *read-only* untuk melihat controller ITE (4-Zone atau 24-Zone LampArray) yang terdeteksi dan menyimpan laporan ke `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`:
 ```powershell
 .\.venv\Scripts\python.exe main.py --diagnose
 ```
+Setelah selesai, buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` dan salin isinya jika ingin melaporkan kompatibilitas hardware.
 Benchmark throughput 60 FPS, latency `avg/p95/max`, idle keep-alive/wake, dan `force_reconnect`:
 ```powershell
 .\.venv\Scripts\python.exe benchmark_hardware.py --frames 120 --fps 60 --idle-sec 4.0
@@ -412,7 +413,7 @@ Restart aplikasi agar mode baru muncul di grid.
 
 - **Windows SmartScreen ("Windows protected your PC"):** Klik **More info → Run anyway** (build open-source belum memakai *code-signing certificate* berbayar), atau verifikasi dengan `SHA256SUMS.txt`.
 - **Lampu berkedip atau berebut warna:** Matikan efek RGB di **Lenovo Vantage** / **Legion Space**, pastikan **Dynamic Lighting Background Controller** di urutan **#1** pada `Settings → Personalization → Dynamic Lighting → Background light control`, atau matikan **Windows Dynamic Lighting** ke **Off**.
-- **Device HID tidak terdeteksi / 24-Zone gagal tersambung:** Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose`) untuk melihat interface `VID 0x048D`. Khusus **24-Zone (LOQ Gen 10/11 & Legion)**, **tutup penuh Legion Space** (system tray / Task Manager), tarik **Dynamic Lighting Background Controller** ke atas **Legion Lighting Controller** (atau matikan **Windows Dynamic Lighting** ke **Off**), lalu klik tombol **Reconnect** di kanan atas.
+- **Device HID tidak terdeteksi / 24-Zone gagal tersambung:** Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `.\.venv\Scripts\python.exe main.py --diagnose`), lalu buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` dan salin isinya untuk melihat interface `VID 0x048D` (atau tempel di GitHub Issue). Khusus **24-Zone (LOQ Gen 10/11 & Legion)**, **tutup penuh Legion Space** (system tray / Task Manager), tarik **Dynamic Lighting Background Controller** ke atas **Legion Lighting Controller** (atau matikan **Windows Dynamic Lighting** ke **Off**), lalu klik tombol **Reconnect** di kanan atas.
 - **Jendela tidak muncul saat dibuka lagi:** Saat berjalan di background, membuka `.exe` kedua kali memunculkan GUI lewat socket `127.0.0.1:49152`. Pastikan firewall lokal tidak memblokir loopback `127.0.0.1`.
 
 ---
