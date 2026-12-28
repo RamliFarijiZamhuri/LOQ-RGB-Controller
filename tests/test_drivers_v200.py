@@ -198,6 +198,7 @@ class DriverManagerPriorityTests(unittest.TestCase):
         with (
             patch("hid.enumerate", return_value=fake_devs),
             patch("hid.device", side_effect=lambda: _FakeHidDevice(fail_open_paths={b"hid://if1_24zone"})),
+            patch("core.drivers.lamparray_24zone.promote_windows_lighting", return_value=False),
         ):
             mgr = DriverManager(auto_connect=True, min_write_interval=0.0)
             self.assertFalse(mgr.is_connected)
@@ -269,11 +270,122 @@ class DriverManagerPriorityTests(unittest.TestCase):
             created.append(d)
             return d
 
-        with patch("hid.enumerate", return_value=fake_devs), patch("hid.device", side_effect=make_locked):
+        with (
+            patch("hid.enumerate", return_value=fake_devs),
+            patch("hid.device", side_effect=make_locked),
+            patch("core.drivers.lamparray_24zone.promote_windows_lighting", return_value=False),
+        ):
             drv = LampArray24ZoneDriver(auto_connect=True, min_write_interval=0.0)
             self.assertFalse(drv.is_connected)
             self.assertEqual(drv.last_error, DYNAMIC_LIGHTING_HINT)
             self.assertTrue(created[0].closed)
+            drv.close()
+
+    def test_promote_windows_lighting_swaps_root_and_device_providers(self) -> None:
+        from core.drivers.lamparray_24zone import (
+            LIGHTING_DEVICES_PATH,
+            LIGHTING_PROVIDERS_PATH,
+            WINDOWS_LIGHTING_PROVIDER,
+            promote_windows_lighting,
+        )
+
+        store: dict[str, dict[str, tuple[str, int]]] = {
+            LIGHTING_PROVIDERS_PATH: {"1": ("LegionLighting", 1), "2": (WINDOWS_LIGHTING_PROVIDER, 1)},
+            f"{LIGHTING_DEVICES_PATH}\\devA\\Providers": {
+                "1": ("LegionLighting", 1),
+                "2": ("OtherApp", 1),
+                "3": (WINDOWS_LIGHTING_PROVIDER, 1),
+            },
+        }
+        tree: dict[str, list[str]] = {
+            LIGHTING_DEVICES_PATH: ["devA"],
+            f"{LIGHTING_DEVICES_PATH}\\devA": ["Providers"],
+        }
+
+        class _FakeKey:
+            def __init__(self, path: str) -> None:
+                self.path = path
+
+            def __enter__(self) -> _FakeKey:
+                return self
+
+            def __exit__(self, *args) -> None:
+                pass
+
+        class _FakeWinreg:
+            HKEY_CURRENT_USER = 1
+            KEY_READ = 2
+            KEY_SET_VALUE = 4
+
+            @staticmethod
+            def OpenKey(root, path, reserved, access):
+                del root, reserved, access
+                if path not in store and path not in tree:
+                    raise OSError("missing key")
+                return _FakeKey(path)
+
+            @staticmethod
+            def EnumValue(key: _FakeKey, idx: int):
+                items = list(store[key.path].items())
+                if idx >= len(items):
+                    raise OSError("end")
+                name, (val, rtype) = items[idx]
+                return name, val, rtype
+
+            @staticmethod
+            def EnumKey(key: _FakeKey, idx: int) -> str:
+                children = tree.get(key.path, [])
+                if idx >= len(children):
+                    raise OSError("end")
+                return children[idx]
+
+            @staticmethod
+            def SetValueEx(key: _FakeKey, name: str, reserved: int, rtype: int, val: str) -> None:
+                del reserved
+                store[key.path][name] = (val, rtype)
+
+        with patch.dict("sys.modules", {"winreg": _FakeWinreg()}):
+            self.assertTrue(promote_windows_lighting())
+            self.assertEqual(store[LIGHTING_PROVIDERS_PATH]["1"][0], WINDOWS_LIGHTING_PROVIDER)
+            self.assertEqual(store[LIGHTING_PROVIDERS_PATH]["2"][0], "LegionLighting")
+            dev_p = store[f"{LIGHTING_DEVICES_PATH}\\devA\\Providers"]
+            self.assertEqual(dev_p["1"][0], WINDOWS_LIGHTING_PROVIDER)
+            self.assertEqual(dev_p["3"][0], "LegionLighting")
+            # Already #1 -> idempotent False
+            self.assertFalse(promote_windows_lighting())
+
+    def test_lamparray_force_connect_promotes_and_retries_once(self) -> None:
+        fake_devs = [
+            {
+                "vendor_id": VENDOR_ID,
+                "product_id": 0xC693,
+                "usage_page": LAMP_ARRAY_USAGE_PAGE,
+                "usage": LAMP_ARRAY_USAGE,
+                "product_string": "ITE LampArray",
+                "path": b"hid://if1_24zone",
+            }
+        ]
+        attempts = {"count": 0}
+
+        def make_dev() -> _FakeHidDevice:
+            attempts["count"] += 1
+            return _FakeHidDevice(fail_feature_report=(attempts["count"] == 1))
+
+        with (
+            patch("hid.enumerate", return_value=fake_devs),
+            patch("hid.device", side_effect=make_dev),
+            patch("core.drivers.lamparray_24zone.promote_windows_lighting", return_value=True) as mock_promote,
+            patch("core.drivers.lamparray_24zone.time.sleep"),
+        ):
+            drv = LampArray24ZoneDriver(auto_connect=False, min_write_interval=0.0)
+            self.assertFalse(drv.connect(force=False))
+            mock_promote.assert_not_called()
+
+            attempts["count"] = 0
+            drv._last_connect_attempt = 0.0
+            self.assertTrue(drv.connect(force=True))
+            mock_promote.assert_called_once()
+            self.assertEqual(attempts["count"], 2)
             drv.close()
 
 

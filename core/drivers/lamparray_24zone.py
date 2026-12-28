@@ -14,7 +14,9 @@ Protocol (verified against USB-IF HID Lighting & Illumination Page 0x0059 and LO
 
 from __future__ import annotations
 
-from typing import Sequence
+import logging
+import time
+from typing import Any, Sequence
 
 import hid
 
@@ -27,6 +29,8 @@ from core.drivers.base import (
     scale_rgb,
 )
 
+logger = logging.getLogger(__name__)
+
 LAMP_ARRAY_USAGE_PAGE = 0x0059
 LAMP_ARRAY_USAGE = 0x0001
 LAMP_ARRAY_ZONE_COUNT = 24
@@ -36,9 +40,81 @@ REPORT_ID_MULTI_UPDATE = 0x04
 REPORT_ID_RANGE_UPDATE = 0x05
 REPORT_ID_CONTROL = 0x06
 
+LIGHTING_PROVIDERS_PATH = r"Software\Microsoft\Lighting\Providers"
+LIGHTING_DEVICES_PATH = r"Software\Microsoft\Lighting\Devices"
+WINDOWS_LIGHTING_PROVIDER = "WindowsLighting"
+
 DYNAMIC_LIGHTING_HINT = (
-    "24-Zone LampArray detected — disable Windows Dynamic Lighting in Settings to connect"
+    "24-Zone LampArray blocked — drag 'Dynamic Lighting Background Controller' above "
+    "'Legion Lighting Controller' (or turn Dynamic Lighting Off) in Windows Settings and quit Legion Space"
 )
+
+
+def _promote_in_providers_key(winreg_mod: Any, subkey: str) -> bool:
+    """Swap WindowsLighting into slot '1' within one HKCU Dynamic Lighting Providers key."""
+    try:
+        with winreg_mod.OpenKey(
+            winreg_mod.HKEY_CURRENT_USER,
+            subkey,
+            0,
+            winreg_mod.KEY_READ | winreg_mod.KEY_SET_VALUE,
+        ) as key:
+            values: dict[str, tuple[Any, int]] = {}
+            idx = 0
+            while True:
+                try:
+                    name, val, reg_type = winreg_mod.EnumValue(key, idx)
+                    values[name] = (val, reg_type)
+                    idx += 1
+                except OSError:
+                    break
+
+            win_slot = next(
+                (k for k, (v, _) in values.items() if k.isdigit() and v == WINDOWS_LIGHTING_PROVIDER),
+                None,
+            )
+            if win_slot is None or win_slot == "1" or "1" not in values:
+                return False
+
+            old_val, old_type = values["1"]
+            _, win_type = values[win_slot]
+            winreg_mod.SetValueEx(key, "1", 0, win_type, WINDOWS_LIGHTING_PROVIDER)
+            winreg_mod.SetValueEx(key, win_slot, 0, old_type, old_val)
+            return True
+    except OSError:
+        return False
+
+
+def promote_windows_lighting() -> bool:
+    """Move WindowsLighting ahead of Legion Space / OEM controllers in HKCU (no admin required)."""
+    try:
+        import winreg
+    except ImportError:
+        return False
+
+    changed = _promote_in_providers_key(winreg, LIGHTING_PROVIDERS_PATH)
+    stack: list[tuple[str, int]] = [(LIGHTING_DEVICES_PATH, 0)]
+    while stack:
+        path, depth = stack.pop()
+        if depth > 3:
+            continue
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ) as key:
+                idx = 0
+                while True:
+                    try:
+                        child = winreg.EnumKey(key, idx)
+                        idx += 1
+                    except OSError:
+                        break
+                    child_path = f"{path}\\{child}"
+                    if child == "Providers":
+                        changed |= _promote_in_providers_key(winreg, child_path)
+                    else:
+                        stack.append((child_path, depth + 1))
+        except OSError:
+            continue
+    return changed
 
 
 class LampArray24ZoneDriver(PersistentHidDriver):
@@ -104,6 +180,18 @@ class LampArray24ZoneDriver(PersistentHidDriver):
     def _open_error_message(self, exc: Exception, candidate: DeviceInfo) -> str:
         del exc, candidate
         return DYNAMIC_LIGHTING_HINT
+
+    def _connect_locked(self, force: bool = False) -> bool:
+        connected = super()._connect_locked(force=force)
+        if connected or not force or self._last_error != DYNAMIC_LIGHTING_HINT:
+            return connected
+        # If Legion Lighting Controller sits at slot #1, promote WindowsLighting once and retry.
+        if promote_windows_lighting():
+            logger.info("Promoted WindowsLighting to priority #1; retrying LampArray connect.")
+            time.sleep(0.1)
+            self._last_connect_attempt = 0.0
+            return super()._connect_locked(force=True)
+        return False
 
     def _effective_min_write_interval(self, packets: tuple[bytes, ...]) -> float:
         # Multi-packet (3 reports) needs ~28 ms MCU breathing room; 1-packet solid runs at ~14 ms.
