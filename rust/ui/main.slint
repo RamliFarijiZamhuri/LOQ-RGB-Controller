@@ -289,16 +289,35 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Crisp vector RefreshIconButton (pulses blue halo briefly on reconnect)
+                // Crisp vector RefreshIconButton (true rotated Path for software renderer; 0% CPU idle)
                 Rectangle {
                     width: 26px;
                     height: 26px;
                     horizontal-stretch: 0;
                     y: (parent.height - 26px) / 2;
                     border-radius: 6px;
-                    background: refresh-flash ? #3B82F629 : (ref-ta.has-hover ? #2E3139 : #26282F);
+                    private property <bool> spinning: false;
+                    private property <float> spin-t: 0.0;
+                    private property <float> spin-ease: 1.0 - Math.pow(1.0 - spin-t, 3.0);
+                    private property <angle> spin-a: spin-ease * 360deg;
+                    private property <float> ca: Math.cos(spin-a);
+                    private property <float> sa: Math.sin(spin-a);
+
+                    spin-timer := Timer {
+                        interval: 16ms;
+                        running: parent.spinning;
+                        triggered => {
+                            parent.spin-t += 0.032;
+                            if (parent.spin-t >= 1.0) {
+                                parent.spinning = false;
+                                parent.spin-t = 0.0;
+                            }
+                        }
+                    }
+
+                    background: (refresh-flash || spinning) ? #3B82F629 : (ref-ta.has-hover ? #2E3139 : #26282F);
                     border-width: 1px;
-                    border-color: refresh-flash ? #3B82F6 : (ref-ta.has-hover ? #EEF0F429 : #EEF0F414);
+                    border-color: (refresh-flash || spinning) ? #3B82F6 : (ref-ta.has-hover ? #EEF0F429 : #EEF0F414);
                     animate background { duration: 140ms; easing: ease-out; }
                     animate border-color { duration: 140ms; easing: ease-out; }
 
@@ -309,18 +328,36 @@ export component MainWindow inherits Window {
                         y: 5px;
                         viewbox-width: 24;
                         viewbox-height: 24;
-                        stroke: refresh-flash ? #93C5FD : (ref-ta.has-hover ? #EEF0F4 : #A1A6B2);
+                        stroke: (refresh-flash || spinning) ? #93C5FD : (ref-ta.has-hover ? #EEF0F4 : #A1A6B2);
                         stroke-width: 1.5px;
                         stroke-line-cap: round;
                         stroke-line-join: round;
                         fill: transparent;
-                        commands: "M 20 12 A 8 8 0 1 1 17.66 6.34 L 20 9 M 20 4.5 L 20 9 L 15.5 9";
+                        // Circular arc (20,12) -> (17.66,6.34) rotated around (12,12)
+                        MoveTo { x: 12 + 8 * ca; y: 12 + 8 * sa; }
+                        ArcTo {
+                            radius-x: 8;
+                            radius-y: 8;
+                            large-arc: true;
+                            sweep: true;
+                            x: 12 + 5.66 * ca + 5.66 * sa;
+                            y: 12 + 5.66 * sa - 5.66 * ca;
+                        }
+                        // Connector + arrowhead (20,9), (20,4.5), (15.5,9) rotated around (12,12)
+                        LineTo { x: 12 + 8 * ca + 3 * sa; y: 12 + 8 * sa - 3 * ca; }
+                        MoveTo { x: 12 + 8 * ca + 7.5 * sa; y: 12 + 8 * sa - 7.5 * ca; }
+                        LineTo { x: 12 + 8 * ca + 3 * sa; y: 12 + 8 * sa - 3 * ca; }
+                        LineTo { x: 12 + 3.5 * ca + 3 * sa; y: 12 + 3.5 * sa - 3 * ca; }
                         animate stroke { duration: 120ms; easing: ease-out; }
                     }
 
                     ref-ta := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.reconnect-clicked(); }
+                        clicked => {
+                            parent.spin-t = 0.0;
+                            parent.spinning = true;
+                            root.reconnect-clicked();
+                        }
                     }
                 }
 
