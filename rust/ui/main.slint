@@ -546,27 +546,27 @@ export component MainWindow inherits Window {
                                     }
 
                                     if active-mode == "pulse_scanner": HorizontalLayout {
-                                        spacing: 12px;
+                                        spacing: 10px;
                                         Text { text: "Style"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
                                         SlidingSegBar {
-                                            width: 240px;
+                                            width: 168px;
                                             bar-height: 28px;
-                                            labels: ["Pulse Center", "Cylon Scanner"];
+                                            labels: ["Pulse", "Scanner"];
                                             selected-index: pulse-cylon ? 1 : 0;
                                             selected(i) => { root.pulse-style-changed(i == 1); }
                                         }
                                         Rectangle { horizontal-stretch: 1; }
                                         ToggleSwitch { label: "Palette"; checked: pulse-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
-                                        SwatchBtn { width: 84px; label: "Accent"; swatch: pulse-accent; dimmed: pulse-use-palette; clicked => { root.mode-accent-clicked(); } }
+                                        SwatchBtn { width: 76px; label: "Accent"; swatch: pulse-accent; dimmed: pulse-use-palette; clicked => { root.mode-accent-clicked(); } }
                                     }
 
                                     if active-mode == "aurora_rain": HorizontalLayout {
-                                        spacing: 12px;
+                                        spacing: 10px;
                                         Text { text: "Style"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
                                         SlidingSegBar {
-                                            width: 264px;
+                                            width: 180px;
                                             bar-height: 28px;
-                                            labels: ["Aurora Borealis", "Raindrop Shimmer"];
+                                            labels: ["Aurora", "Raindrop"];
                                             selected-index: aurora-raindrop ? 1 : 0;
                                             selected(i) => { root.aurora-style-changed(i == 1); }
                                         }
