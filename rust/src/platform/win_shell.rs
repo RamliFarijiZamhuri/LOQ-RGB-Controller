@@ -43,6 +43,118 @@ fn to_wide(s: &str) -> Vec<u16> {
 
 /// Non-blocking native Windows color picker dialog (`ChooseColorW`) on a worker thread,
 /// keeping the Slint event loop and live preview animation responsive while picking colors.
+/// Prevent `winit 0.30.13` runaway resizing when dragging across mixed-DPI monitors on Windows 11
+/// (`rust-windowing/winit#4041` / PR `#4694`). Returns `true` once the subclass is installed
+/// (or was already installed), so callers can retry after the event loop creates the HWND.
+pub fn install_dpi_drag_fix(window_title: &str) -> bool {
+    use std::cell::Cell;
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallWindowProcW, EnumThreadWindows, GetWindowTextW, SetWindowLongPtrW, SetWindowPos,
+        GWLP_WNDPROC, SWP_NOACTIVATE, SWP_NOZORDER, WM_DPICHANGED, WM_ENTERSIZEMOVE,
+        WM_EXITSIZEMOVE, WNDPROC,
+    };
+
+    thread_local! {
+        static ORIG_WNDPROC: Cell<isize> = const { Cell::new(0) };
+        static IN_SIZE_MOVE: Cell<bool> = const { Cell::new(false) };
+        static IN_DPI_CHANGED: Cell<bool> = const { Cell::new(false) };
+        static TARGET_TITLE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+        static FOUND_HWND: Cell<isize> = const { Cell::new(0) };
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: HWND, _lparam: LPARAM) -> BOOL {
+        let mut buf = [0u16; 256];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        if len > 0 {
+            let text = String::from_utf16_lossy(&buf[..len as usize]);
+            let matches = TARGET_TITLE.with(|t| t.borrow().as_str() == text);
+            if matches {
+                FOUND_HWND.with(|slot| slot.set(hwnd.0 as isize));
+                return BOOL(0);
+            }
+        }
+        BOOL(1)
+    }
+
+    unsafe extern "system" fn dpi_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        let orig_ptr = ORIG_WNDPROC.with(|c| c.get());
+        let orig: WNDPROC = if orig_ptr == 0 {
+            None
+        } else {
+            Some(std::mem::transmute::<
+                isize,
+                unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+            >(orig_ptr))
+        };
+
+        match msg {
+            WM_ENTERSIZEMOVE => IN_SIZE_MOVE.with(|c| c.set(true)),
+            WM_EXITSIZEMOVE => IN_SIZE_MOVE.with(|c| c.set(false)),
+            WM_DPICHANGED => {
+                let dragging = IN_SIZE_MOVE.with(|c| c.get());
+                if dragging {
+                    if IN_DPI_CHANGED.with(|c| c.get()) {
+                        return LRESULT(0);
+                    }
+                    let suggested = if lparam.0 != 0 {
+                        Some(*(lparam.0 as *const RECT))
+                    } else {
+                        None
+                    };
+                    IN_DPI_CHANGED.with(|c| c.set(true));
+                    let res = CallWindowProcW(orig, hwnd, msg, wparam, lparam);
+                    if let Some(r) = suggested {
+                        let _ = SetWindowPos(
+                            hwnd,
+                            None,
+                            r.left,
+                            r.top,
+                            r.right - r.left,
+                            r.bottom - r.top,
+                            SWP_NOZORDER | SWP_NOACTIVATE,
+                        );
+                    }
+                    IN_DPI_CHANGED.with(|c| c.set(false));
+                    return res;
+                }
+            }
+            _ => {}
+        }
+
+        CallWindowProcW(orig, hwnd, msg, wparam, lparam)
+    }
+
+    if ORIG_WNDPROC.with(|c| c.get()) != 0 {
+        return true;
+    }
+
+    TARGET_TITLE.with(|t| *t.borrow_mut() = window_title.to_string());
+    FOUND_HWND.with(|s| s.set(0));
+    unsafe {
+        let _ = EnumThreadWindows(GetCurrentThreadId(), Some(enum_cb), LPARAM(0));
+        let raw = FOUND_HWND.with(|s| s.get());
+        if raw == 0 {
+            return false;
+        }
+        let hwnd = HWND(raw as *mut core::ffi::c_void);
+        let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, dpi_wndproc as *const () as isize);
+        if prev != 0 {
+            ORIG_WNDPROC.with(|c| c.set(prev));
+            tracing::info!("Installed Win32 mixed-DPI drag guard (hwnd=0x{raw:X}, winit#4041)");
+            return true;
+        }
+    }
+    false
+}
+
 pub fn pick_color_dialog_async(initial: Rgb, on_picked: impl FnOnce(Rgb) + Send + 'static) {
     if PICKER_OPEN
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)

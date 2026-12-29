@@ -265,7 +265,23 @@ pub(crate) fn sync_ui_from_config(
     ui.set_step_zone_colors(zones_model(get_zone_colors(cfg, "step_ladder_zone_colors")));
 }
 
+#[cfg(windows)]
+fn enable_per_monitor_dpi_awareness() {
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE,
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    unsafe {
+        if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).is_err() {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    // Must run before any Win32 HWND (Raw Input / Tray / winit) is created so DPI stays Per-Monitor V2.
+    #[cfg(windows)]
+    enable_per_monitor_dpi_awareness();
     let _log_guard = log::init_logging();
     let args: Vec<String> = std::env::args().collect();
 
@@ -649,6 +665,7 @@ fn main() -> anyhow::Result<()> {
     let sweep_state = Rc::new(RefCell::new(-1.0_f32));
     let last_mode_seen = Rc::new(RefCell::new(ui_cfg.borrow().active_mode.clone()));
     let last_wide_seen = Rc::new(RefCell::new(ui.get_is_wide()));
+    let dpi_guard_installed = Rc::new(RefCell::new(false));
     let (pick_tx, pick_rx) = mpsc::channel::<(Rgb, ui_wiring::ColorApplyFn)>();
     let preview_timer = Rc::new(Timer::default());
     {
@@ -661,6 +678,7 @@ fn main() -> anyhow::Result<()> {
         let sw = Rc::clone(&sweep_state);
         let lms = Rc::clone(&last_mode_seen);
         let lws = Rc::clone(&last_wide_seen);
+        let dgi = Rc::clone(&dpi_guard_installed);
         let wp_t = Rc::clone(&wave_phase);
         let cfg_t = Rc::clone(&ui_cfg);
         let commit_t = commit_cfg.clone();
@@ -678,6 +696,9 @@ fn main() -> anyhow::Result<()> {
             let Some(w) = ui_weak.upgrade() else { return };
             if !w.window().is_visible() {
                 return;
+            }
+            if !*dgi.borrow() && platform::win_shell::install_dpi_drag_fix("LOQ RGB Controller") {
+                *dgi.borrow_mut() = true;
             }
 
             // Recompute slider wave span immediately when crossing wide/compact breakpoint
@@ -782,6 +803,7 @@ fn main() -> anyhow::Result<()> {
     );
 
     ui.show()?;
+    let _ = platform::win_shell::install_dpi_drag_fix("LOQ RGB Controller");
     ui_wiring::maybe_check_updates(ui.as_weak(), false);
     slint::run_event_loop_until_quit()?;
 
