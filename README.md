@@ -35,7 +35,7 @@
 
 ---
 
-Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11** is auto-detected via `DriverManager` over USB HID Feature Reports.
+Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11 & Legion 24-Zone** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
 > [!NOTE]
 > **Branch status:** This branch (`rust-dev`) hosts the native **Rust + Slint** rewrite (**`v2.3.0-dev`**). For the current stable public release (`v2.0.0`, Python/PySide6), download **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Both share the exact same `config.json` (`config_version: 3`), installer `AppId`, and auto-updater asset contract, so `v2.0.0` can upgrade straight to `v2.3.0` when released.
@@ -43,7 +43,7 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 > [!WARNING]
 > **Avoid conflicts with other RGB software.**
 > This app talks directly to the Lenovo ITE USB HID controller (`0x048D`). Running two RGB controllers at the same time causes flickering because both write to the same HID interface.
-> - **Lenovo Vantage / Legion Space:** Turn off the built-in RGB profile or background permissions — on **LOQ Gen 10/11**, **completely quit Legion Space** from the system tray / Task Manager (closing its window alone can still hold the keyboard handle). Alternatively, switch to **Lenovo Legion Toolkit** with *Disable Lenovo Vantage*. If you open Vantage/Legion Space, toggle this app to **Off** first with `Ctrl + Alt + Space`.
+> - **Lenovo Vantage / Legion Space:** Turn off the built-in RGB profile or background permissions — on **24-Zone (LOQ Gen 10/11 & Legion)**, **completely quit Legion Space** from the system tray / Task Manager (closing its window alone can still hold the keyboard handle). Alternatively, switch to **Lenovo Legion Toolkit** with *Disable Lenovo Vantage*. If you open Vantage/Legion Space, toggle this app to **Off** first with `Ctrl + Alt + Space`.
 > - **Third-party RGB tools:** Do not run simultaneously with the RGB module of **Lenovo Legion Toolkit**, **L5P-Keyboard-RGB**, **OpenRGB**, or other ITE HID utilities.
 > - **Windows Dynamic Lighting:** On 24-Zone (`0x0059`) models, **Legion Space** can place `Legion Lighting Controller` above `Dynamic Lighting Background Controller` under `Settings → Personalization → Dynamic Lighting → Background light control`. Keeping `Dynamic Lighting Background Controller` at **#1** still works even with Dynamic Lighting **On** (the app also auto-promotes it on startup / **Reconnect**). Turning Dynamic Lighting **Off** remains the safest fallback if colors flicker or revert to Windows effects while idle.
 > - **`Fn + Space` shortcut:** Avoid pressing `Fn + Space` (Lenovo EC shortcut) while this app is running; use `Ctrl + Alt + Space` instead.
@@ -71,7 +71,7 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 
 This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo ITE HID interfaces (`VID 0x048D`) on startup:
 
-1. **24-Zone LampArray (priority 1):** `Usage Page 0x0059`, `Usage 0x0001` (standard 65-byte USB-IF HID LampArray protocol for LOQ Gen 10/11).
+1. **24-Zone LampArray (priority 1):** `Usage Page 0x0059`, `Usage 0x0001` (standard 65-byte USB-IF HID LampArray protocol for LOQ Gen 10/11 and Legion 24-Zone).
 2. **4-Zone ITE (priority 2):** `PID 0xC9xx`, `Usage Page 0xFF89`, `Usage 0x00CC` (33-byte `0xCC 0x16` protocol for LOQ Gen 8/9, Legion 4-Zone, and IdeaPad Gaming 3).
 
 ### Support matrix
@@ -81,7 +81,8 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 | **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Directly Tested** | **Primary reference unit** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). Both Python `v2.0.0` and Rust `v2.3.0-dev` verified on hardware (all 24 modes, Raw Input isolation, global hotkeys, and brightness scaling). |
 | **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (not *White Backlight*) with ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, `0xCC 0x16` protocol). PID is detected automatically. |
 | **Other Lenovo LOQ Gen 9** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (some `15IAX9` SKUs ship with *White Backlight*; check your SKU/PSREF). |
-| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Python-Confirmed)*** | Uses `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **User-confirmed working on Python `v2.0.0` (`15IRX10`, plus Legion user report with `Dynamic Lighting Background Controller` at #1); Rust `v2.3.0-dev` matches protocol bytes, `28/14 ms` MCU pacing, D3-wake retry, and `WindowsLighting` auto-promotion verbatim (not yet physically tested on Gen 10/11).** Completely quit **Legion Space** and place `Dynamic Lighting Background Controller` above `Legion Lighting Controller` (or turn *Windows Dynamic Lighting* **Off** if it still conflicts). |
+| **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Python-Confirmed)*** | Uses `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **User-confirmed working on Python `v2.0.0` (`15IRX10`); Rust `v2.3.0-dev` matches protocol bytes, `28/14 ms` MCU pacing, D3-wake retry, and `WindowsLighting` auto-promotion verbatim (not yet physically tested on Gen 10/11).** Completely quit **Legion Space** and place `Dynamic Lighting Background Controller` above `Legion Lighting Controller` (or turn *Windows Dynamic Lighting* **Off** if it still conflicts). |
+| **Lenovo Legion 24-Zone RGB** (LampArray `0x0059/0x0001` SKUs) | Gen 10+ (2025–2026) | **Beta *(User-Reported on Python)*** | Uses the same `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`) protocol as LOQ 24-Zone. **User-confirmed working on Python when `Dynamic Lighting Background Controller` is set to #1; Rust `v2.3.0-dev` auto-promotes `WindowsLighting` (not yet physically tested on Legion 24-Zone).** Completely quit **Legion Space**. *(Per-Key Spectrum SKUs are separate — see below.)* |
 | **Lenovo Legion 4-Zone RGB** (`Legion 5`, `Legion 5 Pro`, `Legion Slim 5` 4-Zone) | Gen 6–9 | Expected Compatible *(Untested)* | 4-Zone SKUs using the standard Lenovo ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 | **Lenovo IdeaPad Gaming 3 4-Zone RGB** | Gen 6–7 | Expected Compatible *(Untested)* | 4-Zone RGB SKUs using the ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`). |
 
