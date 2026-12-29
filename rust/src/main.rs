@@ -682,7 +682,7 @@ fn main() -> anyhow::Result<()> {
         let wp_t = Rc::clone(&wave_phase);
         let cfg_t = Rc::clone(&ui_cfg);
         let commit_t = commit_cfg.clone();
-        preview_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
+        let preview_tick: Rc<dyn Fn()> = Rc::new(move || {
             while let Ok((picked, apply)) = pick_rx.try_recv() {
                 let mut cfg = cfg_t.borrow_mut();
                 apply(&mut cfg, picked);
@@ -786,6 +786,10 @@ fn main() -> anyhow::Result<()> {
                     w.set_live_accent(accent);
                 }
             }
+        });
+        platform::win_shell::set_resize_tick(Rc::clone(&preview_tick));
+        preview_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
+            preview_tick();
         });
     }
 

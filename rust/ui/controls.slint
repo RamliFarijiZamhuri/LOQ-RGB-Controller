@@ -81,6 +81,9 @@ export component SlidingSegBar inherits Rectangle {
     private property <length> pad: 3px;
     private property <length> inner-w: max(1px, self.width - pad * 2);
     private property <length> seg-w: inner-w / count;
+    // Animate logical index instead of pixel `x`, so resizing the window never lags the pill behind its label.
+    private property <float> anim-idx: selected-index;
+    animate anim-idx { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     private property <bool> active-danger: last-is-danger && selected-index == count - 1;
     private property <color> pill-bg: active-danger ? #E5484D
         : brightness-mode ? (selected-index == 0 ? #5E6470 : selected-index == 1 ? #9198A6 : selected-index == 2 ? #C4C9D4 : #ECEEF2)
@@ -94,7 +97,7 @@ export component SlidingSegBar inherits Rectangle {
 
     // Subtle brightness halo behind active pill when brightness-mode is enabled
     if brightness-mode: Rectangle {
-        x: pad + selected-index * seg-w - 1px;
+        x: pad + anim-idx * seg-w - 1px;
         y: pad - 1px;
         width: seg-w + 2px;
         height: parent.height - pad * 2 + 2px;
@@ -104,19 +107,17 @@ export component SlidingSegBar inherits Rectangle {
         border-color: #ECEEF2;
         opacity: selected-index == 0 ? 0.04 : selected-index == 1 ? 0.12 : selected-index == 2 ? 0.22 : 0.36;
 
-        animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
         animate opacity { duration: 160ms; easing: ease-out; }
     }
 
     Rectangle {
-        x: pad + selected-index * seg-w;
+        x: pad + anim-idx * seg-w;
         y: pad;
         width: seg-w;
         height: parent.height - pad * 2;
         border-radius: 6px;
         background: pill-bg;
 
-        animate x { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
         animate background { duration: 160ms; easing: ease-out; }
     }
 

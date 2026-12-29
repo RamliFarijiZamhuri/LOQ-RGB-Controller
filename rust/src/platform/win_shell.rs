@@ -37,8 +37,16 @@ static CUSTOM_COLORS: OnceLock<std::sync::Mutex<[COLORREF; 16]>> = OnceLock::new
 
 use crate::platform::to_wide;
 
-/// Non-blocking native Windows color picker dialog (`ChooseColorW`) on a worker thread,
-/// keeping the Slint event loop and live preview animation responsive while picking colors.
+thread_local! {
+    static RESIZE_TICK: std::cell::RefCell<Option<std::rc::Rc<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Register a UI-thread tick invoked during Windows' modal resize/move loop so live preview
+/// animations keep running and layouts repaint smoothly while dragging window borders.
+pub fn set_resize_tick(cb: std::rc::Rc<dyn Fn()>) {
+    RESIZE_TICK.with(|slot| *slot.borrow_mut() = Some(cb));
+}
+
 /// Prevent `winit 0.30.13` runaway resizing when dragging across mixed-DPI monitors on Windows 11
 /// (`rust-windowing/winit#4041` / PR `#4694`). Returns `true` once the subclass is installed
 /// (or was already installed), so callers can retry after the event loop creates the HWND.
@@ -46,12 +54,15 @@ pub fn install_dpi_drag_fix(window_title: &str) -> bool {
     use std::cell::Cell;
     use windows::core::BOOL;
     use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::InvalidateRect;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, EnumThreadWindows, GetWindowTextW, SetWindowLongPtrW, SetWindowPos,
-        GWLP_WNDPROC, SWP_NOACTIVATE, SWP_NOZORDER, WM_DPICHANGED, WM_ENTERSIZEMOVE,
-        WM_EXITSIZEMOVE, WNDPROC,
+        CallWindowProcW, EnumThreadWindows, GetWindowTextW, KillTimer, SetTimer, SetWindowLongPtrW,
+        SetWindowPos, GWLP_WNDPROC, SWP_NOACTIVATE, SWP_NOZORDER, WM_DPICHANGED, WM_ENTERSIZEMOVE,
+        WM_EXITSIZEMOVE, WM_SIZE, WM_TIMER, WNDPROC,
     };
+
+    const TIMER_LIVE_RESIZE: usize = 0x4C4F_5101;
 
     thread_local! {
         static ORIG_WNDPROC: Cell<isize> = const { Cell::new(0) };
@@ -92,8 +103,31 @@ pub fn install_dpi_drag_fix(window_title: &str) -> bool {
         };
 
         match msg {
-            WM_ENTERSIZEMOVE => IN_SIZE_MOVE.with(|c| c.set(true)),
-            WM_EXITSIZEMOVE => IN_SIZE_MOVE.with(|c| c.set(false)),
+            WM_ENTERSIZEMOVE => {
+                IN_SIZE_MOVE.with(|c| c.set(true));
+                let _ = SetTimer(Some(hwnd), TIMER_LIVE_RESIZE, 50, None);
+            }
+            WM_EXITSIZEMOVE => {
+                IN_SIZE_MOVE.with(|c| c.set(false));
+                let _ = KillTimer(Some(hwnd), TIMER_LIVE_RESIZE);
+                let _ = InvalidateRect(Some(hwnd), None, false);
+            }
+            WM_SIZE if IN_SIZE_MOVE.with(|c| c.get()) => {
+                let res = CallWindowProcW(orig, hwnd, msg, wparam, lparam);
+                let _ = InvalidateRect(Some(hwnd), None, false);
+                return res;
+            }
+            WM_TIMER if wparam.0 == TIMER_LIVE_RESIZE => {
+                RESIZE_TICK.with(|slot| {
+                    if let Ok(g) = slot.try_borrow() {
+                        if let Some(cb) = g.as_ref() {
+                            cb();
+                        }
+                    }
+                });
+                let _ = InvalidateRect(Some(hwnd), None, false);
+                return LRESULT(0);
+            }
             WM_DPICHANGED => {
                 let dragging = IN_SIZE_MOVE.with(|c| c.get());
                 if dragging {
