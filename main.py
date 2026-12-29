@@ -339,8 +339,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("LOQ RGB Controller")
         self.setWindowIcon(self._app_icon)
         # Strict 4px grid proportions; fits cleanly above taskbar even at 150% DPI scaling
-        self.setMinimumSize(880, 640)
-        self.resize(980, 672)
+        self.setMinimumSize(880, 680)
+        self.resize(980, 700)
 
         self._mode_tiles: dict[str, ModeTileWidget] = {}
         self._palette_buttons: dict[str, QPushButton] = {}
@@ -644,7 +644,7 @@ class MainWindow(QMainWindow):
         self._ctrl_card.setObjectName("SurfacePanel")
         c_lay = QVBoxLayout(self._ctrl_card)
         c_lay.setContentsMargins(16, 12, 16, 12)
-        c_lay.setSpacing(10)
+        c_lay.setSpacing(8)
 
         # 1. Brightness (1–4)
         b_group = QVBoxLayout()
@@ -1199,7 +1199,8 @@ class MainWindow(QMainWindow):
         on the strict 4px grid when resizing or entering fullscreen / maximized mode.
         """
         target_cols = 3 if width >= 1320 else 2
-        expanded = (width >= 1200) and (height >= 680)
+        # Require height >= 760 so expanded right-panel controls never crush pal_grid
+        expanded = (width >= 1200) and (height >= 760)
 
         # Keep right control column well-proportioned on 8px increments (344px .. 400px)
         raw_w = max(344, min(400, int(width * 0.30)))
