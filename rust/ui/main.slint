@@ -7,6 +7,26 @@ import { LoqDeckPreview } from "./deck_preview.slint";
 
 export { ModeItem, ModePair, ModeTriple }
 
+// Responsive 3x2 preset strip so 4-zone custom modes never overflow at narrow window widths.
+component PresetGrid inherits VerticalLayout {
+    in property <bool> enabled: true;
+    callback preset-clicked(string);
+    spacing: 6px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
+        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "LOQ RGB Controller";
     icon: @image-url("../../assets/app_icon.png");
@@ -493,15 +513,7 @@ export component MainWindow inherits Window {
                                             SwatchBtn { horizontal-stretch: 1; label: "Z3"; swatch: static-colors[2]; clicked => { root.static-zone-clicked(2); } }
                                             SwatchBtn { horizontal-stretch: 1; label: "Z4"; swatch: static-colors[3]; clicked => { root.static-zone-clicked(3); } }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            PillBtn { horizontal-stretch: 1; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-                                            PillBtn { horizontal-stretch: 1; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
-                                        }
+                                        PresetGrid { preset-clicked(name) => { root.preset-clicked(name); } }
                                     }
 
                                     if active-mode == "smooth_wave": HorizontalLayout {
@@ -619,15 +631,7 @@ export component MainWindow inherits Window {
                                             }
                                             Rectangle { horizontal-stretch: 1; }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
-                                        }
+                                        PresetGrid { enabled: !mode-use-palette; preset-clicked(name) => { root.preset-clicked(name); } }
                                     }
 
                                     if active-mode == "step_ladder": VerticalLayout {
@@ -647,15 +651,7 @@ export component MainWindow inherits Window {
                                             SwatchBtn { horizontal-stretch: 1; label: "Z3"; swatch: step-zone-colors[2]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(2); } }
                                             SwatchBtn { horizontal-stretch: 1; label: "Z4"; swatch: step-zone-colors[3]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(3); } }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-                                            PillBtn { horizontal-stretch: 1; enabled: !mode-use-palette; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
-                                        }
+                                        PresetGrid { enabled: !mode-use-palette; preset-clicked(name) => { root.preset-clicked(name); } }
                                     }
 
                                     if active-mode == "breathing_glow" || active-mode == "heartbeat" || active-mode == "matrix_pulse": HorizontalLayout {
