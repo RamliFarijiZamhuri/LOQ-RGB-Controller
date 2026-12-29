@@ -119,7 +119,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("loq_rgb")
 
-APP_VERSION = "v2.0.0"
+APP_VERSION = "v2.1.0-beta.1"
 UPDATE_RECHECK_COOLDOWN_SEC = 7200.0  # 2h cooldown after a successful check; immediate retry if offline
 PROFILE_IDS = ("profile_1", "profile_2", "profile_3", "profile_4")
 
