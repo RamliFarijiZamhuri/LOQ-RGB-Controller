@@ -153,11 +153,14 @@ export component MainWindow inherits Window {
     private property <float> brightness-scale: clamp(brightness, 1, 4) * 0.25;
 
     VerticalLayout {
+        width: parent.width;
+        height: parent.height;
         spacing: 0px;
 
         // ===== Header (56px matte Storm Grey matching Python AppHeaderWidget) =====
         Rectangle {
             height: 56px;
+            vertical-stretch: 0;
             background: #18191D;
 
             // Quiet 1px bottom hairline + live 4-zone RGB reflection rail
@@ -351,12 +354,15 @@ export component MainWindow inherits Window {
             // ---------- Left Column ----------
             Rectangle {
                 horizontal-stretch: 1;
+                vertical-stretch: 1;
                 background: #1F2126;
                 border-radius: 12px;
                 border-width: 1px;
                 border-color: #EEF0F414;
 
                 VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
                     padding: 16px;
                     spacing: 12px;
 
@@ -393,9 +399,12 @@ export component MainWindow inherits Window {
                     // Modes Grid <-> Off View with smooth cross-fade
                     Rectangle {
                         vertical-stretch: 1;
+                        clip: true;
                         background: transparent;
 
                         VerticalLayout {
+                            width: parent.width;
+                            height: parent.height;
                             spacing: 12px;
                             opacity: is-off ? 0.0 : 1.0;
                             visible: self.opacity > 0.01;
@@ -684,6 +693,8 @@ export component MainWindow inherits Window {
 
                         // Page 1: Off Empty State (crisp vector-like power ring)
                         VerticalLayout {
+                            width: parent.width;
+                            height: parent.height;
                             alignment: center;
                             spacing: 12px;
                             opacity: is-off ? 1.0 : 0.0;
@@ -755,10 +766,10 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // ---------- Right Column (344px compact, 380px wide matching screenshots) ----------
+            // ---------- Right Column (344px compact, 380px wide; constant vertical height so crossing is-wide never clips bottom) ----------
             VerticalLayout {
                 width: is-wide ? 380px : 344px;
-                spacing: is-wide ? 14px : 12px;
+                spacing: 12px;
 
                 // Live Preview Card (LOQ 15IRX9 miniature keyboard deck)
                 Rectangle {
@@ -784,7 +795,7 @@ export component MainWindow inherits Window {
                         }
 
                         LoqDeckPreview {
-                            height: is-wide ? 124px : 108px;
+                            height: 108px;
                             virtual-zones: preview-zones;
                             zone-colors: live-4zones;
                             border-tint: deck-border-tint;
@@ -804,11 +815,13 @@ export component MainWindow inherits Window {
                     border-color: #EEF0F414;
 
                     VerticalLayout {
+                        width: parent.width;
+                        height: parent.height;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: is-wide ? 14px : 12px;
-                        padding-bottom: is-wide ? 14px : 12px;
-                        spacing: is-wide ? 12px : 8px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        spacing: 8px;
 
                         // Brightness
                         VerticalLayout {
