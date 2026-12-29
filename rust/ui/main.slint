@@ -7,24 +7,18 @@ import { LoqDeckPreview } from "./deck_preview.slint";
 
 export { ModeItem, ModePair, ModeTriple }
 
-// Responsive 3x2 preset strip so 4-zone custom modes never overflow at narrow window widths.
-component PresetGrid inherits VerticalLayout {
+// Single flexible preset row: shrinks evenly with elide at narrow widths without overflowing.
+component PresetGrid inherits HorizontalLayout {
     in property <bool> enabled: true;
     callback preset-clicked(string);
     spacing: 6px;
 
-    HorizontalLayout {
-        spacing: 6px;
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
-    }
-    HorizontalLayout {
-        spacing: 6px;
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
-        PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 6px; enabled: root.enabled; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
-    }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
 }
 
 export component MainWindow inherits Window {
