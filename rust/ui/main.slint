@@ -530,7 +530,7 @@ export component MainWindow inherits Window {
                                     }
 
                                     if active-mode == "ripple_type": HorizontalLayout {
-                                        spacing: 16px;
+                                        spacing: 10px;
                                         ToggleSwitch { label: "Palette"; checked: reactive-use-palette; toggled(v) => { root.reactive-palette-toggled(v); } }
                                         ToggleSwitch { label: "Idle glow"; checked: reactive-base-glow; toggled(v) => { root.reactive-glow-toggled(v); } }
                                         Rectangle { horizontal-stretch: 1; }
@@ -540,6 +540,7 @@ export component MainWindow inherits Window {
                                             font-family: "Consolas";
                                             font-size: 11px;
                                             vertical-alignment: center;
+                                            overflow: elide;
                                         }
                                         SwatchBtn { width: 88px; label: "Accent"; swatch: reactive-color; dimmed: reactive-use-palette; clicked => { root.reactive-accent-clicked(); } }
                                     }

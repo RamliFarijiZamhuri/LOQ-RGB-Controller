@@ -494,7 +494,7 @@ impl RgbMode for RippleTypeMode {
     }
     fn status_text(&self) -> Option<String> {
         Some(if self.key_count == 0 {
-            "Internal KBD — start typing".to_string()
+            "Type to ripple".to_string()
         } else {
             format!("Keys: {}", self.key_count)
         })
