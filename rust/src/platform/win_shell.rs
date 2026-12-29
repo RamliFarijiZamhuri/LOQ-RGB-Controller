@@ -1,7 +1,5 @@
 //! Native Win32 color picker dialog and System Tray icon controller.
 
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, OnceLock};
@@ -37,9 +35,7 @@ static TRAY_MODE_IDS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::ne
 static PICKER_OPEN: AtomicBool = AtomicBool::new(false);
 static CUSTOM_COLORS: OnceLock<std::sync::Mutex<[COLORREF; 16]>> = OnceLock::new();
 
-fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(Some(0)).collect()
-}
+use crate::platform::to_wide;
 
 /// Non-blocking native Windows color picker dialog (`ChooseColorW`) on a worker thread,
 /// keeping the Slint event loop and live preview animation responsive while picking colors.

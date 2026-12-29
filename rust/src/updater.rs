@@ -2,7 +2,6 @@
 //! - Strict HTTPS URL whitelist + manual per-hop redirect guard (Windows SChannel TLS)
 //! - Size caps (`64 KB` checksums/metadata, `150 MB` installer)
 //! - Exact Python-compatible `SHA256SUMS.txt` parser & constant-time SHA-256 verification
-//! - Two embedded public key slots + soft-fail signature hook (populated at Fase 6 release).
 
 use std::io::Read;
 use std::os::windows::process::CommandExt;
@@ -16,27 +15,9 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 pub const DEFAULT_REPO: &str = "RamliFarijiZamhuri/LOQ-RGB-Controller";
-pub const ALLOWED_PREFIXES: &[&str] = &[
-    "https://github.com/",
-    "https://objects.githubusercontent.com/",
-    "https://release-assets.githubusercontent.com/",
-];
 pub const MAX_CHECKSUMS_BYTES: usize = 64 * 1024;
 pub const MAX_INSTALLER_BYTES: usize = 150 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
-
-/// Embedded minisign/ed25519 public keys (primary + offline backup). Populated at Fase 6.
-pub const PRIMARY_PUBKEY: &str = "";
-pub const BACKUP_PUBKEY: &str = "";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SignatureStatus {
-    NotConfigured,
-    MissingSignature,
-    #[allow(dead_code)]
-    Valid,
-    InvalidSoftFail(String),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -44,12 +25,14 @@ pub struct UpdateInfo {
     pub installer_name: String,
     pub installer_url: String,
     pub checksums_url: String,
-    pub sig_url: Option<String>,
     pub release_url: String,
 }
 
 pub fn is_trusted_download_url(url: &str) -> bool {
-    ALLOWED_PREFIXES.iter().any(|p| url.starts_with(p))
+    let repo_dl = format!("https://github.com/{DEFAULT_REPO}/releases/download/");
+    url.starts_with(&repo_dl)
+        || url.starts_with("https://objects.githubusercontent.com/")
+        || url.starts_with("https://release-assets.githubusercontent.com/")
 }
 
 pub fn parse_semver(tag: &str) -> Option<(u64, u64, u64)> {
@@ -122,19 +105,6 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-/// Soft-fail signature check hook for v2.3.0 (upgraded to hard-fail after key rollout stabilizes).
-pub fn verify_signature_soft_fail(_payload: &[u8], signature: Option<&str>) -> SignatureStatus {
-    if PRIMARY_PUBKEY.is_empty() && BACKUP_PUBKEY.is_empty() {
-        return SignatureStatus::NotConfigured;
-    }
-    match signature {
-        None | Some("") => SignatureStatus::MissingSignature,
-        Some(_) => {
-            SignatureStatus::InvalidSoftFail("signature verifier wired in Fase 6".to_string())
-        }
-    }
-}
-
 fn build_secure_agent(timeout: Duration) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
@@ -154,7 +124,6 @@ pub fn parse_release_update_info(json: &serde_json::Value) -> Option<UpdateInfo>
     let assets = json.get("assets")?.as_array()?;
     let mut installer: Option<(String, String)> = None;
     let mut checksums_url: Option<String> = None;
-    let mut sig_url: Option<String> = None;
 
     for asset in assets {
         let Some(raw_name) = asset.get("name").and_then(serde_json::Value::as_str) else {
@@ -183,8 +152,6 @@ pub fn parse_release_update_info(json: &serde_json::Value) -> Option<UpdateInfo>
             installer = Some((safe_name, url.to_string()));
         } else if lower == "sha256sums.txt" {
             checksums_url = Some(url.to_string());
-        } else if lower == "sha256sums.txt.minisig" {
-            sig_url = Some(url.to_string());
         }
     }
 
@@ -200,7 +167,6 @@ pub fn parse_release_update_info(json: &serde_json::Value) -> Option<UpdateInfo>
         installer_name,
         installer_url,
         checksums_url: checksums_url?,
-        sig_url,
         release_url,
     })
 }
@@ -251,7 +217,7 @@ pub fn updates_dir() -> PathBuf {
 }
 
 /// Download `SHA256SUMS.txt` and installer with percentage progress callbacks, verify SHA-256
-/// (constant-time) & optional soft-fail signature, and write to `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates`.
+/// (constant-time), and write atomically to `%LOCALAPPDATA%\LOQ-RGB-Controller\Updates`.
 pub fn download_and_verify_installer(
     info: &UpdateInfo,
     on_progress: impl Fn(u8),
@@ -273,24 +239,6 @@ pub fn download_and_verify_installer(
     let expected = parse_sha256sums(&sums_text, &safe_name.to_string_lossy())
         .ok_or_else(|| anyhow::anyhow!("Installer hash missing from SHA256SUMS.txt"))?;
 
-    let sig_text = match &info.sig_url {
-        Some(url) if is_trusted_download_url(url) => {
-            fetch_trusted_bytes(url, MAX_CHECKSUMS_BYTES, Duration::from_secs(10))
-                .ok()
-                .and_then(|b| String::from_utf8(b).ok())
-        }
-        _ => None,
-    };
-    match verify_signature_soft_fail(sums_text.as_bytes(), sig_text.as_deref()) {
-        SignatureStatus::Valid | SignatureStatus::NotConfigured => {}
-        SignatureStatus::MissingSignature => {
-            tracing::warn!("SHA256SUMS.txt signature missing (soft-fail in v2.3.0)");
-        }
-        SignatureStatus::InvalidSoftFail(reason) => {
-            tracing::warn!("SHA256SUMS.txt signature invalid (soft-fail in v2.3.0): {reason}");
-        }
-    }
-
     let installer_bytes = fetch_trusted_bytes_with_progress(
         &info.installer_url,
         MAX_INSTALLER_BYTES,
@@ -304,8 +252,32 @@ pub fn download_and_verify_installer(
 
     let dir = updates_dir();
     std::fs::create_dir_all(&dir)?;
+    // Remove stale installers so old downloads don't accumulate on disk.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.to_ascii_lowercase().ends_with("-setup.exe"))
+            {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
     let dest = dir.join(safe_name);
-    std::fs::write(&dest, &installer_bytes)?;
+    let tmp = dir.join(format!(
+        ".{}.{}.tmp",
+        safe_name.to_string_lossy(),
+        std::process::id()
+    ));
+    if let Err(err) = std::fs::write(&tmp, &installer_bytes) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    if let Err(err) = std::fs::rename(&tmp, &dest) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
+    }
     Ok(dest)
 }
 

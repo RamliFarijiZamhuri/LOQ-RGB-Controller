@@ -70,10 +70,7 @@ pub fn build_diagnose_report(devices: &[HidDeviceInfo], model: &str) -> String {
 pub fn run_diagnose<T: HidTransport>(transport: &mut T) -> anyhow::Result<PathBuf> {
     let devices = transport.enumerate(VENDOR_ID)?;
     let report = build_diagnose_report(&devices, "Windows PC");
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let out_path = base.join("LOQ-RGB-Controller").join("loq-rgb-diagnose.txt");
+    let out_path = crate::config::app_data_dir().join("loq-rgb-diagnose.txt");
     if let Some(parent) = out_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

@@ -103,7 +103,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Smaller binary:** Release `.exe` dropped from `11.82 MB` to **`10.71 MB`** (`5.49 MB` zip estimate; Inno Setup LZMA2 `Setup.exe` size verified by CI `package-preview`).
 - **Independent per-mode settings:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, and `Palette` are now saved per mode under `config.json["mode_settings"]` (bars default to full on first open; top-level keys stay synced for clean rollback to Python `v2.0.0`/`v2.1.0`).
 - **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder` (ported from `dev` `43b4478`), click-only glow on `ModeCard` (0% idle CPU), non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
-- **Hardened IPC & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click SHA-256 verified auto-update with `%` progress, 2-hour background re-check cooldown, retryable label, and GitHub browser fallback. Offline `minisign` key rotation guide added in [`docs/KEY-ROTATION.md`](docs/KEY-ROTATION.md) (soft-fail placeholder in `v2.3.0`).
+- **Hardened IPC & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click SHA-256 verified auto-update with `%` progress, 2-hour background re-check cooldown, retryable label, and GitHub browser fallback.
 - **24-Zone `WindowsLighting` auto-promotion & clearer `--diagnose`:** Ported from `dev` (`153da89`, `242328d`) — automatically promotes `WindowsLighting` to slot #1 in HKCU (no Admin) and retries once on startup / **Reconnect** / sleep-wake if 24-Zone LampArray is blocked, and instructs users to copy `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` after `--diagnose`.
 - **External `.py` plugins discontinued:** Removed in `v2.3.0` to eliminate embedded interpreter bloat and arbitrary Python code execution. Use built-in modes, profiles, and custom colors/presets instead.
 
@@ -197,7 +197,7 @@ loq-rgb-controller/
 ├── installer/
 │   └── LOQ-RGB-Setup.iss       # Inno Setup 6 installer (supports /DSourceExe for Rust & --onedir for Python)
 ├── docs/
-│   └── KEY-ROTATION.md         # Offline minisign primary/backup signing key & rotation guide
+│   └── screenshots/            # Dashboard preview screenshots
 ├── .github/workflows/
 │   ├── rust-ci.yml             # fmt, clippy, check, test & Inno Setup preview artifact on rust-dev
 │   ├── rust-release.yml        # Manual Rust release workflow (Setup.exe + SHA256SUMS.txt)

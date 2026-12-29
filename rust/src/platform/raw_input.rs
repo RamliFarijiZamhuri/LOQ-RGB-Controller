@@ -1,8 +1,6 @@
 //! Windows Raw Input internal keyboard filter (`\ACPI#` and `VID_048D` only).
 //! External USB / Bluetooth keyboards and injected events (`hDevice == 0`) are ignored.
 
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::OnceLock;
@@ -13,11 +11,11 @@ use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUT,
-    RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RIDI_DEVICENAME, RID_INPUT,
+    RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIDI_DEVICENAME, RID_INPUT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetMessageW, RegisterClassW, TranslateMessage, CS_HREDRAW,
-    CS_VREDRAW, HWND_MESSAGE, MSG, WM_INPUT, WNDCLASSW,
+    CS_VREDRAW, GIDC_REMOVAL, HWND_MESSAGE, MSG, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 
 use crate::platform::power::is_resume_event;
@@ -28,9 +26,7 @@ static RAW_DEVICE_CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<isi
     OnceLock::new();
 static RESUME_TX: OnceLock<Sender<()>> = OnceLock::new();
 
-fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(Some(0)).collect()
-}
+use crate::platform::to_wide;
 
 pub const INTERNAL_PATH_TOKENS: &[&str] = &["\\ACPI#", "VID_048D"];
 
@@ -85,8 +81,22 @@ unsafe extern "system" fn raw_input_wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if is_resume_event(msg, wparam.0) {
+        if let Some(cache) = RAW_DEVICE_CACHE.get() {
+            if let Ok(mut m) = cache.lock() {
+                m.clear();
+            }
+        }
         if let Some(tx) = RESUME_TX.get() {
             let _ = tx.send(());
+        }
+        return LRESULT(0);
+    }
+    if msg == WM_INPUT_DEVICE_CHANGE && wparam.0 as u32 == GIDC_REMOVAL {
+        // Evict removed hDevice so Windows handle reuse cannot misclassify a new keyboard.
+        if let Some(cache) = RAW_DEVICE_CACHE.get() {
+            if let Ok(mut m) = cache.lock() {
+                m.remove(&lparam.0);
+            }
         }
         return LRESULT(0);
     }
@@ -164,7 +174,7 @@ pub fn reregister_raw_input_keyboard() {
     let rid = [RAWINPUTDEVICE {
         usUsagePage: 0x01,
         usUsage: 0x06,
-        dwFlags: RIDEV_INPUTSINK,
+        dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY,
         hwndTarget: hwnd,
     }];
     unsafe {

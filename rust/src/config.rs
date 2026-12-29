@@ -130,11 +130,15 @@ impl Default for AppConfig {
     }
 }
 
-pub fn default_config_path() -> PathBuf {
+pub fn app_data_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("LOQ-RGB-Controller").join("config.json")
+    base.join("LOQ-RGB-Controller")
+}
+
+pub fn default_config_path() -> PathBuf {
+    app_data_dir().join("config.json")
 }
 
 fn sanitize_mode_id(raw: &str, fallback: &str) -> String {

@@ -1,17 +1,28 @@
 //! Hardware-agnostic HID transport trait so drivers can be unit-tested without real USB devices.
 
 use std::ffi::CString;
-use thiserror::Error;
+use std::fmt;
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum HidError {
-    #[error("HID device not found")]
     NotFound,
-    #[error("HID access denied (check Legion Space / Windows Dynamic Lighting)")]
     AccessDenied,
-    #[error("HID write failed: {0}")]
     WriteFailed(String),
 }
+
+impl fmt::Display for HidError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("HID device not found"),
+            Self::AccessDenied => {
+                f.write_str("HID access denied (check Legion Space / Windows Dynamic Lighting)")
+            }
+            Self::WriteFailed(msg) => write!(f, "HID write failed: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for HidError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HidDeviceInfo {

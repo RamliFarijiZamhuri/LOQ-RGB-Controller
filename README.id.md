@@ -103,7 +103,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Ukuran biner lebih kecil:** File `.exe` release turun dari `11.82 MB` ke **`10.71 MB`** (estimasi zip `5.49 MB`; ukuran `Setup.exe` Inno Setup LZMA2 diverifikasi oleh job CI `package-preview`).
 - **Pengaturan terpisah per mode:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, dan `Palette` kini disimpan per mode di `config.json["mode_settings"]` (bar default penuh saat pertama dibuka; key top-level tetap sinkron untuk rollback aman ke Python `v2.0.0`/`v2.1.0`).
 - **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder` (port dari `dev` `43b4478`), glow khusus saat klik di `ModeCard` (0% CPU saat diam), pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
-- **Hardening IPC & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terverifikasi SHA-256 dengan progres `%`, cooldown cek latar belakang 2 jam, label retry, dan fallback browser GitHub. Panduan rotasi kunci offline `minisign` tersedia di [`docs/KEY-ROTATION.md`](docs/KEY-ROTATION.md) (placeholder soft-fail di `v2.3.0`).
+- **Hardening IPC & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terverifikasi SHA-256 dengan progres `%`, cooldown cek latar belakang 2 jam, label retry, dan fallback browser GitHub.
 - **Auto-promotion `WindowsLighting` 24-Zone & pesan `--diagnose`:** Di-port dari `dev` (`153da89`, `242328d`) — otomatis menaikkan `WindowsLighting` ke urutan #1 di HKCU (tanpa Admin) dan mencoba ulang sekali saat startup / **Reconnect** / sleep-wake jika 24-Zone LampArray terblokir, serta mengarahkan pengguna menyalin `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` setelah `--diagnose`.
 - **Plugin eksternal `.py` dihentikan:** Dihapus di `v2.3.0` untuk menghindari beban interpreter Python tertanam dan risiko eksekusi kode arbitrer. Gunakan 24 mode bawaan, profil, serta warna/preset kustom.
 
@@ -197,7 +197,7 @@ loq-rgb-controller/
 ├── installer/
 │   └── LOQ-RGB-Setup.iss       # Installer Inno Setup 6 (mendukung /DSourceExe Rust & --onedir Python)
 ├── docs/
-│   └── KEY-ROTATION.md         # Panduan rotasi & kunci signing offline minisign primary/backup
+│   └── screenshots/            # Screenshot pratinjau dashboard
 ├── .github/workflows/
 │   ├── rust-ci.yml             # fmt, clippy, check, test & artefak preview Inno Setup di rust-dev
 │   ├── rust-release.yml        # Workflow rilis manual Rust (Setup.exe + SHA256SUMS.txt)

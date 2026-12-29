@@ -87,6 +87,48 @@ pub(crate) fn maybe_check_updates(ui_weak: slint::Weak<MainWindow>, manual: bool
     });
 }
 
+fn bind_zone_picker(
+    idx: i32,
+    ui_cfg: &Rc<RefCell<AppConfig>>,
+    pick_tx: &Sender<(Rgb, ColorApplyFn)>,
+    color_key: &'static str,
+    sync_key: &'static str,
+) {
+    let z = (idx as usize).min(3);
+    let cur = get_zone_colors(&ui_cfg.borrow(), color_key)[z];
+    let tx = pick_tx.clone();
+    pick_color_dialog_async(cur, move |picked| {
+        let apply: ColorApplyFn = Box::new(move |cfg, col| {
+            let mut cols = get_zone_colors(cfg, color_key);
+            if extra_bool(cfg, sync_key, false) {
+                cols = [col; 4];
+            } else {
+                cols[z] = col;
+            }
+            set_zone_colors(cfg, color_key, cols);
+        });
+        let _ = tx.send((picked, apply));
+    });
+}
+
+fn apply_zone_sync<F: Fn(AppConfig, bool)>(
+    cfg_rc: &Rc<RefCell<AppConfig>>,
+    commit: &F,
+    mode_id: &'static str,
+    color_key: &'static str,
+    sync_key: &'static str,
+    enabled: bool,
+) {
+    let mut cfg = cfg_rc.borrow_mut();
+    set_extra_bool(&mut cfg, sync_key, enabled);
+    if enabled {
+        set_accent_use_palette(&mut cfg, mode_id, false);
+        let first = get_zone_colors(&cfg, color_key)[0];
+        set_zone_colors(&mut cfg, color_key, [first; 4]);
+    }
+    commit(cfg.clone(), false);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn wire_ui_callbacks<F>(
     ui: &MainWindow,
@@ -546,70 +588,48 @@ pub fn wire_ui_callbacks<F>(
         let c = Rc::clone(&ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_audio_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            set_extra_bool(&mut cfg, "audio_sync_all", v);
-            if v {
-                set_accent_use_palette(&mut cfg, "audio_visualizer", false);
-                let first = get_zone_colors(&cfg, "audio_zone_colors")[0];
-                set_zone_colors(&mut cfg, "audio_zone_colors", [first; 4]);
-            }
-            commit(cfg.clone(), false);
+            apply_zone_sync(
+                &c,
+                &commit,
+                "audio_visualizer",
+                "audio_zone_colors",
+                "audio_sync_all",
+                v,
+            );
         });
     }
     {
         let c = Rc::clone(&ui_cfg);
         let tx = pick_tx.clone();
         ui.on_audio_zone_clicked(move |idx| {
-            let z = (idx as usize).min(3);
-            let cur = get_zone_colors(&c.borrow(), "audio_zone_colors")[z];
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    let mut cols = get_zone_colors(cfg, "audio_zone_colors");
-                    if extra_bool(cfg, "audio_sync_all", false) {
-                        cols = [col; 4];
-                    } else {
-                        cols[z] = col;
-                    }
-                    set_zone_colors(cfg, "audio_zone_colors", cols);
-                });
-                let _ = tx.send((picked, apply));
-            });
+            bind_zone_picker(idx, &c, &tx, "audio_zone_colors", "audio_sync_all");
         });
     }
     {
         let c = Rc::clone(&ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_step_sync_toggled(move |v| {
-            let mut cfg = c.borrow_mut();
-            set_extra_bool(&mut cfg, "step_ladder_sync_all", v);
-            if v {
-                set_accent_use_palette(&mut cfg, "step_ladder", false);
-                let first = get_zone_colors(&cfg, "step_ladder_zone_colors")[0];
-                set_zone_colors(&mut cfg, "step_ladder_zone_colors", [first; 4]);
-            }
-            commit(cfg.clone(), false);
+            apply_zone_sync(
+                &c,
+                &commit,
+                "step_ladder",
+                "step_ladder_zone_colors",
+                "step_ladder_sync_all",
+                v,
+            );
         });
     }
     {
         let c = Rc::clone(&ui_cfg);
         let tx = pick_tx.clone();
         ui.on_step_zone_clicked(move |idx| {
-            let z = (idx as usize).min(3);
-            let cur = get_zone_colors(&c.borrow(), "step_ladder_zone_colors")[z];
-            let tx = tx.clone();
-            pick_color_dialog_async(cur, move |picked| {
-                let apply: ColorApplyFn = Box::new(move |cfg, col| {
-                    let mut cols = get_zone_colors(cfg, "step_ladder_zone_colors");
-                    if extra_bool(cfg, "step_ladder_sync_all", false) {
-                        cols = [col; 4];
-                    } else {
-                        cols[z] = col;
-                    }
-                    set_zone_colors(cfg, "step_ladder_zone_colors", cols);
-                });
-                let _ = tx.send((picked, apply));
-            });
+            bind_zone_picker(
+                idx,
+                &c,
+                &tx,
+                "step_ladder_zone_colors",
+                "step_ladder_sync_all",
+            );
         });
     }
 

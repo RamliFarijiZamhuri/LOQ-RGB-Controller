@@ -452,13 +452,17 @@ fn ipc_autostart_power_and_raw_input_guards() {
 fn updater_semver_sums_and_security_checks() {
     use crate::updater::{
         constant_time_eq, is_newer_version, is_trusted_download_url, parse_sha256sums, sha256_hex,
-        verify_signature_soft_fail, SignatureStatus,
     };
     assert!(is_newer_version("v2.1.0", "v2.3.0"));
     assert!(is_newer_version("v2.3.0-dev", "v2.3.0"));
     assert!(!is_newer_version("v2.3.0", "v2.1.0"));
-    assert!(is_trusted_download_url(
-        "https://github.com/org/repo/releases/x"
+    let repo_base = format!(
+        "https://github.com/{}/releases/download/v2.4.0",
+        crate::updater::DEFAULT_REPO
+    );
+    assert!(is_trusted_download_url(&format!("{repo_base}/x-Setup.exe")));
+    assert!(!is_trusted_download_url(
+        "https://github.com/other/evil-repo/releases/download/v2.4.0/x-Setup.exe"
     ));
     assert!(!is_trusted_download_url("https://evil.example/Setup.exe"));
 
@@ -467,21 +471,17 @@ fn updater_semver_sums_and_security_checks() {
     let got = parse_sha256sums(&sums, "LOQ-RGB-Controller-v2.3.0-Setup.exe").unwrap();
     assert!(constant_time_eq(&got, &digest));
     assert!(!constant_time_eq(&got, &"0".repeat(64)));
-    assert_eq!(
-        verify_signature_soft_fail(b"x", None),
-        SignatureStatus::NotConfigured
-    );
 
     let good = serde_json::json!({
         "tag_name": "v2.4.0",
         "assets": [
             {
                 "name": "LOQ-RGB-Controller-v2.4.0-Setup.exe",
-                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/LOQ-RGB-Controller-v2.4.0-Setup.exe"
+                "browser_download_url": format!("{repo_base}/LOQ-RGB-Controller-v2.4.0-Setup.exe")
             },
             {
                 "name": "SHA256SUMS.txt",
-                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/SHA256SUMS.txt"
+                "browser_download_url": format!("{repo_base}/SHA256SUMS.txt")
             }
         ]
     });
@@ -494,7 +494,7 @@ fn updater_semver_sums_and_security_checks() {
         "assets": [
             {
                 "name": "../evil-Setup.exe",
-                "browser_download_url": "https://github.com/org/repo/releases/download/v2.4.0/evil-Setup.exe"
+                "browser_download_url": format!("{repo_base}/evil-Setup.exe")
             },
             {
                 "name": "SHA256SUMS.txt",

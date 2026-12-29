@@ -2,8 +2,6 @@
 //! Primary: Task Scheduler `ONLOGON` (`LOQ-RGB-Controller-AutoStart`)
 //! Fallback: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`LOQ-RGB-Controller`).
 
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -77,9 +75,7 @@ pub fn apply_autostart<O: AutostartOps>(
     task_res.and(reg_res).map(|()| "disabled")
 }
 
-fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(Some(0)).collect()
-}
+use crate::platform::to_wide;
 
 pub struct WindowsAutostartOps;
 
@@ -92,9 +88,19 @@ impl AutostartOps for WindowsAutostartOps {
             for unit in xml.encode_utf16() {
                 utf16.extend_from_slice(&unit.to_le_bytes());
             }
-            let tmp =
-                std::env::temp_dir().join(format!("loq-autostart-{}.xml", std::process::id()));
-            std::fs::write(&tmp, utf16).map_err(|e| e.to_string())?;
+            let dir = crate::config::app_data_dir();
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let tmp = dir.join(format!(".autostart-{}.xml", std::process::id()));
+            let _ = std::fs::remove_file(&tmp);
+            {
+                use std::io::Write;
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&tmp)
+                    .map_err(|e| e.to_string())?;
+                f.write_all(&utf16).map_err(|e| e.to_string())?;
+            }
             let status = Command::new("schtasks.exe")
                 .args(["/Create", "/F", "/TN", TASK_NAME, "/XML"])
                 .arg(&tmp)

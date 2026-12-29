@@ -1,15 +1,12 @@
 //! Single-instance guard using Windows Named Mutex + Named Pipe IPC (replaces TCP 49152).
 
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
-
 use std::sync::mpsc::Sender;
 use std::thread;
 
 use windows::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
-    PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PeekNamedPipe, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 
 use crate::app_state::AppCommand;
@@ -49,9 +46,7 @@ pub fn parse_ipc_command(raw: &str) -> Option<(String, String)> {
     None
 }
 
-fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(Some(0)).collect()
-}
+use crate::platform::to_wide;
 
 pub struct InstanceMutex(HANDLE);
 
@@ -115,7 +110,7 @@ pub fn spawn_ipc_pipe_server(cmd_tx: Sender<AppCommand>) -> thread::JoinHandle<(
                 let h = CreateNamedPipeW(
                     PCWSTR(pipe_w.as_ptr()),
                     PIPE_ACCESS_DUPLEX,
-                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                     4,
                     256,
                     256,
@@ -131,10 +126,28 @@ pub fn spawn_ipc_pipe_server(cmd_tx: Sender<AppCommand>) -> thread::JoinHandle<(
 
             let connected = unsafe { ConnectNamedPipe(handle, None).is_ok() };
             if connected {
+                // Bounded wait so a silent/hung local client can never stall future IPC commands.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+                let mut avail = 0u32;
+                let mut ready = false;
+                while std::time::Instant::now() < deadline {
+                    if unsafe {
+                        PeekNamedPipe(handle, None, 0, None, Some(&mut avail), None).is_ok()
+                    } {
+                        if avail > 0 {
+                            ready = true;
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                    thread::sleep(std::time::Duration::from_millis(10));
+                }
+
                 let mut buf = [0u8; 160];
                 let mut read = 0u32;
-                let ok_read =
-                    unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None).is_ok() };
+                let ok_read = ready
+                    && unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None).is_ok() };
                 let reply = if ok_read && read > 0 {
                     let line = String::from_utf8_lossy(&buf[..read as usize]);
                     if let Some((verb, arg)) = parse_ipc_command(&line) {
