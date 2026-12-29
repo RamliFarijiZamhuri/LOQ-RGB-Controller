@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from modes.audio_visualizer import AudioVisualizerMode
 from modes.base import VIRTUAL_ZONE_COUNT, RenderContext
@@ -122,6 +123,48 @@ class TestV210Features(unittest.TestCase):
                 prev = cur
                 prev_phase = mode._phase
             self.assertGreaterEqual(wraps, 3, msg=f"{mode.mode_id} did not wrap 3 times")
+
+    def test_ambilight_reuses_mss_handle_and_closes_on_deactivate_or_error(self) -> None:
+        from modes.screen_ambilight import ScreenAmbilightMode
+
+        class _Shot:
+            width = 8
+            height = 4
+            raw = bytes([0, 128, 255, 255]) * (8 * 4)
+
+        created = []
+
+        class _FakeMss:
+            monitors = [{}, {"left": 0, "top": 0, "width": 8, "height": 4}]
+
+            def __init__(self, fail: bool = False) -> None:
+                self.fail = fail
+                self.closed = False
+                created.append(self)
+
+            def grab(self, _mon):
+                if self.fail:
+                    raise RuntimeError("grab failed")
+                return _Shot()
+
+            def close(self) -> None:
+                self.closed = True
+
+        mode = ScreenAmbilightMode()
+        mode.on_activate()
+        with patch("modes.screen_ambilight.mss.mss", side_effect=lambda: _FakeMss()):
+            mode._capture_4_slices(1.0)
+            mode._capture_4_slices(1.0)
+        self.assertEqual(len(created), 1)
+        self.assertFalse(created[0].closed)
+        mode.on_deactivate()
+        self.assertTrue(created[0].closed)
+
+        with patch("modes.screen_ambilight.mss.mss", side_effect=lambda: _FakeMss(fail=True)):
+            with self.assertRaises(RuntimeError):
+                mode._capture_4_slices(1.0)
+        self.assertEqual(len(created), 2)
+        self.assertTrue(created[1].closed)
 
 
 if __name__ == "__main__":

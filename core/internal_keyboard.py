@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
 WM_QUIT = 0x0012
+WM_INPUT_DEVICE_CHANGE = 0x00FE
 WM_INPUT = 0x00FF
 HWND_MESSAGE = ctypes.c_void_p(-3)
 
@@ -37,7 +38,9 @@ RIM_TYPEKEYBOARD = 1
 RID_INPUT = 0x10000003
 RIDI_DEVICENAME = 0x20000007
 RIDEV_INPUTSINK = 0x00000100
+RIDEV_DEVNOTIFY = 0x00002000
 RIDEV_REMOVE = 0x00000001
+GIDC_REMOVAL = 2
 
 RI_KEY_BREAK = 0x01  # Key Up
 RI_KEY_E0 = 0x02     # Extended key (Right Ctrl/Alt, Numpad Enter, Arrows, etc.)
@@ -318,6 +321,10 @@ class InternalKeyboardMonitor:
         raw_size = ctypes.sizeof(RAWINPUT_KBD)
 
         def wnd_proc(hwnd, msg, wparam, lparam):
+            if msg == WM_INPUT_DEVICE_CHANGE and wparam == GIDC_REMOVAL:
+                # Evict removed hDevice so Windows handle reuse cannot misclassify a new keyboard
+                self._device_cache.pop(int(lparam or 0), None)
+                return 0
             if msg == WM_INPUT:
                 cb_size = wintypes.UINT(raw_size)
                 got = user32.GetRawInputData(
@@ -391,7 +398,7 @@ class InternalKeyboardMonitor:
             self._hwnd = int(hwnd)
 
         # Register for background keyboard Raw Input (usage_page=0x01 Generic Desktop, usage=0x06 Keyboard)
-        rid = RAWINPUTDEVICE(0x01, 0x06, RIDEV_INPUTSINK, hwnd)
+        rid = RAWINPUTDEVICE(0x01, 0x06, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, hwnd)
         if not user32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(RAWINPUTDEVICE)):
             logger.error("RegisterRawInputDevices failed (err=%s).", ctypes.get_last_error())
             user32.DestroyWindow(hwnd)

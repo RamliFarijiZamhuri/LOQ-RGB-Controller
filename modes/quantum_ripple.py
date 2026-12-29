@@ -37,12 +37,11 @@ class QuantumRippleMode(BaseMode):
         for i in range(VIRTUAL_ZONE_COUNT):
             d1 = abs(i - s1)
             d2 = abs(i - s2)
-            # Superposition of decaying cosine wave packets
-            w1 = math.cos(d1 * 0.95 - t * 3.8) * math.exp(-d1 * 0.14)
-            w2 = math.cos(d2 * 1.05 - t * 4.4) * math.exp(-d2 * 0.14)
+            # Wider wavelength + gentler decay so crests stay luminous on both 4-zone & 24-zone
+            w1 = math.cos(d1 * 0.50 - t * 3.2) * math.exp(-d1 * 0.06)
+            w2 = math.cos(d2 * 0.56 - t * 3.7) * math.exp(-d2 * 0.06)
             amp = (w1 + w2) * 0.5
-            # Map constructive peaks to bright luminous crests, subtle troughs
-            intensity = 0.10 + 0.90 * (max(0.0, (amp + 0.35) / 1.35) ** 1.45)
+            intensity = 0.22 + 0.78 * (max(0.0, min(1.0, (amp + 0.65) / 1.35)) ** 0.95)
 
             pal_pos = ((i / max_idx) * 0.45 + t * 0.10 + amp * 0.12) % 1.0
             r, g, b = ctx.sample_palette(pal_pos)
