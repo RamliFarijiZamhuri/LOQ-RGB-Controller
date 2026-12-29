@@ -55,13 +55,13 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 <p align="center">
   <img src="docs/screenshots/dashboard-full.jpg" alt="LOQ RGB Controller Main Dashboard" width="760" />
   <br />
-  <sub><b>Main dashboard (Storm Grey Matte).</b> 24-mode grid and profiles on the left, live LOQ keyboard preview and controls on the right, controller status and update button at top right.</sub>
+  <sub><b>Main dashboard (Storm Grey Matte).</b> 24-mode grid, profiles, static zone presets, and shortcut keycaps on the left; live LOQ keyboard preview, controls, and background utilities on the right; controller status and update button at top right.</sub>
 </p>
 
-| 24 Modes, Profiles `1–4`, & `Favorites (★)` | Live Preview `24→4` Zones & Controls | Mode Options, Keycaps, & Utilities |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/modes-and-profiles.jpg" alt="Modes Grid and Profile Tabs" width="320" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview and Controls" width="210" /> | <img src="docs/screenshots/shortcuts-and-actions.jpg" alt="Shortcuts and Background Utilities" width="320" /> |
-| Save 4 profiles + `Off`, themed click animations & glow on each card, and `★` favorites for filtering and `Ctrl+Alt+Space` cycling. | Live 60 FPS LOQ keyboard preview (`Z1–Z4`), per-mode `Brightness`/`Speed` `1–4`, `Smoothness` (`0–100%`), `Refresh rate`, and 4 palettes. | Per-mode controls, physical shortcut keycap hints, `Auto-start` and `Tray icon` toggles, and `Hide` / `Quit`. |
+| 24 Modes, Profiles `1–4`, & Shortcut Keycaps | Live Preview `24→4` Zones, Controls, & Utilities |
+| :---: | :---: |
+| <img src="docs/screenshots/modes-and-profiles.jpg" alt="24-Mode Grid, Profile Tabs, and Static Zone Presets" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Controls, and Background Utilities" width="230" /> |
+| Save 4 profiles + `Off`, themed click animations & glow on each card, `★` favorites, per-mode options (`Static zones`, `Sync all`, presets), and shortcut keycaps. | Live 60 FPS LOQ keyboard preview (`Z1–Z4`), per-mode `Brightness`/`Speed` `1–4`, `Smoothness`, `Refresh rate`, 4 palettes, `Auto-start` / `Tray icon`, and `Hide` / `Quit`. |
 
 > *Screenshots currently show the Python `v2.0.0` UI; the Rust/Slint `v2.3.0-dev` UI matches the same Storm Grey Matte layout.*
 
@@ -290,7 +290,7 @@ Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrading over Python `v
 
 - **Windows SmartScreen ("Windows protected your PC"):** Click **More info → Run anyway** (unsigned open-source build), or verify the download against `SHA256SUMS.txt`.
 - **Flickering or fighting colors:** Disable RGB effects in **Lenovo Vantage** / **Legion Space**, keep **Dynamic Lighting Background Controller** at **#1** under `Settings → Personalization → Dynamic Lighting → Background light control`, or turn **Windows Dynamic Lighting** **Off**.
-- **HID device not detected / 24-Zone fails to connect:** Hover the status badge in the top-right header to see the error tooltip, or run `--diagnose`, then open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` and copy its contents into a GitHub Issue. On **24-Zone (LOQ Gen 10/11 & Legion)** models, **completely quit Legion Space** (system tray / Task Manager), drag **Dynamic Lighting Background Controller** above **Legion Lighting Controller** (or turn **Windows Dynamic Lighting** **Off**), and click the refresh button in the header.
+- **HID device not detected / 24-Zone fails to connect:** Hover the status badge in the top-right header to see the error tooltip, or run `--diagnose`, then open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` and copy its contents into a GitHub Issue. On **24-Zone (LOQ Gen 10/11 & Legion)** models, **completely quit Legion Space** (system tray / Task Manager) and click the refresh button in the header (it automatically promotes **Dynamic Lighting Background Controller** back to **#1**); if it still fails, manually drag **Dynamic Lighting Background Controller** above **Legion Lighting Controller** or turn **Windows Dynamic Lighting** **Off**.
 - **Debugging reactive modes / Raw Input:** Check daily rotating logs in `%APPDATA%\LOQ-RGB-Controller\logs\loq-rgb.log.*` — the app logs detected keyboard paths (`INTERNAL` vs `EXTERNAL`) and updater/HID status.
 - **Window does not reopen:** Launching the executable again sends `SHOW` over the Named Pipe (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) to restore the existing window.
 

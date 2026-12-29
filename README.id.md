@@ -55,13 +55,13 @@ Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)
 <p align="center">
   <img src="docs/screenshots/dashboard-full.jpg" alt="Tampilan Utama LOQ RGB Controller" width="760" />
   <br />
-  <sub><b>Dashboard utama (Storm Grey Matte).</b> Grid 24 mode dan profil di kiri, live preview keyboard LOQ dan kontrol di kanan, status controller serta tombol update di kanan atas.</sub>
+  <sub><b>Dashboard utama (Storm Grey Matte).</b> Grid 24 mode, profil, preset zona statis, dan shortcut keycaps di kiri; live preview keyboard LOQ, kontrol, dan utilitas background di kanan; status controller serta tombol update di kanan atas.</sub>
 </p>
 
-| 24 Mode, Profiles `1–4`, & `Favorites (★)` | Live Preview `24→4` Zona & Kontrol | Opsi Mode, Keycap Shortcut, & Utilitas |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid Mode dan Tab Profil" width="320" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview dan Kontrol" width="210" /> | <img src="docs/screenshots/shortcuts-and-actions.jpg" alt="Shortcut dan Utilitas Background" width="320" /> |
-| Simpan 4 profil + `Off`, animasi & glow bertema saat kartu diklik, serta bintang `★` untuk filter dan siklus `Ctrl+Alt+Space`. | Live preview keyboard LOQ 60 FPS (`Z1–Z4`), `Brightness`/`Speed` `1–4` per mode, `Smoothness` (`0–100%`), `Refresh rate`, dan 4 palet. | Kontrol per mode, petunjuk keycap shortcut fisik, toggle `Auto-start` dan `Tray icon`, serta tombol `Hide` / `Quit`. |
+| Grid 24 Mode, Profiles `1–4`, & Shortcut Keycaps | Live Preview `24→4` Zona, Kontrol, & Utilitas |
+| :---: | :---: |
+| <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid 24 Mode, Profile Tabs, dan Preset Zona Statis" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Kontrol, dan Utilitas Background" width="230" /> |
+| Simpan 4 profil + `Off`, animasi & glow bertema saat kartu diklik, bintang `★`, opsi per mode (`Static zones`, `Sync all`, preset), dan shortcut keycaps. | Live preview keyboard LOQ 60 FPS (`Z1–Z4`), `Brightness`/`Speed` `1–4` per mode, `Smoothness`, `Refresh rate`, 4 palet, `Auto-start` / `Tray icon`, dan `Hide` / `Quit`. |
 
 > *Screenshot saat ini masih menampilkan UI Python `v2.0.0`; UI Rust/Slint `v2.3.0-dev` mengikuti layout Storm Grey Matte yang sama.*
 
@@ -290,7 +290,7 @@ Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrade di atas Python `
 
 - **Windows SmartScreen ("Windows protected your PC"):** Klik **More info → Run anyway** (build open-source tanpa tanda tangan), atau verifikasi unduhan dengan `SHA256SUMS.txt`.
 - **Berkedip atau warna saling berebut:** Nonaktifkan efek RGB di **Lenovo Vantage** / **Legion Space**, taruh **Dynamic Lighting Background Controller** di urutan **#1** pada `Settings → Personalization → Dynamic Lighting → Background light control`, atau matikan **Windows Dynamic Lighting** ke **Off**.
-- **Perangkat HID tidak terdeteksi / 24-Zone gagal terhubung:** Arahkan kursor ke badge status di kanan atas header untuk melihat tooltip error, atau jalankan `--diagnose`, lalu buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` dan salin isinya ke GitHub Issue. Pada model **24-Zone (LOQ Gen 10/11 & Legion)**, **tutup penuh Legion Space** (system tray / Task Manager), geser **Dynamic Lighting Background Controller** di atas **Legion Lighting Controller** (atau matikan **Windows Dynamic Lighting** ke **Off**), lalu klik tombol refresh di header.
+- **Perangkat HID tidak terdeteksi / 24-Zone gagal terhubung:** Arahkan kursor ke badge status di kanan atas header untuk melihat tooltip error, atau jalankan `--diagnose`, lalu buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` dan salin isinya ke GitHub Issue. Pada model **24-Zone (LOQ Gen 10/11 & Legion)**, **tutup penuh Legion Space** (system tray / Task Manager) lalu klik tombol refresh di header (otomatis menaikkan **Dynamic Lighting Background Controller** kembali ke urutan **#1**); jika masih gagal, geser manual **Dynamic Lighting Background Controller** di atas **Legion Lighting Controller** atau matikan **Windows Dynamic Lighting** ke **Off**.
 - **Debugging mode reaktif / Raw Input:** Cek log harian di `%APPDATA%\LOQ-RGB-Controller\logs\loq-rgb.log.*` — aplikasi mencatat jalur keyboard yang terdeteksi (`INTERNAL` vs `EXTERNAL`) serta status updater/HID.
 - **Jendela tidak terbuka kembali:** Menjalankan `.exe` sekali lagi mengirim perintah `SHOW` lewat Named Pipe (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) untuk memunculkan jendela yang sudah aktif.
 
