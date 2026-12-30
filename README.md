@@ -63,7 +63,7 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 | <img src="docs/screenshots/modes-and-profiles.jpg" alt="24-Mode Grid, Profile Tabs, and Static Zone Presets" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Controls, and Background Utilities" width="230" /> |
 | Save 4 profiles + `Off`, themed click animations & glow on each card, `★` favorites, per-mode options (`Static zones`, `Sync all`, presets), and shortcut keycaps. | Live 60 FPS LOQ keyboard preview (`Z1–Z4`), per-mode `Brightness`/`Speed` `1–4`, `Smoothness`, `Refresh rate`, 4 palettes, `Auto-start` / `Tray icon`, and `Hide` / `Quit`. |
 
-> *Screenshots currently show the Python `v2.0.0` UI; the Rust/Slint `v2.2.0` UI matches the same Storm Grey Matte layout.*
+> *Screenshots show the Storm Grey Matte layout shared across `v2.1.0` and native Rust `v2.2.0`.*
 
 ---
 
@@ -102,8 +102,8 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Native Rust + Slint UI (`rust/`):** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
 - **Smaller binary:** Release `.exe` dropped from `11.82 MB` to **`10.71 MB`** (`5.49 MB` zip estimate; Inno Setup LZMA2 `Setup.exe` size verified by CI `package-preview`).
 - **Independent per-mode settings:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, and `Palette` are now saved per mode under `config.json["mode_settings"]` (bars default to full on first open; top-level keys stay synced for clean rollback to Python `v2.0.0`/`v2.1.0`).
-- **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder` (ported from `dev` `43b4478`), click-only glow on `ModeCard` (0% idle CPU), non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
-- **Hardened IPC & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click SHA-256 verified auto-update with `%` progress, 2-hour background re-check cooldown, retryable label, and GitHub browser fallback.
+- **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder`, click-only glow on `ModeCard` (0% idle CPU), rotating **Reconnect** icon, single-row flexible presets, Per-Monitor V2 DPI + mixed-DPI drag guard (`winit#4041`), live preview/layout during resize, non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
+- **Hardened IPC, Raw Input, & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`, `PIPE_REJECT_REMOTE_CLIENTS` + `500 ms` read timeout) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click repo-locked SHA-256 auto-update with `%` progress, atomic write + old-installer cleanup, 2-hour background re-check cooldown, retryable label, GitHub browser fallback, and automatic Raw Input `hDevice` cache eviction on USB unplug/wake.
 - **24-Zone `WindowsLighting` auto-promotion & clearer `--diagnose`:** Ported from `dev` (`153da89`, `242328d`) — automatically promotes `WindowsLighting` to slot #1 in HKCU (no Admin) and retries once on startup / **Reconnect** / sleep-wake if 24-Zone LampArray is blocked, and instructs users to copy `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` after `--diagnose`.
 - **External `.py` plugins discontinued:** Removed in `v2.2.0` to eliminate embedded interpreter bloat and arbitrary Python code execution. Use built-in modes, profiles, and custom colors/presets instead.
 
@@ -169,7 +169,7 @@ To exit the background process completely, click **`Quit`** at the bottom right 
 
 ---
 
-## Project Layout (`rust/` + Legacy Python)
+## Project Layout
 
 ```text
 loq-rgb-controller/
@@ -182,20 +182,20 @@ loq-rgb-controller/
 │   │   ├── deck_preview.slint  # Miniature LOQ 15IRX9 24->4 keyboard preview (read-only)
 │   │   └── main.slint          # MainWindow (Storm Grey Matte 2/3-col responsive layout)
 │   └── src/
-│       ├── main.rs             # CLI, single-instance guard, lazy GUI bootstrap, preview loop
+│       ├── main.rs             # CLI, Per-Monitor V2 DPI, single-instance guard, lazy GUI bootstrap, preview loop
 │       ├── ui_wiring.rs        # Slint callbacks, 2h background update check & 1-click installer flow
 │       ├── app_state.rs        # SharedStatus, per-mode settings, presets, Python-compatible config helpers
 │       ├── config.rs           # Atomic config.json persistence + #[serde(flatten)] unknown-field retention
 │       ├── diagnose.rs         # Read-only --diagnose HID report
 │       ├── log.rs              # Daily rotating tracing logs under %APPDATA%\LOQ-RGB-Controller\logs
-│       ├── updater.rs          # SChannel HTTPS, URL/redirect guards, SHA-256, soft-fail key slots
+│       ├── updater.rs          # SChannel HTTPS, repo-locked URL/redirect guards, atomic SHA-256 installer
 │       ├── tests.rs            # Unit tests (15 tests: drivers, modes, config, updater, IPC, autostart)
 │       ├── drivers/            # HidTransport trait + MockTransport, ite_4zone, lamparray_24zone, DriverManager
 │       ├── engine/             # RgbEngine (24->4, smoothing, diffing), runner thread, palettes
 │       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 standalone mode files)
 │       └── platform/           # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
 ├── installer/
-│   └── LOQ-RGB-Setup.iss       # Inno Setup 6 installer (supports /DSourceExe for Rust & --onedir for Python)
+│   └── LOQ-RGB-Setup.iss       # Inno Setup 6 per-user Rust installer (cleans legacy _internal on upgrade)
 ├── docs/
 │   └── screenshots/            # Dashboard preview screenshots
 ├── .github/workflows/

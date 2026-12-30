@@ -63,7 +63,7 @@ Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)
 | <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid 24 Mode, Profile Tabs, dan Preset Zona Statis" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Kontrol, dan Utilitas Background" width="230" /> |
 | Simpan 4 profil + `Off`, animasi & glow bertema saat kartu diklik, bintang `★`, opsi per mode (`Static zones`, `Sync all`, preset), dan shortcut keycaps. | Live preview keyboard LOQ 60 FPS (`Z1–Z4`), `Brightness`/`Speed` `1–4` per mode, `Smoothness`, `Refresh rate`, 4 palet, `Auto-start` / `Tray icon`, dan `Hide` / `Quit`. |
 
-> *Screenshot saat ini masih menampilkan UI Python `v2.0.0`; UI Rust/Slint `v2.2.0` mengikuti layout Storm Grey Matte yang sama.*
+> *Screenshot menampilkan layout Storm Grey Matte yang sama antara `v2.1.0` dan Rust native `v2.2.0`.*
 
 ---
 
@@ -102,8 +102,8 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Native Rust + Slint UI (`rust/`):** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
 - **Ukuran biner lebih kecil:** File `.exe` release turun dari `11.82 MB` ke **`10.71 MB`** (estimasi zip `5.49 MB`; ukuran `Setup.exe` Inno Setup LZMA2 diverifikasi oleh job CI `package-preview`).
 - **Pengaturan terpisah per mode:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, dan `Palette` kini disimpan per mode di `config.json["mode_settings"]` (bar default penuh saat pertama dibuka; key top-level tetap sinkron untuk rollback aman ke Python `v2.0.0`/`v2.1.0`).
-- **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder` (port dari `dev` `43b4478`), glow khusus saat klik di `ModeCard` (0% CPU saat diam), pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
-- **Hardening IPC & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terverifikasi SHA-256 dengan progres `%`, cooldown cek latar belakang 2 jam, label retry, dan fallback browser GitHub.
+- **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder`, glow khusus saat klik di `ModeCard` (0% CPU saat diam), ikon **Reconnect** berputar, preset 1 baris fleksibel, Per-Monitor V2 DPI + guard drag mixed-DPI (`winit#4041`), live preview/layout saat resize, pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
+- **Hardening IPC, Raw Input, & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`, `PIPE_REJECT_REMOTE_CLIENTS` + timeout baca `500 ms`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terkunci ke repo resmi terverifikasi SHA-256 dengan progres `%`, penulisan atomik + hapus installer lama, cooldown cek latar belakang 2 jam, label retry, fallback browser GitHub, serta pembersihan otomatis cache `hDevice` Raw Input saat USB dicabut/wake.
 - **Auto-promotion `WindowsLighting` 24-Zone & pesan `--diagnose`:** Di-port dari `dev` (`153da89`, `242328d`) — otomatis menaikkan `WindowsLighting` ke urutan #1 di HKCU (tanpa Admin) dan mencoba ulang sekali saat startup / **Reconnect** / sleep-wake jika 24-Zone LampArray terblokir, serta mengarahkan pengguna menyalin `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` setelah `--diagnose`.
 - **Plugin eksternal `.py` dihentikan:** Dihapus di `v2.2.0` untuk menghindari beban interpreter Python tertanam dan risiko eksekusi kode arbitrer. Gunakan 24 mode bawaan, profil, serta warna/preset kustom.
 
@@ -169,7 +169,7 @@ Untuk menutup proses latar belakang sepenuhnya, klik **`Quit`** di kanan bawah (
 
 ---
 
-## Struktur Proyek (`rust/` + Legacy Python)
+## Struktur Proyek
 
 ```text
 loq-rgb-controller/
@@ -182,20 +182,20 @@ loq-rgb-controller/
 │   │   ├── deck_preview.slint  # Live preview miniatur keyboard LOQ 15IRX9 24->4 (read-only)
 │   │   └── main.slint          # MainWindow (layout responsif Storm Grey Matte 2/3 kolom)
 │   └── src/
-│       ├── main.rs             # CLI, guard single-instance, bootstrap GUI lazy, loop preview
+│       ├── main.rs             # CLI, Per-Monitor V2 DPI, guard single-instance, bootstrap GUI lazy, loop preview
 │       ├── ui_wiring.rs        # Callback Slint, cek update latar belakang 2 jam & alur installer 1-klik
 │       ├── app_state.rs        # SharedStatus, pengaturan per mode, preset, helper config kompatibel Python
 │       ├── config.rs           # Persistensi config.json atomik + #[serde(flatten)] retensi field tak dikenal
 │       ├── diagnose.rs         # Laporan HID --diagnose read-only
 │       ├── log.rs              # Log tracing harian di %APPDATA%\LOQ-RGB-Controller\logs
-│       ├── updater.rs          # HTTPS SChannel, guard URL/redirect, SHA-256, slot kunci soft-fail
+│       ├── updater.rs          # HTTPS SChannel, guard URL repo/redirect, installer SHA-256 atomik
 │       ├── tests.rs            # Unit test (15 test: driver, mode, config, updater, IPC, autostart)
 │       ├── drivers/            # Trait HidTransport + MockTransport, ite_4zone, lamparray_24zone, DriverManager
 │       ├── engine/             # RgbEngine (24->4, smoothing, diffing), thread runner, palet
 │       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 file mode terpisah)
 │       └── platform/           # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
 ├── installer/
-│   └── LOQ-RGB-Setup.iss       # Installer Inno Setup 6 (mendukung /DSourceExe Rust & --onedir Python)
+│   └── LOQ-RGB-Setup.iss       # Installer Inno Setup 6 khusus Rust per-user (hapus _internal lama saat upgrade)
 ├── docs/
 │   └── screenshots/            # Screenshot pratinjau dashboard
 ├── .github/workflows/
