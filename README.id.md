@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stable&labelColor=2B2F36" alt="Stable Release" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/rust-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/rust-ci.yml?branch=rust-dev&style=flat&logo=github&label=rust-ci&labelColor=2B2F36" alt="Rust CI Status" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=rust-dev&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
   <br />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows11&logoColor=white&labelColor=2B2F36" alt="Platform" />
   <img src="https://img.shields.io/badge/rust-stable-DEA584?style=flat&logo=rust&logoColor=white&labelColor=2B2F36" alt="Rust" />
@@ -199,8 +199,8 @@ loq-rgb-controller/
 ├── docs/
 │   └── screenshots/            # Screenshot pratinjau dashboard
 ├── .github/workflows/
-│   ├── rust-ci.yml             # fmt, clippy, check, test & artefak preview Inno Setup di rust-dev
-│   └── rust-release.yml        # Workflow rilis manual Rust (Setup.exe + SHA256SUMS.txt)
+│   ├── ci.yml                  # fmt, clippy, check, test & artefak preview Inno Setup
+│   └── release.yml             # Auto-release saat push tag v*.*.* & dispatch manual (Setup.exe + SHA256SUMS.txt)
 └── assets/                     # Ikon aplikasi (.ico/.png) & font bundled Montserrat
 ```
 

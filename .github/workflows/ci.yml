@@ -1,12 +1,12 @@
-name: Rust CI
+name: CI
 
 on:
   push:
-    branches: ["rust-dev"]
-    paths: ["rust/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/rust-ci.yml"]
+    branches: ["main", "rust-dev"]
+    paths: ["rust/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
   pull_request:
-    branches: ["rust-dev"]
-    paths: ["rust/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/rust-ci.yml"]
+    branches: ["main", "rust-dev"]
+    paths: ["rust/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
 
 permissions:
   contents: read
