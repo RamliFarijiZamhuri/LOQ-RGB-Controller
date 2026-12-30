@@ -93,7 +93,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` mencegah pengiriman paket ke hardware vendor lain.
 
 > [!TIP]
-> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run --manifest-path rust/Cargo.toml -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Setelah itu, buka `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, salin isinya, dan tempel ke [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run --manifest-path rust/Cargo.toml -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Laporan otomatis tersimpan di **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — tekan `Win + R`, ketik `%APPDATA%\LOQ-RGB-Controller`, lalu buka `loq-rgb-diagnose.txt`). Salin isinya dan tempel ke [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 

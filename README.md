@@ -93,7 +93,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run --manifest-path rust/Cargo.toml -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). Afterward, open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`, copy its contents, and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run --manifest-path rust/Cargo.toml -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). The report is saved to **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — press `Win + R`, type `%APPDATA%\LOQ-RGB-Controller`, and open `loq-rgb-diagnose.txt`). Copy its contents and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
