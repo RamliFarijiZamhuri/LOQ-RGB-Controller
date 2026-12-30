@@ -200,11 +200,8 @@ loq-rgb-controller/
 │   └── screenshots/            # Dashboard preview screenshots
 ├── .github/workflows/
 │   ├── rust-ci.yml             # fmt, clippy, check, test & Inno Setup preview artifact on rust-dev
-│   ├── rust-release.yml        # Manual Rust release workflow (Setup.exe + SHA256SUMS.txt)
-│   ├── ci.yml                  # Legacy Python CI
-│   └── release.yml             # Legacy Python release workflow
-├── assets/                     # App icon (.ico/.png) & bundled Montserrat fonts
-└── main.py, core/, modes/, ui/ # Legacy Python v2.0.0/v2.1.0 codebase (kept during transition)
+│   └── rust-release.yml        # Manual Rust release workflow (Setup.exe + SHA256SUMS.txt)
+└── assets/                     # App icon (.ico/.png) & bundled Montserrat fonts
 ```
 
 ---

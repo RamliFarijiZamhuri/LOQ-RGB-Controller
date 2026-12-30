@@ -200,11 +200,8 @@ loq-rgb-controller/
 │   └── screenshots/            # Screenshot pratinjau dashboard
 ├── .github/workflows/
 │   ├── rust-ci.yml             # fmt, clippy, check, test & artefak preview Inno Setup di rust-dev
-│   ├── rust-release.yml        # Workflow rilis manual Rust (Setup.exe + SHA256SUMS.txt)
-│   ├── ci.yml                  # CI Python legacy
-│   └── release.yml             # Workflow rilis Python legacy
-├── assets/                     # Ikon aplikasi (.ico/.png) & font bundled Montserrat
-└── main.py, core/, modes/, ui/ # Kode sumber Python v2.0.0/v2.1.0 (dipertahankan selama masa transisi)
+│   └── rust-release.yml        # Workflow rilis manual Rust (Setup.exe + SHA256SUMS.txt)
+└── assets/                     # Ikon aplikasi (.ico/.png) & font bundled Montserrat
 ```
 
 ---

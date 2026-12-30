@@ -87,7 +87,7 @@ jobs:
 
           | File | Type | Description |
           | :--- | :--- | :--- |
-          | ``$setupName`` | **Windows Installer** | Native Rust per-user installer (no Admin required). Compatible with 1-click auto-update from Python v2.1.0, cleans old ``_internal`` runtime files on upgrade, and preserves ``%APPDATA%\LOQ-RGB-Controller\config.json``. |
+          | ``$setupName`` | **Windows Installer** | Native Rust per-user installer (no Admin required). Compatible with 1-click auto-update from v2.0.0 / v2.1.0, cleans old ``_internal`` runtime files on upgrade, and preserves ``%APPDATA%\LOQ-RGB-Controller\config.json``. |
           | ``SHA256SUMS.txt`` | Checksums | Official SHA-256 hash used by the auto-updater and for manual verification. |
 
           ### Important Changes
@@ -97,7 +97,7 @@ jobs:
 
           ### Hardware Support
           - **Directly Tested (4-Zone):** Lenovo LOQ 15IRX9 (``VID 0x048D / PID 0xC993``).
-          - **24-Zone LampArray (Gen 10/11):** Auto-detected via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (quit Legion Space and disable Windows Dynamic Lighting).
+          - **24-Zone LampArray (LOQ Gen 10/11 & Legion 24-Zone):** Auto-detected via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (quit Legion Space; auto-promotes ``Dynamic Lighting Background Controller`` to #1 on startup / **Reconnect**).
 
           ### SHA-256 Checksums
           ``````text

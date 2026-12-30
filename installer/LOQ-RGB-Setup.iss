@@ -1,9 +1,13 @@
-; Inno Setup 6 per-user Windows Installer for LOQ RGB Controller
-; Compiles dist\LOQ-RGB-Controller\ (--onedir) into dist\LOQ-RGB-Controller-v<ver>-Setup.exe
+; Inno Setup 6 per-user Windows Installer for LOQ RGB Controller (native Rust build)
+; Compiles rust\target\release\loq-rgb-controller.exe into dist\LOQ-RGB-Controller-v<ver>-Setup.exe
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.0"
+  #define MyAppVersion "2.3.0-dev"
+#endif
+
+#ifndef SourceExe
+  #define SourceExe "..\rust\target\release\loq-rgb-controller.exe"
 #endif
 
 [Setup]
@@ -37,17 +41,11 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Name: "autostart"; Description: "Start silently in background with &Windows (--minimized)"; GroupDescription: "Startup:"
 
 [Files]
-#ifdef SourceExe
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "LOQ-RGB-Controller.exe"; Flags: ignoreversion
-#else
-Source: "..\dist\LOQ-RGB-Controller\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#endif
 
-#ifdef SourceExe
 [InstallDelete]
-; Remove leftover Python --onedir runtime files when upgrading v2.1.0 -> v2.3.0+ Rust.
+; Remove leftover Python --onedir runtime files when upgrading v2.0.0 / v2.1.0 -> v2.3.0+ Rust.
 Type: filesandordirs; Name: "{app}\_internal"
-#endif
 
 [Icons]
 Name: "{userprograms}\LOQ RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"
