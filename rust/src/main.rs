@@ -795,14 +795,14 @@ fn main() -> anyhow::Result<()> {
 
     ui_wiring::wire_ui_callbacks(
         &ui,
-        Rc::clone(&ui_cfg),
-        Rc::clone(&fav_only),
-        Rc::clone(&meta_rc),
-        Rc::clone(&wave_phase),
-        cmd_tx.clone(),
-        pick_tx,
-        Arc::clone(&timer_active_slot),
-        Arc::clone(&tray),
+        &ui_cfg,
+        &fav_only,
+        &meta_rc,
+        &wave_phase,
+        &cmd_tx,
+        &pick_tx,
+        &timer_active_slot,
+        &tray,
         commit_cfg,
     );
 

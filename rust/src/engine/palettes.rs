@@ -41,7 +41,6 @@ pub const PASTEL: &[Rgb] = &[
     (205, 175, 255),
 ];
 
-#[cfg(test)]
 pub const PALETTE_NAMES: &[&str] = &["Rainbow", "Cyberpunk", "Vaporwave", "Pastel"];
 
 pub fn get_palette(name: &str) -> &'static [Rgb] {

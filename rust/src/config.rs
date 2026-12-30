@@ -10,8 +10,6 @@ use serde_json::Value;
 
 pub const CURRENT_CONFIG_VERSION: i32 = 3;
 
-const VALID_PALETTES: &[&str] = &["Rainbow", "Cyberpunk", "Vaporwave", "Pastel"];
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_version")]
@@ -174,7 +172,7 @@ impl AppConfig {
             changed = true;
         }
 
-        if !VALID_PALETTES.contains(&self.palette.as_str()) {
+        if !crate::engine::palettes::PALETTE_NAMES.contains(&self.palette.as_str()) {
             self.palette = default_palette();
             changed = true;
         }

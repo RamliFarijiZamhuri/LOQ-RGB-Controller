@@ -230,10 +230,11 @@ pub fn download_and_verify_installer(
     let safe_name = Path::new(&info.installer_name)
         .file_name()
         .ok_or_else(|| anyhow::anyhow!("Invalid installer filename"))?;
-    let sums_bytes = fetch_trusted_bytes(
+    let sums_bytes = fetch_trusted_bytes_with_progress(
         &info.checksums_url,
         MAX_CHECKSUMS_BYTES,
         Duration::from_secs(15),
+        |_| {},
     )?;
     let sums_text = String::from_utf8(sums_bytes)?;
     let expected = parse_sha256sums(&sums_text, &safe_name.to_string_lossy())
@@ -301,14 +302,6 @@ pub fn launch_installer_silent(installer_path: &Path) -> anyhow::Result<()> {
 }
 
 /// Fetch bytes from a trusted GitHub HTTPS URL, checking every redirect hop & enforcing `max_bytes`.
-pub fn fetch_trusted_bytes(
-    url: &str,
-    max_bytes: usize,
-    timeout: Duration,
-) -> anyhow::Result<Vec<u8>> {
-    fetch_trusted_bytes_with_progress(url, max_bytes, timeout, |_| {})
-}
-
 fn fetch_trusted_bytes_with_progress(
     url: &str,
     max_bytes: usize,

@@ -132,14 +132,14 @@ fn apply_zone_sync<F: Fn(AppConfig, bool)>(
 #[allow(clippy::too_many_arguments)]
 pub fn wire_ui_callbacks<F>(
     ui: &MainWindow,
-    ui_cfg: Rc<RefCell<AppConfig>>,
-    fav_only: Rc<RefCell<bool>>,
-    meta_rc: Rc<Vec<(&'static str, &'static str)>>,
-    wave_phase: Rc<RefCell<f32>>,
-    cmd_tx: Sender<AppCommand>,
-    pick_tx: Sender<(Rgb, ColorApplyFn)>,
-    timer_active_slot: Arc<Mutex<bool>>,
-    tray: Arc<TrayController>,
+    ui_cfg: &Rc<RefCell<AppConfig>>,
+    fav_only: &Rc<RefCell<bool>>,
+    meta_rc: &Rc<Vec<(&'static str, &'static str)>>,
+    wave_phase: &Rc<RefCell<f32>>,
+    cmd_tx: &Sender<AppCommand>,
+    pick_tx: &Sender<(Rgb, ColorApplyFn)>,
+    timer_active_slot: &Arc<Mutex<bool>>,
+    tray: &Arc<TrayController>,
     commit_cfg: F,
 ) where
     F: Fn(AppConfig, bool) + Clone + 'static,
@@ -223,7 +223,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_profile_selected(move |prof| {
             let mut cfg = c.borrow_mut();
@@ -239,7 +239,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_turn_on_clicked(move || {
             let mut cfg = c.borrow_mut();
@@ -250,9 +250,9 @@ pub fn wire_ui_callbacks<F>(
     }
     {
         let ui_weak = ui.as_weak();
-        let c = Rc::clone(&ui_cfg);
-        let fav = Rc::clone(&fav_only);
-        let meta = Rc::clone(&meta_rc);
+        let c = Rc::clone(ui_cfg);
+        let fav = Rc::clone(fav_only);
+        let meta = Rc::clone(meta_rc);
         ui.on_fav_filter_toggled(move |checked| {
             *fav.borrow_mut() = checked;
             if let Some(w) = ui_weak.upgrade() {
@@ -261,7 +261,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_mode_selected(move |id| {
             let mut cfg = c.borrow_mut();
@@ -270,7 +270,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_mode_fav_toggled(move |id| {
             let mut cfg = c.borrow_mut();
@@ -284,7 +284,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_brightness_changed(move |v| {
             let mut cfg = c.borrow_mut();
@@ -293,7 +293,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_speed_changed(move |v| {
             let mut cfg = c.borrow_mut();
@@ -302,10 +302,10 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         let ui_weak = ui.as_weak();
-        let wp = Rc::clone(&wave_phase);
+        let wp = Rc::clone(wave_phase);
         ui.on_smoothness_changed(move |v| {
             let clamped = v.clamp(0, 100);
             let mut cfg = c.borrow_mut();
@@ -320,7 +320,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_fps_changed(move |v| {
             let mut cfg = c.borrow_mut();
@@ -329,7 +329,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_palette_changed(move |p| {
             let mut cfg = c.borrow_mut();
@@ -338,7 +338,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_autostart_toggled(move |enabled| {
             let exe = std::env::current_exe().unwrap_or_default();
@@ -350,9 +350,9 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
-        let tray_c = Arc::clone(&tray);
+        let tray_c = Arc::clone(tray);
         ui.on_tray_toggled(move |enabled| {
             tray_c.set_visible(enabled);
             let mut cfg = c.borrow_mut();
@@ -363,7 +363,7 @@ pub fn wire_ui_callbacks<F>(
 
     // Contextual option callbacks
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_static_sync_toggled(move |v| {
             let mut cfg = c.borrow_mut();
@@ -376,7 +376,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_static_zone_clicked(move |idx| {
             let z = (idx as usize).min(3);
@@ -397,7 +397,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_preset_clicked(move |name| {
             let Some(colors) = find_preset(name.as_str()) else {
@@ -424,7 +424,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_wave_dir_changed(move |right| {
             let mut cfg = c.borrow_mut();
@@ -433,7 +433,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_reactive_palette_toggled(move |v| {
             let mut cfg = c.borrow_mut();
@@ -442,7 +442,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_reactive_glow_toggled(move |v| {
             let mut cfg = c.borrow_mut();
@@ -451,7 +451,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_reactive_accent_clicked(move || {
             let rc = c.borrow().reactive_color;
@@ -465,7 +465,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_pulse_style_changed(move |cylon| {
             let mut cfg = c.borrow_mut();
@@ -482,7 +482,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_mode_palette_toggled(move |v| {
             let mut cfg = c.borrow_mut();
@@ -501,7 +501,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_mode_accent_clicked(move || {
             let mid = c.borrow().active_mode.clone();
@@ -519,7 +519,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_dual_right_clicked(move || {
             let cur = get_dual_right_color(&c.borrow());
@@ -536,7 +536,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_dual_sync_toggled(move |v| {
             let mut cfg = c.borrow_mut();
@@ -550,7 +550,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_aurora_style_changed(move |rain| {
             let mut cfg = c.borrow_mut();
@@ -563,7 +563,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_ambilight_boost_changed(move |v| {
             let mut cfg = c.borrow_mut();
@@ -572,7 +572,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_audio_style_changed(move |lr| {
             let mut cfg = c.borrow_mut();
@@ -585,7 +585,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_audio_sync_toggled(move |v| {
             apply_zone_sync(
@@ -599,14 +599,14 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_audio_zone_clicked(move |idx| {
             bind_zone_picker(idx, &c, &tx, "audio_zone_colors", "audio_sync_all");
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let commit = commit_cfg.clone();
         ui.on_step_sync_toggled(move |v| {
             apply_zone_sync(
@@ -620,7 +620,7 @@ pub fn wire_ui_callbacks<F>(
         });
     }
     {
-        let c = Rc::clone(&ui_cfg);
+        let c = Rc::clone(ui_cfg);
         let tx = pick_tx.clone();
         ui.on_step_zone_clicked(move |idx| {
             bind_zone_picker(
@@ -637,7 +637,7 @@ pub fn wire_ui_callbacks<F>(
     let hide_window = {
         let ui_weak = ui.as_weak();
         let tx = cmd_tx.clone();
-        let active_flag = Arc::clone(&timer_active_slot);
+        let active_flag = Arc::clone(timer_active_slot);
         move || {
             if let Ok(mut g) = active_flag.lock() {
                 *g = false;
