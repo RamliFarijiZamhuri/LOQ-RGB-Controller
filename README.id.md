@@ -6,7 +6,7 @@
 
 <p align="center">
   Kontrol keyboard <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> untuk laptop Lenovo LOQ di Windows.<br />
-  <sub>Native Rust + Slint UI (<code>v2.3.0-dev</code>), tanpa hak Administrator, tanpa memodifikasi firmware.</sub>
+  <sub>Native Rust + Slint UI (<code>v2.2.0</code>), tanpa hak Administrator, tanpa memodifikasi firmware.</sub>
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@
 Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Dukungan **24-Zone LampArray *(Beta)*** untuk **Lenovo LOQ Gen 10/11 & Legion 24-Zone** terdeteksi otomatis oleh `DriverManager` melalui USB HID Feature Report.
 
 > [!NOTE]
-> **Status branch:** Branch ini (`rust-dev`) berisi migrasi native **Rust + Slint** (**`v2.3.0-dev`**). Untuk rilis stabil publik saat ini (`v2.0.0`, Python/PySide6), unduh **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Keduanya memakai `config.json` (`config_version: 3`), `AppId` installer, dan kontrak aset auto-updater yang sama, sehingga `v2.0.0` dapat langsung upgrade ke `v2.3.0` saat dirilis.
+> **Status branch:** Branch ini (`rust-dev`) berisi migrasi native **Rust + Slint** (**`v2.2.0`**). Untuk rilis stabil publik saat ini (`v2.0.0`, Python/PySide6), unduh **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Keduanya memakai `config.json` (`config_version: 3`), `AppId` installer, dan kontrak aset auto-updater yang sama, sehingga `v2.0.0` dapat langsung upgrade ke `v2.2.0` saat dirilis.
 
 > [!WARNING]
 > **Hindari konflik dengan software RGB lain.**
@@ -63,7 +63,7 @@ Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)
 | <img src="docs/screenshots/modes-and-profiles.jpg" alt="Grid 24 Mode, Profile Tabs, dan Preset Zona Statis" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Kontrol, dan Utilitas Background" width="230" /> |
 | Simpan 4 profil + `Off`, animasi & glow bertema saat kartu diklik, bintang `★`, opsi per mode (`Static zones`, `Sync all`, preset), dan shortcut keycaps. | Live preview keyboard LOQ 60 FPS (`Z1–Z4`), `Brightness`/`Speed` `1–4` per mode, `Smoothness`, `Refresh rate`, 4 palet, `Auto-start` / `Tray icon`, dan `Hide` / `Quit`. |
 
-> *Screenshot saat ini masih menampilkan UI Python `v2.0.0`; UI Rust/Slint `v2.3.0-dev` mengikuti layout Storm Grey Matte yang sama.*
+> *Screenshot saat ini masih menampilkan UI Python `v2.0.0`; UI Rust/Slint `v2.2.0` mengikuti layout Storm Grey Matte yang sama.*
 
 ---
 
@@ -78,7 +78,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 
 | Seri Laptop | Generasi | Status | Keterangan |
 | :--- | :---: | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Baik Python `v2.0.0` maupun Rust `v2.3.0-dev` terverifikasi di hardware (seluruh 24 mode, isolasi Raw Input, hotkey global, dan skala brightness). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Teruji Langsung** | **Unit referensi utama** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Baik Python `v2.0.0` maupun Rust `v2.2.0` terverifikasi di hardware (seluruh 24 mode, isolasi Raw Input, hotkey global, dan skala brightness). |
 | **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Diperkirakan Kompatibel *(Belum Diuji)* | Khusus varian **4-Zone RGB** (bukan *White Backlight*) dengan controller ITE (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, protokol `0xCC 0x16`). PID terdeteksi otomatis. |
 | **Lenovo LOQ Gen 9 Lainnya** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Diperkirakan Kompatibel *(Belum Diuji)* | Khusus SKU **4-Zone RGB** (sebagian SKU `15IAX9` memakai *White Backlight*; cek SKU/PSREF unit Anda). |
 | **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Terkonfirmasi)*** | Memakai `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **Terkonfirmasi berjalan oleh pengguna (`15IRX10`).** Sudah mencakup pacing MCU `28/14 ms`, retry D3-wake, dan auto-promotion `WindowsLighting`. Tutup penuh **Legion Space** dan taruh `Dynamic Lighting Background Controller` di atas `Legion Lighting Controller` (atau matikan *Windows Dynamic Lighting* ke **Off** jika masih bentrok). |
@@ -89,7 +89,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 ### Belum didukung saat ini
 
 - **1-Zone RGB, White Backlight, dan LOQ Essential.** Termasuk SKU **1-Zone RGB** (`LOQ 15AHP11` varian 1-Zone), **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, dan semua keyboard putih tunggal atau tanpa backlight.
-- **Lenovo Legion Per-Key RGB (Spectrum 960-byte).** Memakai protokol Spectrum 960-byte (`0x03C0`) yang berbeda; ditunda sebagai opsi pasca-`v2.3.0` menunggu laporan `--diagnose` dan perangkat uji fisik.
+- **Lenovo Legion Per-Key RGB (Spectrum 960-byte).** Memakai protokol Spectrum 960-byte (`0x03C0`) yang berbeda; ditunda sebagai opsi pasca-`v2.2.0` menunggu laporan `--diagnose` dan perangkat uji fisik.
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` mencegah pengiriman paket ke hardware vendor lain.
 
 > [!TIP]
@@ -97,7 +97,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 
 ---
 
-## Apa yang Baru di v2.3.0-dev (Migrasi Native Rust)
+## Apa yang Baru di v2.2.0 (Migrasi Native Rust)
 
 - **Native Rust + Slint UI (`rust/`):** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
 - **Ukuran biner lebih kecil:** File `.exe` release turun dari `11.82 MB` ke **`10.71 MB`** (estimasi zip `5.49 MB`; ukuran `Setup.exe` Inno Setup LZMA2 diverifikasi oleh job CI `package-preview`).
@@ -105,7 +105,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder` (port dari `dev` `43b4478`), glow khusus saat klik di `ModeCard` (0% CPU saat diam), pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
 - **Hardening IPC & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terverifikasi SHA-256 dengan progres `%`, cooldown cek latar belakang 2 jam, label retry, dan fallback browser GitHub.
 - **Auto-promotion `WindowsLighting` 24-Zone & pesan `--diagnose`:** Di-port dari `dev` (`153da89`, `242328d`) — otomatis menaikkan `WindowsLighting` ke urutan #1 di HKCU (tanpa Admin) dan mencoba ulang sekali saat startup / **Reconnect** / sleep-wake jika 24-Zone LampArray terblokir, serta mengarahkan pengguna menyalin `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` setelah `--diagnose`.
-- **Plugin eksternal `.py` dihentikan:** Dihapus di `v2.3.0` untuk menghindari beban interpreter Python tertanam dan risiko eksekusi kode arbitrer. Gunakan 24 mode bawaan, profil, serta warna/preset kustom.
+- **Plugin eksternal `.py` dihentikan:** Dihapus di `v2.2.0` untuk menghindari beban interpreter Python tertanam dan risiko eksekusi kode arbitrer. Gunakan 24 mode bawaan, profil, serta warna/preset kustom.
 
 ---
 
@@ -273,11 +273,11 @@ cargo build --manifest-path rust/Cargo.toml --release
 Membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=2.3.0-dev `
+  /DMyAppVersion=2.2.0 `
   "/DSourceExe=$(Resolve-Path rust\target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
-Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrade di atas Python `v2.0.0`/`v2.1.0` otomatis membersihkan file lama `{app}\_internal\` sambil menjaga `%APPDATA%\LOQ-RGB-Controller\config.json`.
+Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrade di atas Python `v2.0.0`/`v2.1.0` otomatis membersihkan file lama `{app}\_internal\` sambil menjaga `%APPDATA%\LOQ-RGB-Controller\config.json`.
 
 > Karena biner belum ditandatangani dengan sertifikat Authenticode berbayar, Windows SmartScreen dapat menampilkan peringatan saat pertama kali dijalankan. Verifikasi integritas file dengan `SHA256SUMS.txt` atau build langsung dari source.
 

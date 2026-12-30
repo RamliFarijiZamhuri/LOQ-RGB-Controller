@@ -453,9 +453,9 @@ fn updater_semver_sums_and_security_checks() {
     use crate::updater::{
         constant_time_eq, is_newer_version, is_trusted_download_url, parse_sha256sums, sha256_hex,
     };
-    assert!(is_newer_version("v2.1.0", "v2.3.0"));
-    assert!(is_newer_version("v2.3.0-dev", "v2.3.0"));
-    assert!(!is_newer_version("v2.3.0", "v2.1.0"));
+    assert!(is_newer_version("v2.1.0", "v2.2.0"));
+    assert!(is_newer_version("v2.2.0-dev", "v2.2.0"));
+    assert!(!is_newer_version("v2.2.0", "v2.1.0"));
     let repo_base = format!(
         "https://github.com/{}/releases/download/v2.4.0",
         crate::updater::DEFAULT_REPO
@@ -467,8 +467,8 @@ fn updater_semver_sums_and_security_checks() {
     assert!(!is_trusted_download_url("https://evil.example/Setup.exe"));
 
     let digest = sha256_hex(b"loq-installer");
-    let sums = format!("{digest}  LOQ-RGB-Controller-v2.3.0-Setup.exe\n");
-    let got = parse_sha256sums(&sums, "LOQ-RGB-Controller-v2.3.0-Setup.exe").unwrap();
+    let sums = format!("{digest}  LOQ-RGB-Controller-v2.2.0-Setup.exe\n");
+    let got = parse_sha256sums(&sums, "LOQ-RGB-Controller-v2.2.0-Setup.exe").unwrap();
     assert!(constant_time_eq(&got, &digest));
     assert!(!constant_time_eq(&got, &"0".repeat(64)));
 

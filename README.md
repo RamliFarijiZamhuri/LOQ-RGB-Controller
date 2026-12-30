@@ -6,7 +6,7 @@
 
 <p align="center">
   Control <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> keyboards on Lenovo LOQ laptops for Windows.<br />
-  <sub>Native Rust + Slint UI (<code>v2.3.0-dev</code>), no Administrator rights required, zero firmware modifications.</sub>
+  <sub>Native Rust + Slint UI (<code>v2.2.0</code>), no Administrator rights required, zero firmware modifications.</sub>
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@
 Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11 & Legion 24-Zone** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
 > [!NOTE]
-> **Branch status:** This branch (`rust-dev`) hosts the native **Rust + Slint** rewrite (**`v2.3.0-dev`**). For the current stable public release (`v2.0.0`, Python/PySide6), download **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Both share the exact same `config.json` (`config_version: 3`), installer `AppId`, and auto-updater asset contract, so `v2.0.0` can upgrade straight to `v2.3.0` when released.
+> **Branch status:** This branch (`rust-dev`) hosts the native **Rust + Slint** rewrite (**`v2.2.0`**). For the current stable public release (`v2.0.0`, Python/PySide6), download **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Both share the exact same `config.json` (`config_version: 3`), installer `AppId`, and auto-updater asset contract, so `v2.0.0` can upgrade straight to `v2.2.0` when released.
 
 > [!WARNING]
 > **Avoid conflicts with other RGB software.**
@@ -63,7 +63,7 @@ Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` 
 | <img src="docs/screenshots/modes-and-profiles.jpg" alt="24-Mode Grid, Profile Tabs, and Static Zone Presets" width="460" /> | <img src="docs/screenshots/live-preview-controls.jpg" alt="Live Preview, Controls, and Background Utilities" width="230" /> |
 | Save 4 profiles + `Off`, themed click animations & glow on each card, `★` favorites, per-mode options (`Static zones`, `Sync all`, presets), and shortcut keycaps. | Live 60 FPS LOQ keyboard preview (`Z1–Z4`), per-mode `Brightness`/`Speed` `1–4`, `Smoothness`, `Refresh rate`, 4 palettes, `Auto-start` / `Tray icon`, and `Hide` / `Quit`. |
 
-> *Screenshots currently show the Python `v2.0.0` UI; the Rust/Slint `v2.3.0-dev` UI matches the same Storm Grey Matte layout.*
+> *Screenshots currently show the Python `v2.0.0` UI; the Rust/Slint `v2.2.0` UI matches the same Storm Grey Matte layout.*
 
 ---
 
@@ -78,7 +78,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 
 | Laptop Series | Generation | Status | Notes |
 | :--- | :---: | :---: | :--- |
-| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Directly Tested** | **Primary reference unit** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). Both Python `v2.0.0` and Rust `v2.3.0-dev` verified on hardware (all 24 modes, Raw Input isolation, global hotkeys, and brightness scaling). |
+| **Lenovo LOQ 15IRX9** (`83DV00A8ID`) | Gen 9 (2024) | **Directly Tested** | **Primary reference unit** (Windows 11 Home Build `26300`, `ITE Device(8295)` `VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). Both Python `v2.0.0` and Rust `v2.2.0` verified on hardware (all 24 modes, Raw Input isolation, global hotkeys, and brightness scaling). |
 | **Lenovo LOQ Gen 8** (`15IRH8`, `15APH8`, `16IRH8`, `16APH8`) | Gen 8 (2023) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (not *White Backlight*) with ITE controller (`VID 0x048D`, `PID 0xC9xx`, `0xFF89/0x00CC`, `0xCC 0x16` protocol). PID is detected automatically. |
 | **Other Lenovo LOQ Gen 9** (`15AHP9`, `15ARP9`, `15IAX9` 4-Zone) | Gen 9 (2024) | Expected Compatible *(Untested)* | **4-Zone RGB** SKUs only (some `15IAX9` SKUs ship with *White Backlight*; check your SKU/PSREF). |
 | **Lenovo LOQ Gen 10 & Gen 11 (24-Zone RGB)** (`15IRX10`, `17IRX10`, `15AHP10`, `15AHP11` 24-Zone) | Gen 10–11 (2025–2026) | **Beta *(15IRX10 Confirmed)*** | Uses `LampArray` (`VID 0x048D`, `Usage Page 0x0059 / Usage 0x0001`). **User-confirmed working (`15IRX10`).** Includes `28/14 ms` MCU pacing, D3-wake retry, and `WindowsLighting` auto-promotion. Completely quit **Legion Space** and place `Dynamic Lighting Background Controller` above `Legion Lighting Controller` (or turn *Windows Dynamic Lighting* **Off** if it still conflicts). |
@@ -89,7 +89,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 ### Not currently supported
 
 - **1-Zone RGB, White Backlight, and LOQ Essential.** Includes **1-Zone RGB** SKUs (`LOQ 15AHP11` 1-Zone variant), **`LOQ Essential 15IAX9E`**, **`LOQ Essential 15IRX11`**, and all white-only or non-backlit keyboards.
-- **Lenovo Legion Per-Key RGB (Spectrum 960-byte).** Uses a different 960-byte Spectrum protocol (`0x03C0`); deferred as optional post-`v2.3.0` work pending `--diagnose` reports and physical test hardware.
+- **Lenovo Legion Per-Key RGB (Spectrum 960-byte).** Uses a different 960-byte Spectrum protocol (`0x03C0`); deferred as optional post-`v2.2.0` work pending `--diagnose` reports and physical test hardware.
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
@@ -97,7 +97,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 
 ---
 
-## What's New in v2.3.0-dev (Native Rust Rewrite)
+## What's New in v2.2.0 (Native Rust Rewrite)
 
 - **Native Rust + Slint UI (`rust/`):** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
 - **Smaller binary:** Release `.exe` dropped from `11.82 MB` to **`10.71 MB`** (`5.49 MB` zip estimate; Inno Setup LZMA2 `Setup.exe` size verified by CI `package-preview`).
@@ -105,7 +105,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder` (ported from `dev` `43b4478`), click-only glow on `ModeCard` (0% idle CPU), non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
 - **Hardened IPC & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click SHA-256 verified auto-update with `%` progress, 2-hour background re-check cooldown, retryable label, and GitHub browser fallback.
 - **24-Zone `WindowsLighting` auto-promotion & clearer `--diagnose`:** Ported from `dev` (`153da89`, `242328d`) — automatically promotes `WindowsLighting` to slot #1 in HKCU (no Admin) and retries once on startup / **Reconnect** / sleep-wake if 24-Zone LampArray is blocked, and instructs users to copy `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` after `--diagnose`.
-- **External `.py` plugins discontinued:** Removed in `v2.3.0` to eliminate embedded interpreter bloat and arbitrary Python code execution. Use built-in modes, profiles, and custom colors/presets instead.
+- **External `.py` plugins discontinued:** Removed in `v2.2.0` to eliminate embedded interpreter bloat and arbitrary Python code execution. Use built-in modes, profiles, and custom colors/presets instead.
 
 ---
 
@@ -273,11 +273,11 @@ cargo build --manifest-path rust/Cargo.toml --release
 Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=2.3.0-dev `
+  /DMyAppVersion=2.2.0 `
   "/DSourceExe=$(Resolve-Path rust\target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
-Output: `dist\LOQ-RGB-Controller-v2.3.0-dev-Setup.exe`. Upgrading over Python `v2.0.0`/`v2.1.0` automatically removes stale `{app}\_internal\` files while preserving `%APPDATA%\LOQ-RGB-Controller\config.json`.
+Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrading over Python `v2.0.0`/`v2.1.0` automatically removes stale `{app}\_internal\` files while preserving `%APPDATA%\LOQ-RGB-Controller\config.json`.
 
 > Because binaries are not signed with a paid Authenticode certificate, Windows SmartScreen may show a warning on first launch. Verify file integrity with `SHA256SUMS.txt` or build from source.
 

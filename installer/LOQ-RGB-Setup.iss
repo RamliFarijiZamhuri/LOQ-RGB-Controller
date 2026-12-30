@@ -3,7 +3,7 @@
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.3.0-dev"
+  #define MyAppVersion "2.2.0"
 #endif
 
 #ifndef SourceExe
@@ -44,7 +44,7 @@ Name: "autostart"; Description: "Start silently in background with &Windows (--m
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "LOQ-RGB-Controller.exe"; Flags: ignoreversion
 
 [InstallDelete]
-; Remove leftover Python --onedir runtime files when upgrading v2.0.0 / v2.1.0 -> v2.3.0+ Rust.
+; Remove leftover Python --onedir runtime files when upgrading v2.0.0 / v2.1.0 -> v2.2.0+ Rust.
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]

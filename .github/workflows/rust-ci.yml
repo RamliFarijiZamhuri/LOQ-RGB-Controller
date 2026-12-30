@@ -51,9 +51,9 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $exe = (Resolve-Path "rust\target\release\loq-rgb-controller.exe").Path
-          & $iscc "/DMyAppVersion=2.3.0-dev" "/DSourceExe=$exe" installer\LOQ-RGB-Setup.iss
+          & $iscc "/DMyAppVersion=2.2.0" "/DSourceExe=$exe" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setupName = "LOQ-RGB-Controller-v2.3.0-dev-Setup.exe"
+          $setupName = "LOQ-RGB-Controller-v2.2.0-Setup.exe"
           $setupPath = "dist\$setupName"
           $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash
           "$hash  $setupName" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
@@ -65,6 +65,6 @@ jobs:
         with:
           name: loq-rgb-rust-preview
           path: |
-            dist/LOQ-RGB-Controller-v2.3.0-dev-Setup.exe
+            dist/LOQ-RGB-Controller-v2.2.0-Setup.exe
             dist/SHA256SUMS.txt
           retention-days: 7

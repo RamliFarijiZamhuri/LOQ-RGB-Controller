@@ -8,7 +8,7 @@ use crate::config::AppConfig;
 use crate::drivers::base::Rgb;
 use crate::modes::ModeSettings;
 
-pub const APP_VERSION: &str = "v2.3.0-dev";
+pub const APP_VERSION: &str = "v2.2.0";
 pub const PROFILE_IDS: &[&str] = &["profile_1", "profile_2", "profile_3", "profile_4"];
 
 pub const STATIC_PRESETS: &[(&str, [Rgb; 4])] = &[

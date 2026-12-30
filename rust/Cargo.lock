@@ -2367,7 +2367,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "loq-rgb-controller"
-version = "2.3.0-dev"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "hidapi",
