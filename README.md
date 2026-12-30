@@ -93,13 +93,13 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run --manifest-path rust/Cargo.toml -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). The report is saved to **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — press `Win + R`, type `%APPDATA%\LOQ-RGB-Controller`, and open `loq-rgb-diagnose.txt`). Copy its contents and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). The report is saved to **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — press `Win + R`, type `%APPDATA%\LOQ-RGB-Controller`, and open `loq-rgb-diagnose.txt`). Copy its contents and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
 ## What's New in v2.2.0 (Native Rust Rewrite)
 
-- **Native Rust + Slint UI (`rust/`):** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
+- **Native Rust + Slint UI:** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
 - **Smaller binary:** Release `.exe` dropped from `11.82 MB` to **`10.71 MB`** (`5.49 MB` zip estimate; Inno Setup LZMA2 `Setup.exe` size verified by CI `package-preview`).
 - **Independent per-mode settings:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, and `Palette` are now saved per mode under `config.json["mode_settings"]` (bars default to full on first open; top-level keys stay synced for clean rollback to Python `v2.0.0`/`v2.1.0`).
 - **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder`, click-only glow on `ModeCard` (0% idle CPU), rotating **Reconnect** icon, single-row flexible presets, Per-Monitor V2 DPI + mixed-DPI drag guard (`winit#4041`), live preview/layout during resize, non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
@@ -173,27 +173,26 @@ To exit the background process completely, click **`Quit`** at the bottom right 
 
 ```text
 loq-rgb-controller/
-├── rust/
-│   ├── Cargo.toml              # Release profile: opt-level="z", lto, codegen-units=1, strip, panic="abort"
-│   ├── build.rs                # Compiles Slint UI from ui/main.slint
-│   ├── ui/
-│   │   ├── controls.slint      # Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider
-│   │   ├── mode_card.slint     # ModeCard with 24-mode click FX & click-only soft glow
-│   │   ├── deck_preview.slint  # Miniature LOQ 15IRX9 24->4 keyboard preview (read-only)
-│   │   └── main.slint          # MainWindow (Storm Grey Matte 2/3-col responsive layout)
-│   └── src/
-│       ├── main.rs             # CLI, Per-Monitor V2 DPI, single-instance guard, lazy GUI bootstrap, preview loop
-│       ├── ui_wiring.rs        # Slint callbacks, 2h background update check & 1-click installer flow
-│       ├── app_state.rs        # SharedStatus, per-mode settings, presets, Python-compatible config helpers
-│       ├── config.rs           # Atomic config.json persistence + #[serde(flatten)] unknown-field retention
-│       ├── diagnose.rs         # Read-only --diagnose HID report
-│       ├── log.rs              # Daily rotating tracing logs under %APPDATA%\LOQ-RGB-Controller\logs
-│       ├── updater.rs          # SChannel HTTPS, repo-locked URL/redirect guards, atomic SHA-256 installer
-│       ├── tests.rs            # Unit tests (15 tests: drivers, modes, config, updater, IPC, autostart)
-│       ├── drivers/            # HidTransport trait + MockTransport, ite_4zone, lamparray_24zone, DriverManager
-│       ├── engine/             # RgbEngine (24->4, smoothing, diffing), runner thread, palettes
-│       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 standalone mode files)
-│       └── platform/           # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
+├── Cargo.toml                  # Release profile: opt-level="z", lto, codegen-units=1, strip, panic="abort"
+├── build.rs                    # Compiles Slint UI from ui/main.slint
+├── ui/
+│   ├── controls.slint          # Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider
+│   ├── mode_card.slint         # ModeCard with 24-mode click FX & click-only soft glow
+│   ├── deck_preview.slint      # Miniature LOQ 15IRX9 24->4 keyboard preview (read-only)
+│   └── main.slint              # MainWindow (Storm Grey Matte 2/3-col responsive layout)
+├── src/
+│   ├── main.rs                 # CLI, Per-Monitor V2 DPI, single-instance guard, lazy GUI bootstrap, preview loop
+│   ├── ui_wiring.rs            # Slint callbacks, 2h background update check & 1-click installer flow
+│   ├── app_state.rs            # SharedStatus, per-mode settings, presets, Python-compatible config helpers
+│   ├── config.rs               # Atomic config.json persistence + #[serde(flatten)] unknown-field retention
+│   ├── diagnose.rs             # Read-only --diagnose HID report
+│   ├── log.rs                  # Daily rotating tracing logs under %APPDATA%\LOQ-RGB-Controller\logs
+│   ├── updater.rs              # SChannel HTTPS, repo-locked URL/redirect guards, atomic SHA-256 installer
+│   ├── tests.rs                # Unit tests (15 tests: drivers, modes, config, updater, IPC, autostart)
+│   ├── drivers/                # HidTransport trait + MockTransport, ite_4zone, lamparray_24zone, DriverManager
+│   ├── engine/                 # RgbEngine (24->4, smoothing, diffing), runner thread, palettes
+│   ├── modes/                  # mod.rs, wave.rs, reactive.rs, effects/ (11 standalone mode files)
+│   └── platform/               # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
 ├── installer/
 │   └── LOQ-RGB-Setup.iss       # Inno Setup 6 per-user Rust installer (cleans legacy _internal on upgrade)
 ├── docs/
@@ -240,33 +239,33 @@ Target: `VID 0x048D`, `Usage Page 0x0059`, `Usage 0x0001`.
 
 ### 1. Run checks & unit tests
 ```powershell
-cargo fmt --manifest-path rust/Cargo.toml --check
-cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path rust/Cargo.toml
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 ### 2. Build & run
 ```powershell
 # Build optimized native binary
-cargo build --manifest-path rust/Cargo.toml --release
+cargo build --release
 
 # Show GUI (or restore running instance)
-.\rust\target\release\loq-rgb-controller.exe
+.\target\release\loq-rgb-controller.exe
 
 # Start silently in background (lazy GUI allocation)
-.\rust\target\release\loq-rgb-controller.exe --minimized
+.\target\release\loq-rgb-controller.exe --minimized
 
 # CLI controls (forwarded via Named Pipe IPC)
-.\rust\target\release\loq-rgb-controller.exe --cmd on
-.\rust\target\release\loq-rgb-controller.exe --cmd off
-.\rust\target\release\loq-rgb-controller.exe --cmd toggle
-.\rust\target\release\loq-rgb-controller.exe --profile profile_2
-.\rust\target\release\loq-rgb-controller.exe --mode breathing_glow
+.\target\release\loq-rgb-controller.exe --cmd on
+.\target\release\loq-rgb-controller.exe --cmd off
+.\target\release\loq-rgb-controller.exe --cmd toggle
+.\target\release\loq-rgb-controller.exe --profile profile_2
+.\target\release\loq-rgb-controller.exe --mode breathing_glow
 
 # Hardware & sensor diagnostics (saves report to %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt)
-.\rust\target\release\loq-rgb-controller.exe --diagnose
-.\rust\target\release\loq-rgb-controller.exe --smoke-test
-.\rust\target\release\loq-rgb-controller.exe --probe-sensors
+.\target\release\loq-rgb-controller.exe --diagnose
+.\target\release\loq-rgb-controller.exe --smoke-test
+.\target\release\loq-rgb-controller.exe --probe-sensors
 ```
 
 ### 3. Build Windows Installer (`Setup.exe`, per-user without Admin)
@@ -274,7 +273,7 @@ Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
   /DMyAppVersion=2.2.0 `
-  "/DSourceExe=$(Resolve-Path rust\target\release\loq-rgb-controller.exe)" `
+  "/DSourceExe=$(Resolve-Path target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
 Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrading over Python `v2.0.0`/`v2.1.0` automatically removes stale `{app}\_internal\` files while preserving `%APPDATA%\LOQ-RGB-Controller\config.json`.

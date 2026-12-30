@@ -1,5 +1,5 @@
 ; Inno Setup 6 per-user Windows Installer for LOQ RGB Controller (native Rust build)
-; Compiles rust\target\release\loq-rgb-controller.exe into dist\LOQ-RGB-Controller-v<ver>-Setup.exe
+; Compiles target\release\loq-rgb-controller.exe into dist\LOQ-RGB-Controller-v<ver>-Setup.exe
 ; Requires no Administrator privileges (installs into %LOCALAPPDATA%\Programs\LOQ-RGB-Controller).
 
 #ifndef MyAppVersion
@@ -7,7 +7,7 @@
 #endif
 
 #ifndef SourceExe
-  #define SourceExe "..\rust\target\release\loq-rgb-controller.exe"
+  #define SourceExe "..\target\release\loq-rgb-controller.exe"
 #endif
 
 [Setup]

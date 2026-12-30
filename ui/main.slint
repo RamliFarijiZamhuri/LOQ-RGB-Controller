@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
-import "../../assets/fonts/Montserrat-Regular.ttf";
-import "../../assets/fonts/Montserrat-SemiBold.ttf";
+import "../assets/fonts/Montserrat-Regular.ttf";
+import "../assets/fonts/Montserrat-SemiBold.ttf";
 import { ModeItem, ModePair, ModeTriple, Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider } from "./controls.slint";
 import { ModeCard } from "./mode_card.slint";
 import { LoqDeckPreview } from "./deck_preview.slint";
@@ -23,7 +23,7 @@ component PresetGrid inherits HorizontalLayout {
 
 export component MainWindow inherits Window {
     title: "LOQ RGB Controller";
-    icon: @image-url("../../assets/app_icon.png");
+    icon: @image-url("../assets/app_icon.png");
     default-font-family: "Montserrat";
     default-font-size: 13px;
     preferred-width: 980px;

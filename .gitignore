@@ -1,4 +1,5 @@
 # Build & installer outputs
+/target/
 build/
 dist/
 *.manifest

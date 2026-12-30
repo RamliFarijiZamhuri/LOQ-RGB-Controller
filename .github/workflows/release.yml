@@ -18,17 +18,12 @@ jobs:
   verify:
     name: Rust fmt, clippy & unit tests
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
@@ -58,10 +53,7 @@ jobs:
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
       - name: Build release binary
-        working-directory: rust
         env:
           LOQ_APP_VERSION: ${{ steps.meta.outputs.tag }}
         run: cargo build --release
@@ -73,7 +65,7 @@ jobs:
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = (Resolve-Path "rust\target\release\loq-rgb-controller.exe").Path
+          $exe = (Resolve-Path "target\release\loq-rgb-controller.exe").Path
           & $iscc "/DMyAppVersion=$env:APP_VER" "/DSourceExe=$exe" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate SHA256SUMS.txt & Release Notes

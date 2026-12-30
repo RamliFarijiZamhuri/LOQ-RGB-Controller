@@ -93,13 +93,13 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 - **Laptop RGB merek non-Lenovo** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, dll.). Filter ketat `VID 0x048D` mencegah pengiriman paket ke hardware vendor lain.
 
 > [!TIP]
-> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run --manifest-path rust/Cargo.toml -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Laporan otomatis tersimpan di **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — tekan `Win + R`, ketik `%APPDATA%\LOQ-RGB-Controller`, lalu buka `loq-rgb-diagnose.txt`). Salin isinya dan tempel ke [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> Jalankan `LOQ-RGB-Controller.exe --diagnose` (atau `cargo run -- --diagnose` dari source) untuk menampilkan interface `VID 0x048D` yang cocok (`[MATCH 24-Zone LampArray]` atau `[MATCH 4-Zone]`). Laporan otomatis tersimpan di **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — tekan `Win + R`, ketik `%APPDATA%\LOQ-RGB-Controller`, lalu buka `loq-rgb-diagnose.txt`). Salin isinya dan tempel ke [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
 ## Apa yang Baru di v2.2.0 (Migrasi Native Rust)
 
-- **Native Rust + Slint UI (`rust/`):** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
+- **Native Rust + Slint UI:** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
 - **Ukuran biner lebih kecil:** File `.exe` release turun dari `11.82 MB` ke **`10.71 MB`** (estimasi zip `5.49 MB`; ukuran `Setup.exe` Inno Setup LZMA2 diverifikasi oleh job CI `package-preview`).
 - **Pengaturan terpisah per mode:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, dan `Palette` kini disimpan per mode di `config.json["mode_settings"]` (bar default penuh saat pertama dibuka; key top-level tetap sinkron untuk rollback aman ke Python `v2.0.0`/`v2.1.0`).
 - **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder`, glow khusus saat klik di `ModeCard` (0% CPU saat diam), ikon **Reconnect** berputar, preset 1 baris fleksibel, Per-Monitor V2 DPI + guard drag mixed-DPI (`winit#4041`), live preview/layout saat resize, pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
@@ -173,27 +173,26 @@ Untuk menutup proses latar belakang sepenuhnya, klik **`Quit`** di kanan bawah (
 
 ```text
 loq-rgb-controller/
-├── rust/
-│   ├── Cargo.toml              # Profil release: opt-level="z", lto, codegen-units=1, strip, panic="abort"
-│   ├── build.rs                # Mengompilasi UI Slint dari ui/main.slint
-│   ├── ui/
-│   │   ├── controls.slint      # Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider
-│   │   ├── mode_card.slint     # ModeCard dengan FX klik 24 mode & glow khusus klik
-│   │   ├── deck_preview.slint  # Live preview miniatur keyboard LOQ 15IRX9 24->4 (read-only)
-│   │   └── main.slint          # MainWindow (layout responsif Storm Grey Matte 2/3 kolom)
-│   └── src/
-│       ├── main.rs             # CLI, Per-Monitor V2 DPI, guard single-instance, bootstrap GUI lazy, loop preview
-│       ├── ui_wiring.rs        # Callback Slint, cek update latar belakang 2 jam & alur installer 1-klik
-│       ├── app_state.rs        # SharedStatus, pengaturan per mode, preset, helper config kompatibel Python
-│       ├── config.rs           # Persistensi config.json atomik + #[serde(flatten)] retensi field tak dikenal
-│       ├── diagnose.rs         # Laporan HID --diagnose read-only
-│       ├── log.rs              # Log tracing harian di %APPDATA%\LOQ-RGB-Controller\logs
-│       ├── updater.rs          # HTTPS SChannel, guard URL repo/redirect, installer SHA-256 atomik
-│       ├── tests.rs            # Unit test (15 test: driver, mode, config, updater, IPC, autostart)
-│       ├── drivers/            # Trait HidTransport + MockTransport, ite_4zone, lamparray_24zone, DriverManager
-│       ├── engine/             # RgbEngine (24->4, smoothing, diffing), thread runner, palet
-│       ├── modes/              # mod.rs, wave.rs, reactive.rs, effects/ (11 file mode terpisah)
-│       └── platform/           # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
+├── Cargo.toml                  # Profil release: opt-level="z", lto, codegen-units=1, strip, panic="abort"
+├── build.rs                    # Mengompilasi UI Slint dari ui/main.slint
+├── ui/
+│   ├── controls.slint          # Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider
+│   ├── mode_card.slint         # ModeCard dengan FX klik 24 mode & glow khusus klik
+│   ├── deck_preview.slint      # Live preview miniatur keyboard LOQ 15IRX9 24->4 (read-only)
+│   └── main.slint              # MainWindow (layout responsif Storm Grey Matte 2/3 kolom)
+├── src/
+│   ├── main.rs                 # CLI, Per-Monitor V2 DPI, guard single-instance, bootstrap GUI lazy, loop preview
+│   ├── ui_wiring.rs            # Callback Slint, cek update latar belakang 2 jam & alur installer 1-klik
+│   ├── app_state.rs            # SharedStatus, pengaturan per mode, preset, helper config kompatibel Python
+│   ├── config.rs               # Persistensi config.json atomik + #[serde(flatten)] retensi field tak dikenal
+│   ├── diagnose.rs             # Laporan HID --diagnose read-only
+│   ├── log.rs                  # Log tracing harian di %APPDATA%\LOQ-RGB-Controller\logs
+│   ├── updater.rs              # HTTPS SChannel, guard URL repo/redirect, installer SHA-256 atomik
+│   ├── tests.rs                # Unit test (15 test: driver, mode, config, updater, IPC, autostart)
+│   ├── drivers/                # Trait HidTransport + MockTransport, ite_4zone, lamparray_24zone, DriverManager
+│   ├── engine/                 # RgbEngine (24->4, smoothing, diffing), thread runner, palet
+│   ├── modes/                  # mod.rs, wave.rs, reactive.rs, effects/ (11 file mode terpisah)
+│   └── platform/               # ambilight, audio, autostart, hotkeys, ipc, power, raw_input, sysmon, win_shell
 ├── installer/
 │   └── LOQ-RGB-Setup.iss       # Installer Inno Setup 6 khusus Rust per-user (hapus _internal lama saat upgrade)
 ├── docs/
@@ -240,33 +239,33 @@ Target: `VID 0x048D`, `Usage Page 0x0059`, `Usage 0x0001`.
 
 ### 1. Jalankan pemeriksaan & unit test
 ```powershell
-cargo fmt --manifest-path rust/Cargo.toml --check
-cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path rust/Cargo.toml
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 ### 2. Build & jalankan
 ```powershell
 # Build biner native teroptimasi
-cargo build --manifest-path rust/Cargo.toml --release
+cargo build --release
 
 # Tampilkan GUI (atau restore instance yang sedang berjalan)
-.\rust\target\release\loq-rgb-controller.exe
+.\target\release\loq-rgb-controller.exe
 
 # Mulai diam-diam di background (alokasi GUI lazy)
-.\rust\target\release\loq-rgb-controller.exe --minimized
+.\target\release\loq-rgb-controller.exe --minimized
 
 # Kontrol CLI (diteruskan lewat Named Pipe IPC)
-.\rust\target\release\loq-rgb-controller.exe --cmd on
-.\rust\target\release\loq-rgb-controller.exe --cmd off
-.\rust\target\release\loq-rgb-controller.exe --cmd toggle
-.\rust\target\release\loq-rgb-controller.exe --profile profile_2
-.\rust\target\release\loq-rgb-controller.exe --mode breathing_glow
+.\target\release\loq-rgb-controller.exe --cmd on
+.\target\release\loq-rgb-controller.exe --cmd off
+.\target\release\loq-rgb-controller.exe --cmd toggle
+.\target\release\loq-rgb-controller.exe --profile profile_2
+.\target\release\loq-rgb-controller.exe --mode breathing_glow
 
 # Diagnostik hardware & sensor (menyimpan laporan ke %APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt)
-.\rust\target\release\loq-rgb-controller.exe --diagnose
-.\rust\target\release\loq-rgb-controller.exe --smoke-test
-.\rust\target\release\loq-rgb-controller.exe --probe-sensors
+.\target\release\loq-rgb-controller.exe --diagnose
+.\target\release\loq-rgb-controller.exe --smoke-test
+.\target\release\loq-rgb-controller.exe --probe-sensors
 ```
 
 ### 3. Build Windows Installer (`Setup.exe`, per-user tanpa Admin)
@@ -274,7 +273,7 @@ Membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
   /DMyAppVersion=2.2.0 `
-  "/DSourceExe=$(Resolve-Path rust\target\release\loq-rgb-controller.exe)" `
+  "/DSourceExe=$(Resolve-Path target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
 Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrade di atas Python `v2.0.0`/`v2.1.0` otomatis membersihkan file lama `{app}\_internal\` sambil menjaga `%APPDATA%\LOQ-RGB-Controller\config.json`.
