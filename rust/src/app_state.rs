@@ -8,7 +8,10 @@ use crate::config::AppConfig;
 use crate::drivers::base::Rgb;
 use crate::modes::ModeSettings;
 
-pub const APP_VERSION: &str = "v2.2.0";
+pub const APP_VERSION: &str = match option_env!("LOQ_APP_VERSION") {
+    Some(v) if !v.is_empty() => v,
+    _ => concat!("v", env!("CARGO_PKG_VERSION")),
+};
 pub const PROFILE_IDS: &[&str] = &["profile_1", "profile_2", "profile_3", "profile_4"];
 
 pub const STATIC_PRESETS: &[(&str, [Rgb; 4])] = &[
