@@ -44,8 +44,10 @@ Name: "autostart"; Description: "Start silently in background with &Windows (--m
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "LOQ-RGB-Controller.exe"; Flags: ignoreversion
 
 [InstallDelete]
-; Remove leftover Python --onedir runtime files when upgrading v2.0.0 / v2.1.0 -> v2.2.0+ Rust.
+; Remove leftover Python --onedir runtime files and v2.0.0 "4-Zone" shortcuts on upgrade.
 Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{userdesktop}\LOQ 4-Zone RGB Controller.lnk"
+Type: files; Name: "{userprograms}\LOQ 4-Zone RGB Controller.lnk"
 
 [Icons]
 Name: "{userprograms}\LOQ RGB Controller"; Filename: "{app}\LOQ-RGB-Controller.exe"; WorkingDir: "{app}"
