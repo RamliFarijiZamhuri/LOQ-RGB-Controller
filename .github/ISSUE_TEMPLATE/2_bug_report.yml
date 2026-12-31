@@ -38,7 +38,7 @@ body:
     attributes:
       label: App Version
       description: Shown in the top-right corner of the app.
-      placeholder: v2.0.0
+      placeholder: v2.2.0
     validations:
       required: true
 
@@ -77,7 +77,7 @@ body:
     id: additional_context
     attributes:
       label: Diagnostic Output / Additional Context
-      description: "Run `LOQ-RGB-Controller.exe --diagnose` and paste `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt`, or attach screenshots/logs."
+      description: "Run `--diagnose` in **CMD** (`\"%LOCALAPPDATA%\\Programs\\LOQ-RGB-Controller\\LOQ-RGB-Controller.exe\" --diagnose`) or **PowerShell** (`& \"$env:LOCALAPPDATA\\Programs\\LOQ-RGB-Controller\\LOQ-RGB-Controller.exe\" --diagnose`), then open `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` and paste its contents here (or attach logs from `%APPDATA%\\LOQ-RGB-Controller\\logs\\`)."
       placeholder: Leave a comment or paste --diagnose output here
     validations:
       required: false
@@ -90,7 +90,7 @@ body:
       options:
         - label: "Lenovo Vantage / Legion Space is fully quit (system tray / Task Manager)."
           required: false
-        - label: "Windows Dynamic Lighting is turned Off (required for 24-Zone)."
+        - label: "On 24-Zone, Dynamic Lighting Background Controller is #1 (or Windows Dynamic Lighting is Off)."
           required: false
         - label: "No other RGB HID tool (OpenRGB, LLT RGB, L5P-Keyboard-RGB) is running."
           required: false

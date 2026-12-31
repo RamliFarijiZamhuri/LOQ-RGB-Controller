@@ -9,7 +9,7 @@ body:
         > [!IMPORTANT]
         > **Before submitting**
         > - **Completely quit Legion Space / Lenovo Vantage** from the system tray / Task Manager (closing the window alone may leave it holding the keyboard RGB).
-        > - On **24-Zone (LOQ Gen 10/11)** models, turn **Windows Dynamic Lighting** **Off** (`Settings → Personalization → Dynamic Lighting`).
+        > - On **24-Zone (LOQ Gen 10/11 & Legion)** models, keep **Dynamic Lighting Background Controller** at **#1** (`Settings → Personalization → Dynamic Lighting → Background light control`, or click **Reconnect** in the header) — or turn **Windows Dynamic Lighting** **Off**.
         > - White-only or non-backlit keyboards are hardware-limited and cannot be controlled as RGB.
 
   - type: input
@@ -51,7 +51,7 @@ body:
     attributes:
       label: App Version
       description: Shown in the top-right corner of the app.
-      placeholder: v2.0.0
+      placeholder: v2.2.0
     validations:
       required: true
 
@@ -68,11 +68,12 @@ body:
     id: diagnose_output
     attributes:
       label: "Diagnostic Output (`--diagnose`)"
-      description: "Run `\"C:\\Program Files\\LOQ RGB Controller\\LOQ-RGB-Controller.exe\" --diagnose` and paste the actual contents of `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` (do not paste placeholders)."
+      description: "Run `--diagnose` in **CMD** (`\"%LOCALAPPDATA%\\Programs\\LOQ-RGB-Controller\\LOQ-RGB-Controller.exe\" --diagnose`) or **PowerShell** (`& \"$env:LOCALAPPDATA\\Programs\\LOQ-RGB-Controller\\LOQ-RGB-Controller.exe\" --diagnose`), then open `%APPDATA%\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt` (`C:\\Users\\<Username>\\AppData\\Roaming\\LOQ-RGB-Controller\\loq-rgb-diagnose.txt`) in File Explorer and paste its actual contents here (do not paste placeholders)."
       placeholder: |
-        LOQ RGB Controller Diagnostic Report (v2.0.0)
-        System : ...
-        Detected HID Interfaces:
+        LOQ RGB Controller Diagnostic Report (v2.2.0)
+        System : Windows PC
+        Runtime: rust (native)
+        Detected ITE HID Interfaces (VID 0x048D):
           - ...
       render: text
     validations:
@@ -97,7 +98,7 @@ body:
           required: true
         - label: "Lenovo Vantage / Legion Space is fully quit (not running in system tray / Task Manager)."
           required: false
-        - label: "Windows Dynamic Lighting is turned Off (required for 24-Zone)."
+        - label: "On 24-Zone, Dynamic Lighting Background Controller is #1 (or Windows Dynamic Lighting is Off)."
           required: false
         - label: "Lenovo Vantage / Legion Space can control my keyboard normally."
           required: false
