@@ -28,6 +28,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> &nbsp;|&nbsp;
+  <a href="https://loq-rgb-controller.vercel.app/">Website</a> ·
   <a href="#hardware-compatibility">Compatibility</a> ·
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml">Report Hardware</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
@@ -39,7 +40,7 @@
 Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11 & Legion 24-Zone** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
 > [!NOTE]
-> **Download (`v2.2.1`):** Get **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (`6.00 MB` per-user installer, no Admin required) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrading over `v2.0.0` / `v2.1.0` / `v2.2.0` automatically preserves `%APPDATA%\LOQ-RGB-Controller\config.json` and removes legacy Python `_internal` files and old `4-Zone` shortcuts.
+> **Download (`v2.2.1`):** Get **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (`6.00 MB` per-user installer, no Admin required) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases) or the [official website](https://loq-rgb-controller.vercel.app/). Upgrading over `v2.0.0` / `v2.1.0` / `v2.2.0` automatically preserves `%APPDATA%\LOQ-RGB-Controller\config.json` and removes legacy Python `_internal` files and old `4-Zone` shortcuts.
 
 > [!WARNING]
 > **Avoid conflicts with other RGB software.**

@@ -28,6 +28,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>Bahasa Indonesia</b> &nbsp;|&nbsp;
+  <a href="https://loq-rgb-controller.vercel.app/">Website</a> ·
   <a href="#kompatibilitas-perangkat">Kompatibilitas</a> ·
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml">Laporkan Hardware</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
@@ -39,7 +40,7 @@
 Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Dukungan **24-Zone LampArray *(Beta)*** untuk **Lenovo LOQ Gen 10/11 & Legion 24-Zone** terdeteksi otomatis oleh `DriverManager` melalui USB HID Feature Report.
 
 > [!NOTE]
-> **Unduh (`v2.2.1`):** Dapatkan **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (installer per-user `6.00 MB`, tanpa Admin) beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrade dari `v2.0.0` / `v2.1.0` / `v2.2.0` otomatis menjaga `%APPDATA%\LOQ-RGB-Controller\config.json` serta membersihkan folder `_internal` Python dan shortcut `4-Zone` lama.
+> **Unduh (`v2.2.1`):** Dapatkan **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (installer per-user `6.00 MB`, tanpa Admin) beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases) atau [website resmi](https://loq-rgb-controller.vercel.app/). Upgrade dari `v2.0.0` / `v2.1.0` / `v2.2.0` otomatis menjaga `%APPDATA%\LOQ-RGB-Controller\config.json` serta membersihkan folder `_internal` Python dan shortcut `4-Zone` lama.
 
 > [!WARNING]
 > **Hindari konflik dengan software RGB lain.**
