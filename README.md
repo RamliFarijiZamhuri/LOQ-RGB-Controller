@@ -39,7 +39,7 @@
 Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11 & Legion 24-Zone** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
 > [!NOTE]
-> **Download (`v2.2.0`):** Get **[LOQ-RGB-Controller-v2.2.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (`6.00 MB` per-user installer, no Admin required) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrading over `v2.0.0` / `v2.1.0` automatically preserves `%APPDATA%\LOQ-RGB-Controller\config.json` and removes legacy Python `_internal` files and old `4-Zone` shortcuts.
+> **Download (`v2.2.1`):** Get **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (`6.00 MB` per-user installer, no Admin required) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrading over `v2.0.0` / `v2.1.0` / `v2.2.0` automatically preserves `%APPDATA%\LOQ-RGB-Controller\config.json` and removes legacy Python `_internal` files and old `4-Zone` shortcuts.
 
 > [!WARNING]
 > **Avoid conflicts with other RGB software.**
@@ -102,7 +102,9 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 
 ---
 
-## What's New in v2.2.0 (Native Rust Rewrite)
+## What's New in v2.2.0 / v2.2.1 (Native Rust Rewrite)
+
+- **`v2.2.1` CLI output fix:** Attaches to the parent Windows console (`AttachConsole`) when running `--diagnose`, `--smoke-test`, `--demo`, or `--probe-sensors`, so diagnostic output prints directly in CMD/PowerShell while normal GUI launch stays windowless.
 
 - **Native Rust + Slint UI:** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
 - **Smaller binary:** **`6.00 MB`** Inno Setup LZMA2 installer (~`14.7 MB` installed on disk including uninstaller, vs `~100+ MB` for the legacy Python build).
@@ -277,11 +279,11 @@ cargo build --release
 Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=2.2.0 `
+  /DMyAppVersion=2.2.1 `
   "/DSourceExe=$(Resolve-Path target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
-Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrading over Python `v2.0.0`/`v2.1.0` automatically removes stale `{app}\_internal\` files while preserving `%APPDATA%\LOQ-RGB-Controller\config.json`.
+Output: `dist\LOQ-RGB-Controller-v2.2.1-Setup.exe`. Upgrading over Python `v2.0.0`/`v2.1.0` automatically removes stale `{app}\_internal\` files while preserving `%APPDATA%\LOQ-RGB-Controller\config.json`.
 
 > Because binaries are not signed with a paid Authenticode certificate, Windows SmartScreen may show a warning on first launch. Verify file integrity with `SHA256SUMS.txt` or build from source.
 

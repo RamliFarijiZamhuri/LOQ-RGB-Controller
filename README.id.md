@@ -6,11 +6,12 @@
 
 <p align="center">
   Kontrol keyboard <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> untuk laptop Lenovo LOQ di Windows.<br />
-  <sub>Native Rust + Slint UI (<code>v2.2.0</code>), tanpa hak Administrator, tanpa memodifikasi firmware.</sub>
+  <sub>Native Rust + Slint UI, tanpa hak Administrator, tanpa memodifikasi firmware.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stable&labelColor=2B2F36" alt="Stable Release" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=version&labelColor=2B2F36" alt="Version" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/release-date/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=updated&labelColor=2B2F36" alt="Updated" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
   <br />
@@ -38,7 +39,7 @@
 Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Dukungan **24-Zone LampArray *(Beta)*** untuk **Lenovo LOQ Gen 10/11 & Legion 24-Zone** terdeteksi otomatis oleh `DriverManager` melalui USB HID Feature Report.
 
 > [!NOTE]
-> **Unduh (`v2.2.0`):** Dapatkan **[LOQ-RGB-Controller-v2.2.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (installer per-user `6.00 MB`, tanpa Admin) beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrade dari `v2.0.0` / `v2.1.0` otomatis menjaga `%APPDATA%\LOQ-RGB-Controller\config.json` serta membersihkan folder `_internal` Python dan shortcut `4-Zone` lama.
+> **Unduh (`v2.2.1`):** Dapatkan **[LOQ-RGB-Controller-v2.2.1-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (installer per-user `6.00 MB`, tanpa Admin) beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrade dari `v2.0.0` / `v2.1.0` / `v2.2.0` otomatis menjaga `%APPDATA%\LOQ-RGB-Controller\config.json` serta membersihkan folder `_internal` Python dan shortcut `4-Zone` lama.
 
 > [!WARNING]
 > **Hindari konflik dengan software RGB lain.**
@@ -101,7 +102,9 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 
 ---
 
-## Apa yang Baru di v2.2.0 (Migrasi Native Rust)
+## Apa yang Baru di v2.2.0 / v2.2.1 (Migrasi Native Rust)
+
+- **Perbaikan output CLI `v2.2.1`:** Menempel otomatis ke console induk Windows (`AttachConsole`) saat menjalankan `--diagnose`, `--smoke-test`, `--demo`, atau `--probe-sensors`, sehingga output diagnostik tampil langsung di CMD/PowerShell sementara buka GUI biasa tetap tanpa jendela terminal.
 
 - **Native Rust + Slint UI:** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
 - **Ukuran biner jauh lebih kecil:** Installer Inno Setup LZMA2 hanya **`6.00 MB`** (~`14.7 MB` terpasang di disk termasuk uninstaller, dibanding `~100+ MB` pada build Python lama).
@@ -276,11 +279,11 @@ cargo build --release
 Membutuhkan [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=2.2.0 `
+  /DMyAppVersion=2.2.1 `
   "/DSourceExe=$(Resolve-Path target\release\loq-rgb-controller.exe)" `
   installer\LOQ-RGB-Setup.iss
 ```
-Output: `dist\LOQ-RGB-Controller-v2.2.0-Setup.exe`. Upgrade di atas Python `v2.0.0`/`v2.1.0` otomatis membersihkan file lama `{app}\_internal\` sambil menjaga `%APPDATA%\LOQ-RGB-Controller\config.json`.
+Output: `dist\LOQ-RGB-Controller-v2.2.1-Setup.exe`. Upgrade di atas Python `v2.0.0`/`v2.1.0` otomatis membersihkan file lama `{app}\_internal\` sambil menjaga `%APPDATA%\LOQ-RGB-Controller\config.json`.
 
 > Karena biner belum ditandatangani dengan sertifikat Authenticode berbayar, Windows SmartScreen dapat menampilkan peringatan saat pertama kali dijalankan. Verifikasi integritas file dengan `SHA256SUMS.txt` atau build langsung dari source.
 
