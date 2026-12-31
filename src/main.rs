@@ -278,12 +278,28 @@ fn enable_per_monitor_dpi_awareness() {
     }
 }
 
+#[cfg(windows)]
+fn attach_parent_console() {
+    use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
 fn main() -> anyhow::Result<()> {
     // Must run before any Win32 HWND (Raw Input / Tray / winit) is created so DPI stays Per-Monitor V2.
     #[cfg(windows)]
     enable_per_monitor_dpi_awareness();
     let _log_guard = log::init_logging();
     let args: Vec<String> = std::env::args().collect();
+
+    #[cfg(windows)]
+    if args.iter().any(|a| {
+        matches!(
+            a.as_str(),
+            "--diagnose" | "--smoke-test" | "--demo" | "--probe-sensors"
+        )
+    }) {
+        attach_parent_console();
+    }
 
     if args.iter().any(|a| a == "--diagnose") {
         let mut transport = HidApiTransport::new();

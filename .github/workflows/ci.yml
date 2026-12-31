@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    branches: ["main", "rust-dev"]
+    branches: ["main", "dev"]
     paths: ["Cargo.toml", "Cargo.lock", "build.rs", "src/**", "ui/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
   pull_request:
-    branches: ["main", "rust-dev"]
+    branches: ["main", "dev"]
     paths: ["Cargo.toml", "Cargo.lock", "build.rs", "src/**", "ui/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
 
 permissions:
