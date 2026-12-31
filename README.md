@@ -6,11 +6,12 @@
 
 <p align="center">
   Control <b>4-Zone RGB</b> &amp; <b>24-Zone LampArray (Beta)</b> keyboards on Lenovo LOQ laptops for Windows.<br />
-  <sub>Native Rust + Slint UI (<code>v2.2.0</code>), no Administrator rights required, zero firmware modifications.</sub>
+  <sub>Native Rust + Slint UI, no Administrator rights required, zero firmware modifications.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stable&labelColor=2B2F36" alt="Stable Release" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=version&labelColor=2B2F36" alt="Version" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/release-date/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=updated&labelColor=2B2F36" alt="Updated" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
   <br />
@@ -93,7 +94,11 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 - **Non-Lenovo RGB laptops** (**ASUS TUF / ROG**, **Acer Nitro / Predator**, **MSI**, **HP Victus / Omen**, **Gigabyte**, etc.). The strict `VID 0x048D` filter prevents sending packets to other vendors' hardware.
 
 > [!TIP]
-> Run `LOQ-RGB-Controller.exe --diagnose` (or `cargo run -- --diagnose` from source) to list matching `VID 0x048D` interfaces (`[MATCH 24-Zone LampArray]` or `[MATCH 4-Zone]`). The report is saved to **`%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt`** (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt` — press `Win + R`, type `%APPDATA%\LOQ-RGB-Controller`, and open `loq-rgb-diagnose.txt`). Copy its contents and paste it into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
+> To check if your laptop is supported, run `--diagnose`:
+> - **CMD:** `"%LOCALAPPDATA%\Programs\LOQ-RGB-Controller\LOQ-RGB-Controller.exe" --diagnose`
+> - **PowerShell:** `& "$env:LOCALAPPDATA\Programs\LOQ-RGB-Controller\LOQ-RGB-Controller.exe" --diagnose`
+>
+> Then open `%APPDATA%\LOQ-RGB-Controller\loq-rgb-diagnose.txt` (`C:\Users\<Username>\AppData\Roaming\LOQ-RGB-Controller\loq-rgb-diagnose.txt`) in File Explorer and paste its contents into a [Hardware Compatibility Report](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/issues/new?template=3_compatibility_request.yml).
 
 ---
 
