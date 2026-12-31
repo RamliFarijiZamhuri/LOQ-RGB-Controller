@@ -1,0 +1,643 @@
+import { ModeItem } from "./controls.slint";
+
+// Mode card matching Python ModeTileWidget: hairline border, 3px live-tinted left bar, bottom 2.5px live RGB strip
+export component ModeCard inherits Rectangle {
+    in property <ModeItem> item;
+    in property <[color]> live-zones: [#3B82F6, #3B82F6, #3B82F6, #3B82F6];
+    in property <color> live-accent: #3B82F6;
+    in property <float> brightness-scale: 1.0;
+    callback select-mode(string);
+    callback toggle-fav(string);
+
+    min-width: 0px;
+    preferred-width: 0px;
+    height: 56px;
+    border-radius: 8px;
+    clip: true;
+    border-width: 1px;
+    border-color: fx-on ? live-accent : (item.active ? #EEF0F429 : (ta.has-hover ? #EEF0F41F : #EEF0F414));
+    background: item.active
+        ? (ta.pressed ? #26282F : #30343E)
+        : (ta.pressed ? #212329 : (ta.has-hover ? #2E3139 : #26282F));
+
+    animate background { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 120ms; easing: ease-out; }
+
+    // 1px top inset highlight when active
+    Rectangle {
+        x: 8px;
+        y: 1px;
+        width: parent.width - 16px;
+        height: 1px;
+        background: #FFFFFF14;
+        opacity: item.active ? 1.0 : 0.0;
+        animate opacity { duration: 120ms; easing: ease-out; }
+    }
+
+    // Quiet tinted bottom reflection (keeps LoqDeckPreview as the one bright moment)
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 7px;
+        background: @linear-gradient(90deg, live-zones[0] 0%, live-zones[1] 33%, live-zones[2] 67%, live-zones[3] 100%);
+        opacity: item.active ? 0.06 : (ta.has-hover ? 0.02 : 0.0);
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 4px;
+        border-radius: 7px;
+        background: @linear-gradient(180deg, #30343EE6 0%, #30343E88 60%, transparent 100%);
+        opacity: item.active ? 1.0 : 0.0;
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+
+    // Bottom 2px live 4-zone RGB hairline strip (scales with brightness 25%..100%)
+    Rectangle {
+        x: 1px;
+        y: parent.height - 3px;
+        width: parent.width - 2px;
+        height: 2px;
+        border-radius: 1px;
+        background: @linear-gradient(90deg, live-zones[0] 0%, live-zones[1] 33%, live-zones[2] 67%, live-zones[3] 100%);
+        opacity: item.active ? (0.78 * brightness-scale) : (ta.has-hover ? (0.30 * brightness-scale) : 0.0);
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+
+    // Per-mode themed click animation (Python ease_out_expo_quint, ~440ms lush tail, 0% idle CPU)
+    private property <bool> fx-on: false;
+    private property <float> fx-t: 0.0;
+    private property <length> fx-x: 0px;
+    private property <length> fx-y: 0px;
+    private property <float> fx-fade: Math.pow(max(0.0, 1.0 - fx-t), 1.45);
+    private property <float> fx-ease: 1.0 - Math.pow(1.0 - fx-t, 4.5);
+    fx-timer := Timer {
+        interval: 16ms;
+        running: fx-on;
+        triggered => {
+            fx-t += 0.036;
+            if (fx-t >= 1.0) {
+                fx-on = false;
+                fx-t = 0.0;
+            }
+        }
+    }
+
+    // Shared click-only soft glow (outer rim bloom + radial burst from click point, 0% idle CPU)
+    if fx-on: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 8px;
+
+        // Soft radial bloom expanding from where the card was clicked
+        Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: 56px + fx-ease * max(parent.width, parent.height) * 0.95;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, live-accent 0%, transparent 70%);
+            opacity: 0.28 * fx-fade;
+        }
+
+        // Layered inner rim glow (lightweight software-rendered bloom)
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            border-radius: 8px;
+            border-width: 6px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.14 * fx-fade;
+        }
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            border-radius: 8px;
+            border-width: 3px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.28 * fx-fade;
+        }
+        Rectangle {
+            x: 0.5px;
+            y: 0.5px;
+            width: parent.width - 1px;
+            height: parent.height - 1px;
+            border-radius: 7.5px;
+            border-width: 1.5px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.72 * fx-fade;
+        }
+    }
+
+    // 1. Static: calm border halo + 4 glowing zone dots blooming along bottom edge
+    if fx-on && item.id == "static": Rectangle {
+        Rectangle {
+            x: 1.5px;
+            y: 1.5px;
+            width: parent.width - 3px;
+            height: parent.height - 3px;
+            border-radius: 7px;
+            border-width: 1.8px;
+            border-color: live-accent;
+            background: transparent;
+            opacity: 0.65 * fx-fade;
+        }
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: (0.18 + i * 0.21) * parent.width - (2.2 + 1.8 * fx-fade) * 1px;
+            y: parent.height - 6.5px;
+            width: (4.4 + 3.6 * fx-fade) * 1px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: live-zones[i];
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 2. Smooth Wave / Color Cycle / Step Ladder: rainbow sweep across backdrop + ribbon
+    if fx-on && (item.id == "smooth_wave" || item.id == "color_cycle" || item.id == "step_ladder"): Rectangle {
+        Rectangle {
+            x: (-0.4 + fx-ease * 1.4) * parent.width;
+            y: 0px;
+            width: parent.width * 0.50;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #F43F5E66 20%, #FACC1566 40%, #34D39966 60%, #38BDF866 80%, transparent 100%);
+            opacity: fx-fade;
+        }
+        Rectangle {
+            x: 6px;
+            y: parent.height - 3.5px;
+            width: parent.width - 12px;
+            height: 2.5px;
+            border-radius: 1.2px;
+            background: @linear-gradient(90deg, #F43F5E 0%, #FACC15 25%, #34D399 50%, #38BDF8 75%, #A78BFA 100%);
+            opacity: fx-fade;
+        }
+    }
+
+    // 3. Cyberpunk Wave: dual cyan (L->R) & magenta (R->L) cross-sweeping neon beams
+    if fx-on && item.id == "cyberpunk_wave": Rectangle {
+        Rectangle {
+            x: fx-ease * parent.width - 36px;
+            y: 0px;
+            width: 72px;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #22D3EE99 50%, transparent 100%);
+            opacity: fx-fade;
+        }
+        Rectangle {
+            x: (1.0 - fx-ease) * parent.width - 36px;
+            y: 0px;
+            width: 72px;
+            height: parent.height;
+            background: @linear-gradient(90deg, transparent 0%, #EC489999 50%, transparent 100%);
+            opacity: fx-fade;
+        }
+    }
+
+    // 4. Dual Clash: opposing cyan & magenta orbs colliding into bright center flash
+    if fx-on && item.id == "dual_clash": Rectangle {
+        Rectangle {
+            x: parent.width / 2 - abs(0.5 - fx-t) * parent.width * 0.84 - 5px;
+            y: parent.height / 2 - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: #38BDF8;
+            opacity: fx-t < 0.48 || fx-t > 0.56 ? fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width / 2 + abs(0.5 - fx-t) * parent.width * 0.84 - 5px;
+            y: parent.height / 2 - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: #F472B6;
+            opacity: fx-t < 0.48 || fx-t > 0.56 ? fx-fade : 0.0;
+        }
+        if fx-t >= 0.40 && fx-t <= 0.72: Rectangle {
+            x: parent.width / 2 - 18px;
+            y: parent.height / 2 - 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            background: @linear-gradient(90deg, #A78BFA 0%, #F8FAFC 50%, #A78BFA 100%);
+            opacity: 0.75 * fx-fade;
+        }
+    }
+
+    // 5. Pulse & Scanner: focused crimson Cylon beam sweeping back and forth
+    if fx-on && item.id == "pulse_scanner": Rectangle {
+        x: (0.5 + 0.44 * Math.sin(fx-t * 360deg)) * parent.width - 28px;
+        y: 0px;
+        width: 56px;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, #F43F5EAA 50%, transparent 100%);
+        opacity: fx-fade;
+    }
+
+    // 6. Police Strobe: alternating red left / blue right half + glowing edge bar
+    if fx-on && item.id == "police_strobe": Rectangle {
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width / 2;
+            height: parent.height;
+            background: #EF4444;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 0 ? 0.30 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 2px;
+            y: 8px;
+            width: 3px;
+            height: parent.height - 16px;
+            border-radius: 1.5px;
+            background: #EF4444;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 0 ? 0.85 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width / 2;
+            y: 0px;
+            width: parent.width / 2;
+            height: parent.height;
+            background: #3B82F6;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 1 ? 0.30 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: parent.width - 5px;
+            y: 8px;
+            width: 3px;
+            height: parent.height - 16px;
+            border-radius: 1.5px;
+            background: #3B82F6;
+            opacity: Math.mod(Math.floor(fx-t * 6.0), 2) == 1 ? 0.85 * fx-fade : 0.0;
+        }
+    }
+
+    // 7. Heartbeat: unmistakable lub-dub double crimson pulse border
+    if fx-on && item.id == "heartbeat": Rectangle {
+        x: 1.5px;
+        y: 1.5px;
+        width: parent.width - 3px;
+        height: parent.height - 3px;
+        border-radius: 7px;
+        border-width: 2.2px;
+        border-color: #F43F5E;
+        background: transparent;
+        opacity: (fx-t < 0.22 || (fx-t >= 0.34 && fx-t < 0.56)) ? 0.85 : 0.14 * fx-fade;
+    }
+
+    // 8. Lightning Storm: sharp electric white-cyan double flash + border glint
+    if fx-on && item.id == "lightning_storm": Rectangle {
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: #E0F2FE;
+            opacity: (fx-t < 0.16 || (fx-t > 0.28 && fx-t < 0.44)) ? 0.28 : 0.05 * fx-fade;
+        }
+        Rectangle {
+            x: 1.5px;
+            y: 1.5px;
+            width: parent.width - 3px;
+            height: parent.height - 3px;
+            border-radius: 7px;
+            border-width: 2.2px;
+            border-color: #BAE6FD;
+            background: transparent;
+            opacity: (fx-t < 0.16 || (fx-t > 0.28 && fx-t < 0.44)) ? 0.88 : 0.15 * fx-fade;
+        }
+    }
+
+    // 9. Campfire: 8 glowing orange-gold embers floating upward
+    if fx-on && item.id == "campfire": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6, 7]: Rectangle {
+            x: (0.10 + i * 0.11 + 0.02 * Math.sin(fx-t * 360deg + i * 35deg)) * parent.width;
+            y: parent.height - 5px - Math.mod(fx-ease * 0.9 + i * 0.13, 1.0) * (parent.height * 0.80);
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Math.mod(i, 2) == 0 ? #FB923C : #F59E0B;
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 10. WPM Heatmap: warm yellow -> orange -> red thermal bloom from click point
+    if fx-on && item.id == "wpm_heatmap": Rectangle {
+        x: fx-x - self.width / 2;
+        y: fx-y - self.height / 2;
+        width: 48px + fx-ease * 150px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @linear-gradient(90deg, #FACC15 0%, #F97316 45%, #EF4444 85%);
+        opacity: 0.34 * fx-fade;
+    }
+
+    // 11. Aurora & Rain: diagonal emerald/cyan/violet wash + 6 falling bokeh droplets
+    if fx-on && item.id == "aurora_rain": Rectangle {
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: @linear-gradient(135deg, #34D39948 0%, #38BDF848 50%, #A78BFA48 100%);
+            opacity: fx-fade;
+        }
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: (0.12 + i * 0.15) * parent.width;
+            y: 4px + Math.mod(fx-ease + i * 0.17, 1.0) * (parent.height - 8px);
+            width: 4.5px;
+            height: 4.5px;
+            border-radius: 2.25px;
+            background: Math.mod(i, 3) == 0 ? #34D399 : (Math.mod(i, 3) == 1 ? #38BDF8 : #A78BFA);
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 12. Matrix Pulse: 6 vertical green digital rain streaks cascading down right side
+    if fx-on && item.id == "matrix_pulse": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: parent.width - 10px - i * 11px;
+            y: 4px + Math.mod(fx-ease + i * 0.16, 1.0) * (parent.height - 14px);
+            width: 2.2px;
+            height: 11px;
+            border-radius: 1.1px;
+            background: #22C55E;
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 13. Glitch Cyber: cyan/magenta chromatic border shift + 2 glitch scan bars
+    if fx-on && item.id == "glitch_cyber": Rectangle {
+        Rectangle {
+            x: -2.5px * fx-fade;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 8px;
+            border-width: 1.5px;
+            border-color: #22D3EE;
+            background: transparent;
+            opacity: fx-fade > 0.15 ? 0.72 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 2.5px * fx-fade + 2px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 8px;
+            border-width: 1.5px;
+            border-color: #EC4899;
+            background: transparent;
+            opacity: fx-fade > 0.15 ? 0.72 * fx-fade : 0.0;
+        }
+        Rectangle {
+            x: 10px;
+            y: parent.height * 0.28;
+            width: parent.width * 0.35;
+            height: 2px;
+            background: #22D3EE;
+            opacity: 0.50 * fx-fade;
+        }
+        Rectangle {
+            x: parent.width * 0.62;
+            y: parent.height * 0.68;
+            width: parent.width * 0.32;
+            height: 2px;
+            background: #EC4899;
+            opacity: 0.50 * fx-fade;
+        }
+    }
+
+    // 14. Meteor Shower: 4 diagonal shooting meteors streaking down-left
+    if fx-on && item.id == "meteor_shower": Rectangle {
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: parent.width - 14px - Math.mod(fx-ease + i * 0.22, 1.0) * (parent.width * 0.62) - i * 16px;
+            y: 5px + Math.mod(fx-ease + i * 0.22, 1.0) * (parent.height * 0.65);
+            width: 18px;
+            height: 2px;
+            border-radius: 1px;
+            background: Math.mod(i, 2) == 0 ? #E0F2FE : #93C5FD;
+            opacity: 0.85 * (1.0 - Math.mod(fx-ease + i * 0.22, 1.0));
+        }
+    }
+
+    // 15. Party Burst: 10 vibrant confetti dots bursting radially from click point
+    if fx-on && item.id == "party_burst": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: Rectangle {
+            x: fx-x + Math.cos(i * 36deg + 12deg) * (8px + fx-ease * (26px + Math.mod(i, 3) * 10px)) - 2.8px;
+            y: fx-y + Math.sin(i * 36deg + 12deg) * (8px + fx-ease * (18px + Math.mod(i, 3) * 6px)) - 2.8px;
+            width: 5.6px;
+            height: 5.6px;
+            border-radius: 2.8px;
+            background: Math.mod(i, 5) == 0 ? #F472B6
+                : Math.mod(i, 5) == 1 ? #38BDF8
+                : Math.mod(i, 5) == 2 ? #FBBF24
+                : Math.mod(i, 5) == 3 ? #34D399 : #A78BFA;
+            opacity: 0.90 * fx-fade;
+        }
+    }
+
+    // 16. Starlight: 7 twinkling 4-point cross stars
+    if fx-on && item.id == "starlight": Rectangle {
+        for i in [0, 1, 2, 3, 4, 5, 6]: Rectangle {
+            x: (0.08 + i * 0.14) * parent.width - 4px;
+            y: (Math.mod(i, 2) == 0 ? 9px : parent.height - 13px);
+            width: 8px;
+            height: 8px;
+            background: transparent;
+            opacity: 0.85 * (0.5 + 0.5 * Math.sin(fx-t * 360deg + i * 55deg));
+            Rectangle { x: 0px; y: 3.3px; width: 8px; height: 1.4px; background: #E2E8F0; }
+            Rectangle { x: 3.3px; y: 0px; width: 1.4px; height: 8px; background: #E2E8F0; }
+        }
+    }
+
+    // 17. System Monitor / Music Visualizer: 6 equalizer bars anchored bottom-right
+    if fx-on && (item.id == "system_monitor" || item.id == "audio_visualizer"): Rectangle {
+        for i in [0, 1, 2, 3, 4, 5]: Rectangle {
+            x: parent.width - 38px + i * 5px;
+            y: parent.height - 5px - (5 + 16 * fx-fade * (0.5 + 0.5 * Math.sin(fx-t * 540deg + i * 48deg))) * 1px;
+            width: 3px;
+            height: (5 + 16 * fx-fade * (0.5 + 0.5 * Math.sin(fx-t * 540deg + i * 48deg))) * 1px;
+            border-radius: 1.2px;
+            background: item.id == "audio_visualizer" ? live-accent : (i < 3 ? #34D399 : #38BDF8);
+            opacity: 0.85 * fx-fade;
+        }
+    }
+
+    // 18. Screen Ambilight: 4 distinct colored edges around perimeter
+    if fx-on && item.id == "screen_ambilight": Rectangle {
+        Rectangle { x: 8px; y: 1.5px; width: parent.width - 16px; height: 2.4px; border-radius: 1.2px; background: #38BDF8; opacity: 0.85 * fx-fade; }
+        Rectangle { x: parent.width - 3.5px; y: 8px; width: 2.4px; height: parent.height - 16px; border-radius: 1.2px; background: #A78BFA; opacity: 0.85 * fx-fade; }
+        Rectangle { x: 8px; y: parent.height - 3.5px; width: parent.width - 16px; height: 2.4px; border-radius: 1.2px; background: #34D399; opacity: 0.85 * fx-fade; }
+        Rectangle { x: 1.5px; y: 8px; width: 2.4px; height: parent.height - 16px; border-radius: 1.2px; background: #F472B6; opacity: 0.85 * fx-fade; }
+    }
+
+    // 19. Ripple Type / Quantum Ripple / Breathing Glow: 3 concentric expanding rings from click point
+    if fx-on && (item.id == "ripple_type" || item.id == "quantum_ripple" || item.id == "breathing_glow"): Rectangle {
+        Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.55 * fx-ease;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.6px;
+            border-color: item.id == "breathing_glow" ? #818CF8 : #38BDF8;
+            background: transparent;
+            opacity: 0.65 * fx-fade;
+        }
+        if fx-t > 0.13: Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.40 * max(0.0, fx-t - 0.13);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.35px;
+            border-color: #818CF8;
+            background: transparent;
+            opacity: 0.55 * max(0.0, 1.0 - (fx-t - 0.13));
+        }
+        if fx-t > 0.26: Rectangle {
+            x: fx-x - self.width / 2;
+            y: fx-y - self.height / 2;
+            width: max(parent.width, parent.height) * 1.25 * max(0.0, fx-t - 0.26);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.1px;
+            border-color: #38BDF8;
+            background: transparent;
+            opacity: 0.45 * max(0.0, 1.0 - (fx-t - 0.26));
+        }
+    }
+
+    // Fixed-geometry 3px left accent bar (opacity transition only, zero layout animation)
+    Rectangle {
+        x: 4px;
+        y: 12px;
+        width: 3px;
+        height: 32px;
+        border-radius: 1.5px;
+        background: live-accent;
+        opacity: item.active ? 1.0 : 0.0;
+        animate opacity { duration: 120ms; easing: ease-out; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.fx-x = self.mouse-x;
+                root.fx-y = self.mouse-y;
+                root.fx-t = 0.0;
+                root.fx-on = true;
+            }
+        }
+        clicked => { root.select-mode(item.id); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            Text {
+                text: item.name;
+                color: #EEF0F4;
+                font-size: 13px;
+                font-weight: item.active ? 600 : 500;
+                overflow: elide;
+            }
+            Text {
+                text: item.desc;
+                color: #787D8A;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 6px;
+            background: star-ta.has-hover ? #EEF0F418 : transparent;
+            animate background { duration: 120ms; easing: ease-out; }
+
+            Path {
+                width: 16px;
+                height: 16px;
+                x: 4px;
+                y: 4px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                stroke: item.fav ? #F59E0B : (star-ta.has-hover ? #A1A6B2 : #787D8A);
+                stroke-width: 1.5px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                fill: item.fav ? #F59E0B : transparent;
+                commands: "M 12 2.5 L 14.9 8.6 L 21.6 9.5 L 16.7 14.2 L 17.9 20.9 L 12 17.7 L 6.1 20.9 L 7.3 14.2 L 2.4 9.5 L 9.1 8.6 Z";
+                animate stroke { duration: 120ms; easing: ease-out; }
+            }
+
+            star-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.star-burst-t = 0.0;
+                    root.star-burst-on = true;
+                    root.toggle-fav(item.id);
+                }
+            }
+        }
+    }
+
+    private property <bool> star-burst-on: false;
+    private property <float> star-burst-t: 0.0;
+    private property <float> star-ease: 1.0 - Math.pow(1.0 - star-burst-t, 4.0);
+    star-burst-timer := Timer {
+        interval: 16ms;
+        running: star-burst-on;
+        triggered => {
+            star-burst-t += 0.055;
+            if (star-burst-t >= 1.0) {
+                star-burst-on = false;
+                star-burst-t = 0.0;
+            }
+        }
+    }
+    if star-burst-on: Rectangle {
+        x: parent.width - 20px - (8px + star-ease * 14px);
+        y: parent.height / 2 - (8px + star-ease * 14px);
+        width: (16px + star-ease * 28px);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: #F59E0B;
+        background: transparent;
+        opacity: (1.0 - star-burst-t) * (1.0 - star-burst-t);
+    }
+    if star-burst-on: Rectangle {
+        for i in [0, 1, 2, 3]: Rectangle {
+            x: parent.width - 20px + Math.cos(i * 90deg + 35deg) * (6px + star-ease * 16px) - 2px;
+            y: parent.height / 2 + Math.sin(i * 90deg + 35deg) * (6px + star-ease * 16px) - 2px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: Math.mod(i, 2) == 0 ? #FBBF24 : #F59E0B;
+            opacity: 1.0 - star-burst-t;
+        }
+    }
+}

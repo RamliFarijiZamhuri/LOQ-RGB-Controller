@@ -2,110 +2,61 @@ name: CI
 
 on:
   push:
-    branches: [main, "release/**"]
+    branches: ["main", "rust-dev"]
+    paths: ["Cargo.toml", "Cargo.lock", "build.rs", "src/**", "ui/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
   pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: ["main", "rust-dev"]
+    paths: ["Cargo.toml", "Cargo.lock", "build.rs", "src/**", "ui/**", "assets/**", "installer/LOQ-RGB-Setup.iss", ".github/workflows/ci.yml"]
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: Unit Tests (Python ${{ matrix.python-version }})
+  check:
+    name: fmt, clippy, check & test (windows-latest)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.12", "3.13"]
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo check --all-targets
+      - run: cargo test
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-
-      - name: Syntax and bytecode compilation check
-        run: python -m compileall -q core modes ui main.py benchmark_hardware.py tests
-
-      - name: Run automated unit tests (HID mocked)
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -v
-
-  build-windows:
-    name: PyInstaller, EXE Smoke Test & Inno Setup
-    needs: test
+  package-preview:
+    name: Build Release EXE & Installer Preview
+    needs: check
     runs-on: windows-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
-
-      - name: Build Windows --onedir bundle (build.spec)
-        run: python -m PyInstaller --clean --noconfirm build.spec
-
-      - name: Verify bundled assets, fonts, and all 20 built-in modes
-        shell: pwsh
-        run: |
-          python -c "import pathlib, re; dist=pathlib.Path('dist/LOQ-RGB-Controller'); internal=dist/'_internal'; exe=dist/'LOQ-RGB-Controller.exe'; assert exe.is_file(), 'Missing .exe'; assert (internal/'assets'/'app_icon.ico').is_file(), 'Missing icon'; fonts=list((internal/'assets'/'fonts').glob('*.ttf')); assert len(fonts) >= 2, f'Missing fonts: {fonts}'; toc=pathlib.Path('build/build/PYZ-00.toc').read_text(encoding='utf-8'); bundled=set(re.findall('modes[.]([a-z0-9_]+)', toc)); expected={p.stem for p in pathlib.Path('modes').glob('*.py') if not p.name.startswith('_') and p.stem not in ('base','loader')}; missing=sorted(expected - bundled); assert not missing, f'Missing modes in bundle: {missing}'; print(f'Verified bundle OK: {len(expected)} modes, {len(fonts)} fonts')"
-
-      - name: Smoke test built executable (--minimized + CLI IPC)
-        shell: pwsh
-        run: |
-          $exe = (Resolve-Path "dist\LOQ-RGB-Controller\LOQ-RGB-Controller.exe").Path
-          $proc = Start-Process -FilePath $exe -ArgumentList "--minimized" -PassThru
-          try {
-            Start-Sleep -Seconds 4
-            if ($proc.HasExited) {
-              throw "Built executable exited prematurely with code $($proc.ExitCode)"
-            }
-            $tcp = New-Object System.Net.Sockets.TcpClient
-            $connected = $tcp.ConnectAsync("127.0.0.1", 49152).Wait(1500)
-            $tcp.Close()
-            if (-not $connected) {
-              throw "IPC port 127.0.0.1:49152 not listening after --minimized launch"
-            }
-            $cmdOff = Start-Process -FilePath $exe -ArgumentList "--cmd","off" -Wait -PassThru
-            if ($cmdOff.ExitCode -ne 0) {
-              throw "Secondary --cmd off exited with code $($cmdOff.ExitCode)"
-            }
-            $cmdShow = Start-Process -FilePath $exe -ArgumentList "--cmd","show" -Wait -PassThru
-            if ($cmdShow.ExitCode -ne 0) {
-              throw "Secondary --cmd show exited with code $($cmdShow.ExitCode)"
-            }
-            $running = @(Get-Process -Name "LOQ-RGB-Controller" -ErrorAction SilentlyContinue)
-            if ($running.Count -ne 1) {
-              throw "Expected single instance (1), found $($running.Count)"
-            }
-            Write-Host "EXE smoke test passed: single instance alive (PID $($proc.Id)), IPC 127.0.0.1:49152 + --cmd off/show OK"
-          } finally {
-            Get-Process -Name "LOQ-RGB-Controller" -ErrorAction SilentlyContinue | Stop-Process -Force
-          }
-
-      - name: Build and verify Windows Installer (Inno Setup 6)
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release
+      - name: Build Windows Installer (Inno Setup 6)
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
-          & $iscc /DMyAppVersion=1.2.2 installer\LOQ-RGB-Setup.iss
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = (Resolve-Path "target\release\loq-rgb-controller.exe").Path
+          & $iscc "/DMyAppVersion=2.2.0" "/DSourceExe=$exe" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = Get-Item "dist\LOQ-RGB-Controller-v1.2.2-Setup.exe"
-          Write-Host "Verified installer OK: $($setup.Name) ($([math]::Round($setup.Length/1MB,2)) MB)"
+          $setupName = "LOQ-RGB-Controller-v2.2.0-Setup.exe"
+          $setupPath = "dist\$setupName"
+          $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash
+          "$hash  $setupName" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
+          $exeMb = [math]::Round((Get-Item $exe).Length / 1MB, 2)
+          $setupMb = [math]::Round((Get-Item $setupPath).Length / 1MB, 2)
+          Write-Host "Release EXE : $exeMb MB"
+          Write-Host "Setup EXE   : $setupMb MB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loq-rgb-rust-preview
+          path: |
+            dist/LOQ-RGB-Controller-v2.2.0-Setup.exe
+            dist/SHA256SUMS.txt
+          retention-days: 7

@@ -7,149 +7,104 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v1.2.2)"
+        description: "Release tag (e.g. v2.2.0 or v2.2.0-beta.1)"
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  test:
-    name: Pre-Release Tests (Python ${{ matrix.python-version }})
+  verify:
+    name: Rust fmt, clippy & unit tests
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.12", "3.13"]
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-
-      - name: Run compile check and unit tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          python -m compileall -q core modes ui main.py benchmark_hardware.py tests
-          python -m unittest discover -s tests -v
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
 
   build-and-release:
-    name: Build Windows Installer & Publish Release
-    needs: test
+    name: Build Rust Installer & Publish Release
+    needs: verify
     runs-on: windows-latest
-
+    permissions:
+      contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Resolve release tag and version
         id: meta
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $tag = "${{ inputs.tag_name }}"
-          } else {
-            $tag = "${{ github.ref_name }}"
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG.Trim() } else { $env:REF_NAME.Trim() }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag format: $tag"
           }
           $ver = $tag.TrimStart("v")
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
-
-      - name: Build --onedir fast-startup bundle (build.spec)
-        run: python -m PyInstaller --clean --noconfirm build.spec
-
-      - name: Smoke test built --onedir executable (--minimized + CLI IPC)
-        shell: pwsh
-        run: |
-          $exe = (Resolve-Path "dist\LOQ-RGB-Controller\LOQ-RGB-Controller.exe").Path
-          $proc = Start-Process -FilePath $exe -ArgumentList "--minimized" -PassThru
-          try {
-            Start-Sleep -Seconds 4
-            if ($proc.HasExited) { throw "EXE exited early ($($proc.ExitCode))" }
-            $tcp = New-Object System.Net.Sockets.TcpClient
-            $connected = $tcp.ConnectAsync("127.0.0.1", 49152).Wait(1500)
-            $tcp.Close()
-            if (-not $connected) { throw "IPC port 127.0.0.1:49152 not listening" }
-            $cmdOff = Start-Process -FilePath $exe -ArgumentList "--cmd","off" -Wait -PassThru
-            if ($cmdOff.ExitCode -ne 0) { throw "IPC --cmd off failed ($($cmdOff.ExitCode))" }
-            $cmdShow = Start-Process -FilePath $exe -ArgumentList "--cmd","show" -Wait -PassThru
-            if ($cmdShow.ExitCode -ne 0) { throw "IPC --cmd show failed ($($cmdShow.ExitCode))" }
-          } finally {
-            Get-Process -Name "LOQ-RGB-Controller" -ErrorAction SilentlyContinue | Stop-Process -Force
-          }
-
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        env:
+          LOQ_APP_VERSION: ${{ steps.meta.outputs.tag }}
+        run: cargo build --release
       - name: Build Windows Installer (Inno Setup 6)
         shell: pwsh
+        env:
+          APP_VER: ${{ steps.meta.outputs.ver }}
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe not found at $iscc" }
-          & $iscc "/DMyAppVersion=${{ steps.meta.outputs.ver }}" installer\LOQ-RGB-Setup.iss
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = (Resolve-Path "target\release\loq-rgb-controller.exe").Path
+          & $iscc "/DMyAppVersion=$env:APP_VER" "/DSourceExe=$exe" installer\LOQ-RGB-Setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Verify builds, generate SHA256SUMS.txt & Release Notes
+      - name: Generate SHA256SUMS.txt & Release Notes
         shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:TAG_NAME
           $setupName = "LOQ-RGB-Controller-$tag-Setup.exe"
-          $setupPath = "dist/$setupName"
-
-          python -c "import pathlib, re; dist=pathlib.Path('dist/LOQ-RGB-Controller'); internal=dist/'_internal'; assert (dist/'LOQ-RGB-Controller.exe').is_file(); assert (internal/'assets'/'app_icon.ico').is_file(); assert list((internal/'assets'/'fonts').glob('*.ttf')); toc=pathlib.Path('build/build/PYZ-00.toc').read_text(encoding='utf-8'); bundled=set(re.findall('modes[.]([a-z0-9_]+)', toc)); expected={p.stem for p in pathlib.Path('modes').glob('*.py') if not p.name.startswith('_') and p.stem not in ('base','loader')}; assert not (expected - bundled)"
-
-          if (-not (Test-Path $setupPath)) { throw "Missing Inno Setup installer at $setupPath" }
-
+          $setupPath = "dist\$setupName"
+          if (-not (Test-Path $setupPath)) { throw "Missing installer at $setupPath" }
           $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash
           $checksumBlock = "$hash  $setupName"
-          $checksumBlock | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ASCII
+          $checksumBlock | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
 
           $notes = @"
           ## Downloads ($tag)
 
           | File | Type | Description |
           | :--- | :--- | :--- |
-          | ``$setupName`` | **Windows Installer** | Per-user installer (no Admin required). Supports 1-click in-app auto-update, automatically closes older instances on upgrade, preserves ``config.json``, creates Start Menu shortcut & Windows Uninstaller. |
-          | ``SHA256SUMS.txt`` | Checksums | Official SHA-256 hash used by the auto-updater and for manual integrity verification. |
+          | ``$setupName`` | **Windows Installer** | Native Rust per-user installer (no Admin required). Compatible with 1-click auto-update from v2.0.0 / v2.1.0, cleans old ``_internal`` runtime files on upgrade, and preserves ``%APPDATA%\LOQ-RGB-Controller\config.json``. |
+          | ``SHA256SUMS.txt`` | Checksums | Official SHA-256 hash used by the auto-updater and for manual verification. |
 
-          ### Installation & Upgrade
-          - **Install / Upgrade:** Run ``$setupName``. Existing settings in ``%APPDATA%\LOQ-RGB-Controller\config.json`` are preserved automatically.
-          - **Windows SmartScreen:** Binaries are unsigned open-source builds; click **More info → Run anyway** or verify with ``SHA256SUMS.txt``.
-          - **Avoid HID Conflicts:** Disable RGB effects in **Lenovo Vantage**, **Windows Dynamic Lighting**, or other HID RGB tools.
+          ### Important Changes
+          - **Native Rust rewrite:** Faster startup, lower RAM/CPU usage, single-binary install.
+          - **External ``.py`` plugins discontinued:** Removed to eliminate arbitrary Python execution and embedded interpreter bloat. Use built-in modes, profiles, and custom colors/presets instead.
+          - **Windows SmartScreen:** Binaries are currently unsigned open-source builds; click **More info -> Run anyway** or verify the SHA-256 hash below.
 
-          ### Verified Hardware
-          - **Directly Tested (4-Zone):** Lenovo LOQ 15IRX9 (``83DV00A8ID``) — Windows 11 Build ``26300``, ``ITE Device(8295)`` (``VID 0x048D / PID 0xC993``).
-          - **Beta (24-Zone LampArray, Not Physically Tested Yet):** Lenovo LOQ Gen 10/11 24-Zone models (``15IRX10``, ``17IRX10``, ``15AHP10``, ``15AHP11``) via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (disable Windows Dynamic Lighting in Settings).
-          - **Expected Compatible (4-Zone, Not Physically Tested Yet):** Other Lenovo LOQ / Legion / IdeaPad Gaming 3 4-Zone ITE RGB models using ``VID 0x048D``, ``PID 0xC9xx``, ``Usage Page 0xFF89``, ``Usage 0x00CC``.
+          ### Hardware Support
+          - **Directly Tested (4-Zone):** Lenovo LOQ 15IRX9 (``VID 0x048D / PID 0xC993``).
+          - **24-Zone LampArray (LOQ Gen 10/11 & Legion 24-Zone):** Auto-detected via ``VID 0x048D``, ``Usage Page 0x0059 / Usage 0x0001`` (quit Legion Space; auto-promotes ``Dynamic Lighting Background Controller`` to #1 on startup / **Reconnect**).
 
           ### SHA-256 Checksums
           ``````text
           $checksumBlock
           ``````
           "@
-          $notes | Set-Content -Path "dist/RELEASE_NOTES.md" -Encoding UTF8
-
-      - name: Publish GitHub Release with installer, checksums, and release notes
+          $notes | Set-Content -Path "dist\RELEASE_NOTES.md" -Encoding UTF8
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}

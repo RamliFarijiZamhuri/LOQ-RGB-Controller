@@ -1,0 +1,1048 @@
+import { ScrollView } from "std-widgets.slint";
+import "../assets/fonts/Montserrat-Regular.ttf";
+import "../assets/fonts/Montserrat-SemiBold.ttf";
+import { ModeItem, ModePair, ModeTriple, Keycap, SlidingSegBar, PillBtn, PaletteBtn, ToggleSwitch, SwatchBtn, StormSlider } from "./controls.slint";
+import { ModeCard } from "./mode_card.slint";
+import { LoqDeckPreview } from "./deck_preview.slint";
+
+export { ModeItem, ModePair, ModeTriple }
+
+// Single flexible preset row: shrinks evenly with elide at narrow widths without overflowing.
+component PresetGrid inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    callback preset-clicked(string);
+    spacing: 6px;
+
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "LOQ Cyan"; clicked => { root.preset-clicked("LOQ Cyan"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Cyberpunk"; clicked => { root.preset-clicked("Cyberpunk"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Warm White"; clicked => { root.preset-clicked("Warm White"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Inferno"; clicked => { root.preset-clicked("Inferno"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Emerald"; clicked => { root.preset-clicked("Emerald"); } }
+    PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; pad-x: 4px; font-px: 11; enabled: root.enabled; label: "Sunset"; clicked => { root.preset-clicked("Sunset"); } }
+}
+
+export component MainWindow inherits Window {
+    title: "LOQ RGB Controller";
+    icon: @image-url("../assets/app_icon.png");
+    default-font-family: "Montserrat";
+    default-font-size: 13px;
+    preferred-width: 980px;
+    preferred-height: 704px;
+    min-width: 880px;
+    min-height: 684px;
+    background: #18191D;
+
+    in property <string> app-version: "v2.2.0";
+    in property <string> device-label: "Connecting...";
+    in property <string> device-error: "";
+    in property <string> live-status: "";
+    in property <string> device-subtitle: "4-Zone Controller";
+    in property <bool> device-connected: false;
+    in property <string> update-label: "Check Update";
+    in property <bool> update-ready: false;
+
+    in property <string> active-profile: "profile_1";
+    in property <string> active-mode: "smooth_wave";
+    in property <bool> is-off: false;
+    in property <bool> fav-filter: false;
+    in property <[ModePair]> mode-rows: [];
+    in property <[ModeTriple]> mode-rows-3: [];
+
+    in-out property <int> brightness: 4;
+    in-out property <int> speed: 4;
+    in-out property <int> smoothness: 55;
+    in-out property <int> fps: 60;
+    in-out property <string> palette: "Cyberpunk";
+    in-out property <bool> autostart-enabled: false;
+    in-out property <bool> tray-enabled: false;
+
+    in property <[color]> preview-zones: [
+        #00D4FF, #00D4FF, #00D4FF, #00D4FF, #00D4FF, #00D4FF,
+        #0096FF, #0096FF, #0096FF, #0096FF, #0096FF, #0096FF,
+        #8250FF, #8250FF, #8250FF, #8250FF, #8250FF, #8250FF,
+        #FF28B4, #FF28B4, #FF28B4, #FF28B4, #FF28B4, #FF28B4,
+    ];
+    in property <[color]> live-4zones: [#00D4FF, #0096FF, #8250FF, #FF28B4];
+    in property <[float]> live-bar-heights: [10.0, 12.0, 10.0, 12.0];
+    in property <color> live-accent: #3B82F6;
+    in property <color> deck-border-tint: #EEF0F426;
+    in property <float> deck-sweep-pos: -1.0;
+    in property <string> smoothness-wave-cmds: "";
+    in property <bool> palette-enabled: true;
+    in property <string> palette-hint: "";
+    in property <bool> flash-cycle: false;
+    in property <bool> flash-up: false;
+    in property <bool> flash-down: false;
+    in property <bool> refresh-flash: false;
+
+    // Contextual options state
+    in property <bool> static-sync-all: false;
+    in property <[color]> static-colors: [#00D4FF, #0096FF, #8250FF, #FF28B4];
+    in property <bool> wave-flow-right: true;
+    in property <bool> reactive-use-palette: true;
+    in property <bool> reactive-base-glow: false;
+    in property <color> reactive-color: #00E6FF;
+    in property <bool> pulse-cylon: false;
+    in property <bool> pulse-use-palette: true;
+    in property <color> pulse-accent: #00E6FF;
+    in property <bool> aurora-raindrop: false;
+    in-out property <int> ambilight-boost: 135;
+    in property <bool> mode-use-palette: true;
+    in property <color> mode-accent: #00E6FF;
+    in property <color> dual-right-color: #FF28B4;
+    in property <bool> dual-sync-both: false;
+    in property <bool> audio-left-right: false;
+    in property <bool> audio-sync-all: false;
+    in property <[color]> audio-zone-colors: [#00D4FF, #0096FF, #8250FF, #FF28B4];
+    in property <bool> step-sync-all: false;
+    in property <[color]> step-zone-colors: [#00D4FF, #0096FF, #8250FF, #FF28B4];
+
+    callback reconnect-clicked();
+    callback check-update-clicked();
+    callback profile-selected(string);
+    callback turn-on-clicked();
+    callback fav-filter-toggled(bool);
+    callback mode-selected(string);
+    callback mode-fav-toggled(string);
+    callback brightness-changed(int);
+    callback speed-changed(int);
+    callback smoothness-changed(int);
+    callback fps-changed(int);
+    callback palette-changed(string);
+    callback autostart-toggled(bool);
+    callback tray-toggled(bool);
+    callback hide-clicked();
+    callback quit-clicked();
+
+    callback static-sync-toggled(bool);
+    callback static-zone-clicked(int);
+    callback preset-clicked(string);
+    callback wave-dir-changed(bool);
+    callback reactive-palette-toggled(bool);
+    callback reactive-glow-toggled(bool);
+    callback reactive-accent-clicked();
+    callback pulse-style-changed(bool);
+    callback mode-palette-toggled(bool);
+    callback mode-accent-clicked();
+    callback dual-right-clicked();
+    callback dual-sync-toggled(bool);
+    callback aurora-style-changed(bool);
+    callback ambilight-boost-changed(int);
+    callback audio-style-changed(bool);
+    callback audio-sync-toggled(bool);
+    callback audio-zone-clicked(int);
+    callback step-sync-toggled(bool);
+    callback step-zone-clicked(int);
+
+    private property <int> profile-idx: is-off ? 4
+        : active-profile == "profile_2" ? 1
+        : active-profile == "profile_3" ? 2
+        : active-profile == "profile_4" ? 3
+        : 0;
+    private property <int> fps-idx: fps == 15 ? 0 : fps == 30 ? 1 : fps == 45 ? 2 : 3;
+    // Matches Python responsive breakpoint: 2 columns compact, 3 columns wide/maximized
+    in-out property <bool> is-wide: false;
+    changed width => { root.is-wide = self.width >= 1160px; }
+    // Hardware brightness scale matching drivers/base.rs (1=25%, 2=50%, 3=75%, 4=100%)
+    private property <float> brightness-scale: clamp(brightness, 1, 4) * 0.25;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0px;
+
+        // ===== Header (56px matte Storm Grey matching Python AppHeaderWidget) =====
+        Rectangle {
+            height: 56px;
+            vertical-stretch: 0;
+            background: #18191D;
+
+            // Quiet 1px bottom hairline + live 4-zone RGB reflection rail
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: #EEF0F414;
+            }
+            if !is-off: Rectangle {
+                x: 20px;
+                y: parent.height - 1.5px;
+                width: max(0px, parent.width - 40px);
+                height: 1.5px;
+                background: @linear-gradient(
+                    90deg,
+                    transparent 0%,
+                    live-4zones[0] 18%,
+                    live-4zones[1] 42%,
+                    live-4zones[2] 62%,
+                    live-4zones[3] 84%,
+                    transparent 100%
+                );
+                opacity: 0.62 * brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 12px;
+
+                // Flat geometric 32x24 4-zone hardware mark with live LED bars
+                Rectangle {
+                    width: 32px;
+                    height: 24px;
+                    y: (parent.height - 24px) / 2;
+                    border-radius: 6px;
+                    background: #131417;
+                    border-width: 1px;
+                    border-color: #EEF0F418;
+
+                    HorizontalLayout {
+                        padding-left: 3px;
+                        padding-right: 3px;
+                        spacing: 2px;
+                        alignment: center;
+                        for z[idx] in live-4zones: Rectangle {
+                            width: 5px;
+                            height: is-off ? 8px : (live-bar-heights[idx] * 1px);
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 1.5px;
+                            background: is-off ? #333640 : z;
+                            opacity: is-off ? 1.0 : brightness-scale;
+                            animate opacity { duration: 160ms; easing: ease-out; }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "LOQ RGB";
+                    color: #EEF0F4;
+                    font-size: 16px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    width: 1px;
+                    height: 16px;
+                    y: (parent.height - 16px) / 2;
+                    background: #EEF0F418;
+                }
+
+                Text {
+                    text: device-subtitle;
+                    color: #787D8A;
+                    font-size: 12px;
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                // Check Update pill (mono 11px, 26px height, pinned right)
+                PillBtn {
+                    label: update-label;
+                    ghost: !update-ready;
+                    update-ready: update-ready;
+                    use-mono: true;
+                    font-px: 11;
+                    btn-height: 26px;
+                    horizontal-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.check-update-clicked(); }
+                }
+
+                // LiveStatusIndicator pill
+                Rectangle {
+                    height: 26px;
+                    horizontal-stretch: 0;
+                    y: (parent.height - 26px) / 2;
+                    border-radius: 6px;
+                    background: transparent;
+
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 7px;
+                        alignment: center;
+
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            y: (parent.height - 7px) / 2;
+                            background: device-connected ? #4CC38A : #E5A93C;
+                            animate background { duration: 180ms; easing: ease-out; }
+                        }
+
+                        Text {
+                            text: device-label;
+                            color: device-connected ? #A1A6B2 : #E5A93C;
+                            font-family: "Consolas";
+                            font-size: 11px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    st-ta := TouchArea {
+                        mouse-cursor: (!device-connected && device-error != "") ? help : default;
+                    }
+                }
+
+                // Crisp vector RefreshIconButton (true rotated Path for software renderer; 0% CPU idle)
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    horizontal-stretch: 0;
+                    y: (parent.height - 26px) / 2;
+                    border-radius: 6px;
+                    private property <bool> spinning: false;
+                    private property <float> spin-t: 0.0;
+                    private property <float> spin-ease: 1.0 - Math.pow(1.0 - spin-t, 3.0);
+                    private property <angle> spin-a: spin-ease * 360deg;
+                    private property <float> ca: Math.cos(spin-a);
+                    private property <float> sa: Math.sin(spin-a);
+
+                    spin-timer := Timer {
+                        interval: 16ms;
+                        running: parent.spinning;
+                        triggered => {
+                            parent.spin-t += 0.032;
+                            if (parent.spin-t >= 1.0) {
+                                parent.spinning = false;
+                                parent.spin-t = 0.0;
+                            }
+                        }
+                    }
+
+                    background: (refresh-flash || spinning) ? #3B82F629 : (ref-ta.has-hover ? #2E3139 : #26282F);
+                    border-width: 1px;
+                    border-color: (refresh-flash || spinning) ? #3B82F6 : (ref-ta.has-hover ? #EEF0F429 : #EEF0F414);
+                    animate background { duration: 140ms; easing: ease-out; }
+                    animate border-color { duration: 140ms; easing: ease-out; }
+
+                    Path {
+                        width: 16px;
+                        height: 16px;
+                        x: 5px;
+                        y: 5px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: (refresh-flash || spinning) ? #93C5FD : (ref-ta.has-hover ? #EEF0F4 : #A1A6B2);
+                        stroke-width: 1.5px;
+                        stroke-line-cap: round;
+                        stroke-line-join: round;
+                        fill: transparent;
+                        // Circular arc (20,12) -> (17.66,6.34) rotated around (12,12)
+                        MoveTo { x: 12 + 8 * ca; y: 12 + 8 * sa; }
+                        ArcTo {
+                            radius-x: 8;
+                            radius-y: 8;
+                            large-arc: true;
+                            sweep: true;
+                            x: 12 + 5.66 * ca + 5.66 * sa;
+                            y: 12 + 5.66 * sa - 5.66 * ca;
+                        }
+                        // Connector + arrowhead (20,9), (20,4.5), (15.5,9) rotated around (12,12)
+                        LineTo { x: 12 + 8 * ca + 3 * sa; y: 12 + 8 * sa - 3 * ca; }
+                        MoveTo { x: 12 + 8 * ca + 7.5 * sa; y: 12 + 8 * sa - 7.5 * ca; }
+                        LineTo { x: 12 + 8 * ca + 3 * sa; y: 12 + 8 * sa - 3 * ca; }
+                        LineTo { x: 12 + 3.5 * ca + 3 * sa; y: 12 + 3.5 * sa - 3 * ca; }
+                        animate stroke { duration: 120ms; easing: ease-out; }
+                    }
+
+                    ref-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            parent.spin-t = 0.0;
+                            parent.spinning = true;
+                            root.reconnect-clicked();
+                        }
+                    }
+                }
+
+                // Version at far right (matches Python AppHeaderWidget)
+                Text {
+                    text: app-version;
+                    color: #787D8A;
+                    font-family: "Consolas";
+                    font-size: 12px;
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // ===== Body (2-Column Storm Grey Matte: 20px outer pad, 16px gap) =====
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            // ---------- Left Column ----------
+            Rectangle {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                background: #1F2126;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #EEF0F414;
+
+                VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    padding: 16px;
+                    spacing: 12px;
+
+                    // Profile bar + Favorites toggle
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        SlidingSegBar {
+                            horizontal-stretch: 1;
+                            bar-height: 36px;
+                            labels: ["Profile 1", "Profile 2", "Profile 3", "Profile 4", "Off"];
+                            selected-index: profile-idx;
+                            last-is-danger: true;
+                            selected(i) => {
+                                root.profile-selected(
+                                    i == 0 ? "profile_1" :
+                                    i == 1 ? "profile_2" :
+                                    i == 2 ? "profile_3" :
+                                    i == 3 ? "profile_4" : "off"
+                                );
+                            }
+                        }
+
+                        PillBtn {
+                            label: "Favorites";
+                            show-star: true;
+                            btn-height: 36px;
+                            horizontal-stretch: 0;
+                            checked: fav-filter;
+                            clicked => { root.fav-filter-toggled(!fav-filter); }
+                        }
+                    }
+
+                    // Modes Grid <-> Off View with smooth cross-fade
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clip: true;
+                        background: transparent;
+
+                        VerticalLayout {
+                            width: parent.width;
+                            height: parent.height;
+                            spacing: 12px;
+                            opacity: is-off ? 0.0 : 1.0;
+                            visible: self.opacity > 0.01;
+                            animate opacity { duration: 165ms; easing: ease-out; }
+
+                            ScrollView {
+                                vertical-stretch: 1;
+                                min-height: 0px;
+                                VerticalLayout {
+                                    spacing: 8px;
+                                    padding-right: 8px;
+
+                                    if !is-wide: VerticalLayout {
+                                        spacing: 8px;
+                                        for row in mode-rows: HorizontalLayout {
+                                            spacing: 8px;
+                                            ModeCard {
+                                                horizontal-stretch: 1;
+                                                item: row.left;
+                                                live-zones: live-4zones;
+                                                live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
+                                                select-mode(id) => { root.mode-selected(id); }
+                                                toggle-fav(id) => { root.mode-fav-toggled(id); }
+                                            }
+                                            if row.has-right: ModeCard {
+                                                horizontal-stretch: 1;
+                                                item: row.right;
+                                                live-zones: live-4zones;
+                                                live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
+                                                select-mode(id) => { root.mode-selected(id); }
+                                                toggle-fav(id) => { root.mode-fav-toggled(id); }
+                                            }
+                                            if !row.has-right: Rectangle {
+                                                preferred-width: 0px;
+                                                horizontal-stretch: 1;
+                                                background: transparent;
+                                            }
+                                        }
+                                    }
+
+                                    if is-wide: VerticalLayout {
+                                        spacing: 8px;
+                                        for row in mode-rows-3: HorizontalLayout {
+                                            spacing: 8px;
+                                            ModeCard {
+                                                horizontal-stretch: 1;
+                                                item: row.a;
+                                                live-zones: live-4zones;
+                                                live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
+                                                select-mode(id) => { root.mode-selected(id); }
+                                                toggle-fav(id) => { root.mode-fav-toggled(id); }
+                                            }
+                                            if row.has-b: ModeCard {
+                                                horizontal-stretch: 1;
+                                                item: row.b;
+                                                live-zones: live-4zones;
+                                                live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
+                                                select-mode(id) => { root.mode-selected(id); }
+                                                toggle-fav(id) => { root.mode-fav-toggled(id); }
+                                            }
+                                            if !row.has-b: Rectangle {
+                                                preferred-width: 0px;
+                                                horizontal-stretch: 1;
+                                                background: transparent;
+                                            }
+                                            if row.has-c: ModeCard {
+                                                horizontal-stretch: 1;
+                                                item: row.c;
+                                                live-zones: live-4zones;
+                                                live-accent: live-accent;
+                                                brightness-scale: brightness-scale;
+                                                select-mode(id) => { root.mode-selected(id); }
+                                                toggle-fav(id) => { root.mode-fav-toggled(id); }
+                                            }
+                                            if !row.has-c: Rectangle {
+                                                preferred-width: 0px;
+                                                horizontal-stretch: 1;
+                                                background: transparent;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Contextual Options Strip
+                            Rectangle {
+                                background: #26282F;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #EEF0F414;
+
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 8px;
+
+                                    if active-mode == "static": VerticalLayout {
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            height: 26px;
+                                            Text { text: "Static zones"; color: #A1A6B2; font-size: 12px; font-weight: 500; horizontal-stretch: 0; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            ToggleSwitch { label: "Sync all"; checked: static-sync-all; toggled(v) => { root.static-sync-toggled(v); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z1"; swatch: static-colors[0]; clicked => { root.static-zone-clicked(0); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z2"; swatch: static-colors[1]; clicked => { root.static-zone-clicked(1); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z3"; swatch: static-colors[2]; clicked => { root.static-zone-clicked(2); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z4"; swatch: static-colors[3]; clicked => { root.static-zone-clicked(3); } }
+                                        }
+                                        PresetGrid { preset-clicked(name) => { root.preset-clicked(name); } }
+                                    }
+
+                                    if active-mode == "smooth_wave": HorizontalLayout {
+                                        spacing: 12px;
+                                        Text { text: "Flow"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        SlidingSegBar {
+                                            width: 224px;
+                                            bar-height: 28px;
+                                            labels: ["Left → Right", "Right → Left"];
+                                            selected-index: wave-flow-right ? 0 : 1;
+                                            selected(i) => { root.wave-dir-changed(i == 0); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+
+                                    if active-mode == "ripple_type": HorizontalLayout {
+                                        spacing: 10px;
+                                        ToggleSwitch { label: "Palette"; checked: reactive-use-palette; toggled(v) => { root.reactive-palette-toggled(v); } }
+                                        ToggleSwitch { label: "Idle glow"; checked: reactive-base-glow; toggled(v) => { root.reactive-glow-toggled(v); } }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        if live-status != "": Text {
+                                            text: live-status;
+                                            color: #787D8A;
+                                            font-family: "Consolas";
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        SwatchBtn { width: 88px; label: "Accent"; swatch: reactive-color; dimmed: reactive-use-palette; clicked => { root.reactive-accent-clicked(); } }
+                                    }
+
+                                    if active-mode == "pulse_scanner": HorizontalLayout {
+                                        spacing: 10px;
+                                        Text { text: "Style"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        SlidingSegBar {
+                                            width: 168px;
+                                            bar-height: 28px;
+                                            labels: ["Pulse", "Scanner"];
+                                            selected-index: pulse-cylon ? 1 : 0;
+                                            selected(i) => { root.pulse-style-changed(i == 1); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        ToggleSwitch { label: "Palette"; checked: pulse-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
+                                        SwatchBtn { width: 76px; label: "Accent"; swatch: pulse-accent; dimmed: pulse-use-palette; clicked => { root.mode-accent-clicked(); } }
+                                    }
+
+                                    if active-mode == "aurora_rain": HorizontalLayout {
+                                        spacing: 10px;
+                                        Text { text: "Style"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        SlidingSegBar {
+                                            width: 180px;
+                                            bar-height: 28px;
+                                            labels: ["Aurora", "Raindrop"];
+                                            selected-index: aurora-raindrop ? 1 : 0;
+                                            selected(i) => { root.aurora-style-changed(i == 1); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+
+                                    if active-mode == "screen_ambilight": HorizontalLayout {
+                                        spacing: 12px;
+                                        Text { text: "Vibrance"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        StormSlider {
+                                            horizontal-stretch: 1;
+                                            min-val: 100;
+                                            max-val: 180;
+                                            value <=> ambilight-boost;
+                                            changed(v) => { root.ambilight-boost-changed(v); }
+                                        }
+                                        Text { text: ambilight-boost + "%"; color: #EEF0F4; font-family: "Consolas"; font-size: 12px; font-weight: 500; width: 42px; horizontal-alignment: right; vertical-alignment: center; }
+                                    }
+
+                                    if active-mode == "dual_clash": VerticalLayout {
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            height: 26px;
+                                            spacing: 12px;
+                                            Text { text: "Dual Clash orbs"; color: #A1A6B2; font-size: 12px; font-weight: 500; horizontal-stretch: 0; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            ToggleSwitch { label: "Sync both"; checked: dual-sync-both; toggled(v) => { root.dual-sync-toggled(v); } }
+                                            ToggleSwitch { label: "Palette"; checked: mode-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SwatchBtn { horizontal-stretch: 1; label: "Left Orb"; swatch: mode-accent; dimmed: mode-use-palette; clicked => { root.mode-accent-clicked(); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Right Orb"; swatch: dual-right-color; dimmed: mode-use-palette; clicked => { root.dual-right-clicked(); } }
+                                        }
+                                    }
+
+                                    if active-mode == "audio_visualizer": VerticalLayout {
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            height: 26px;
+                                            spacing: 12px;
+                                            Text { text: "Visualizer colors"; color: #A1A6B2; font-size: 12px; font-weight: 500; horizontal-stretch: 0; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            ToggleSwitch { label: "Sync all"; checked: audio-sync-all; toggled(v) => { root.audio-sync-toggled(v); } }
+                                            ToggleSwitch { label: "Palette"; checked: mode-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z1"; swatch: audio-zone-colors[0]; dimmed: mode-use-palette; clicked => { root.audio-zone-clicked(0); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z2"; swatch: audio-zone-colors[1]; dimmed: mode-use-palette; clicked => { root.audio-zone-clicked(1); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z3"; swatch: audio-zone-colors[2]; dimmed: mode-use-palette; clicked => { root.audio-zone-clicked(2); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z4"; swatch: audio-zone-colors[3]; dimmed: mode-use-palette; clicked => { root.audio-zone-clicked(3); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            Text { text: "Style"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                            SlidingSegBar {
+                                                width: 210px;
+                                                bar-height: 28px;
+                                                labels: ["Center Out", "Left → Right"];
+                                                selected-index: audio-left-right ? 1 : 0;
+                                                selected(i) => { root.audio-style-changed(i == 1); }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                        }
+                                        PresetGrid { enabled: !mode-use-palette; preset-clicked(name) => { root.preset-clicked(name); } }
+                                    }
+
+                                    if active-mode == "step_ladder": VerticalLayout {
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            height: 26px;
+                                            spacing: 12px;
+                                            Text { text: "Step Ladder colors"; color: #A1A6B2; font-size: 12px; font-weight: 500; horizontal-stretch: 0; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            ToggleSwitch { label: "Sync all"; checked: step-sync-all; toggled(v) => { root.step-sync-toggled(v); } }
+                                            ToggleSwitch { label: "Palette"; checked: mode-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z1"; swatch: step-zone-colors[0]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(0); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z2"; swatch: step-zone-colors[1]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(1); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z3"; swatch: step-zone-colors[2]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(2); } }
+                                            SwatchBtn { horizontal-stretch: 1; label: "Z4"; swatch: step-zone-colors[3]; dimmed: mode-use-palette; clicked => { root.step-zone-clicked(3); } }
+                                        }
+                                        PresetGrid { enabled: !mode-use-palette; preset-clicked(name) => { root.preset-clicked(name); } }
+                                    }
+
+                                    if active-mode == "breathing_glow" || active-mode == "heartbeat" || active-mode == "matrix_pulse": HorizontalLayout {
+                                        spacing: 16px;
+                                        ToggleSwitch { label: "Palette"; checked: mode-use-palette; toggled(v) => { root.mode-palette-toggled(v); } }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        SwatchBtn { width: 92px; label: "Accent"; swatch: mode-accent; dimmed: mode-use-palette; clicked => { root.mode-accent-clicked(); } }
+                                    }
+
+                                    if active-mode != "static"
+                                        && active-mode != "smooth_wave"
+                                        && active-mode != "ripple_type"
+                                        && active-mode != "pulse_scanner"
+                                        && active-mode != "aurora_rain"
+                                        && active-mode != "screen_ambilight"
+                                        && active-mode != "dual_clash"
+                                        && active-mode != "audio_visualizer"
+                                        && active-mode != "step_ladder"
+                                        && active-mode != "breathing_glow"
+                                        && active-mode != "heartbeat"
+                                        && active-mode != "matrix_pulse": Text {
+                                        text: live-status != "" ? live-status : "Rendered on 24 zones with exponential smoothing";
+                                        color: #787D8A;
+                                        font-size: 12px;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Page 1: Off Empty State (crisp vector-like power ring)
+                        VerticalLayout {
+                            width: parent.width;
+                            height: parent.height;
+                            alignment: center;
+                            spacing: 12px;
+                            opacity: is-off ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            animate opacity { duration: 165ms; easing: ease-out; }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                Path {
+                                    width: 48px;
+                                    height: 48px;
+                                    viewbox-width: 48;
+                                    viewbox-height: 48;
+                                    stroke: #787D8A;
+                                    stroke-width: 2.0px;
+                                    stroke-line-cap: round;
+                                    fill: transparent;
+                                    MoveTo { x: 16; y: 12; }
+                                    ArcTo { x: 32; y: 12; radius-x: 15; radius-y: 15; large-arc: true; sweep: false; }
+                                    MoveTo { x: 24; y: 6; }
+                                    LineTo { x: 24; y: 22; }
+                                }
+                            }
+                            Text {
+                                text: "Keyboard lighting is off";
+                                color: #EEF0F4;
+                                font-size: 18px;
+                                font-weight: 500;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Choose a profile or mode to resume";
+                                color: #A1A6B2;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                PillBtn {
+                                    label: "Turn on";
+                                    primary: true;
+                                    btn-height: 36px;
+                                    width: 144px;
+                                    clicked => { root.turn-on-clicked(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Physical miniature KeycapHintBar matching Python (flashes on global hotkey!)
+                    HorizontalLayout {
+                        height: 24px;
+                        vertical-stretch: 0;
+                        spacing: 4px;
+                        Keycap { width: 42px; label: "Ctrl"; pressed-flash: flash-cycle || flash-up || flash-down; }
+                        Keycap { width: 34px; label: "Alt"; pressed-flash: flash-cycle || flash-up || flash-down; }
+                        Keycap { width: 52px; label: "Space"; pressed-flash: flash-cycle; }
+                        Rectangle { width: 4px; }
+                        Text { text: "Cycle mode"; color: #787D8A; font-size: 12px; vertical-alignment: center; }
+                        Rectangle { width: 16px; }
+                        Keycap { width: 42px; label: "Ctrl"; pressed-flash: flash-up || flash-down; }
+                        Keycap { width: 34px; label: "Alt"; pressed-flash: flash-up || flash-down; }
+                        Keycap { width: 26px; label: "↑"; pressed-flash: flash-up; }
+                        Keycap { width: 26px; label: "↓"; pressed-flash: flash-down; }
+                        Rectangle { width: 4px; }
+                        Text { text: "Brightness"; color: #787D8A; font-size: 12px; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+            }
+
+            // ---------- Right Column (344px compact, 380px wide; constant vertical height so crossing is-wide never clips bottom) ----------
+            VerticalLayout {
+                width: is-wide ? 380px : 344px;
+                spacing: 12px;
+
+                // Live Preview Card (LOQ 15IRX9 miniature keyboard deck)
+                Rectangle {
+                    vertical-stretch: 0;
+                    background: #1F2126;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: #EEF0F414;
+
+                    VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            height: 18px;
+                            vertical-stretch: 0;
+                            Text { text: "Live preview"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: is-off ? "OFF" : (fps + " FPS"); color: #EEF0F4; font-family: "Consolas"; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                        }
+
+                        LoqDeckPreview {
+                            height: 108px;
+                            virtual-zones: preview-zones;
+                            zone-colors: live-4zones;
+                            border-tint: deck-border-tint;
+                            brightness-scale: brightness-scale;
+                            sweep-pos: deck-sweep-pos;
+                            is-off: is-off;
+                        }
+                    }
+                }
+
+                // Controls Card
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #1F2126;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: #EEF0F414;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        spacing: 8px;
+
+                        // Brightness
+                        VerticalLayout {
+                            vertical-stretch: 0;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                height: 18px;
+                                Text { text: "Brightness"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: (brightness * 25) + "%"; color: #EEF0F4; font-family: "Consolas"; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                            }
+                            SlidingSegBar {
+                                bar-height: 30px;
+                                brightness-mode: true;
+                                use-mono: true;
+                                labels: ["1", "2", "3", "4"];
+                                selected-index: clamp(brightness - 1, 0, 3);
+                                selected(i) => { root.brightness-changed(i + 1); }
+                            }
+                        }
+
+                        // Speed
+                        VerticalLayout {
+                            vertical-stretch: 0;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                height: 18px;
+                                Text { text: "Speed"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: speed == 1 ? "Slow" : speed == 2 ? "Normal" : speed == 3 ? "Fast" : "Max";
+                                    color: #EEF0F4;
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            SlidingSegBar {
+                                bar-height: 30px;
+                                use-mono: true;
+                                labels: ["1", "2", "3", "4"];
+                                selected-index: clamp(speed - 1, 0, 3);
+                                selected(i) => { root.speed-changed(i + 1); }
+                            }
+                        }
+
+                        // Smoothness
+                        VerticalLayout {
+                            vertical-stretch: 0;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                height: 18px;
+                                Text { text: "Smoothness"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: smoothness + "%"; color: #EEF0F4; font-family: "Consolas"; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                            }
+                            StormSlider {
+                                min-val: 0;
+                                max-val: 100;
+                                value <=> smoothness;
+                                use-wave: true;
+                                wave-commands: smoothness-wave-cmds;
+                                changed(v) => { root.smoothness-changed(v); }
+                            }
+                        }
+
+                        // Refresh rate
+                        HorizontalLayout {
+                            height: 28px;
+                            vertical-stretch: 0;
+                            spacing: 8px;
+                            Text { text: "Refresh rate"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            SlidingSegBar {
+                                width: is-wide ? 184px : 168px;
+                                bar-height: 28px;
+                                use-mono: true;
+                                labels: ["15", "30", "45", "60"];
+                                selected-index: fps-idx;
+                                selected(i) => {
+                                    root.fps-changed(i == 0 ? 15 : i == 1 ? 30 : i == 2 ? 45 : 60);
+                                }
+                            }
+                        }
+
+                        // Palette 2x2 grid (locked exact 50/50 columns at every width)
+                        VerticalLayout {
+                            vertical-stretch: 0;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                height: 18px;
+                                Text { text: "Palette"; color: #A1A6B2; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; }
+                                if palette-hint != "": Text { text: palette-hint; color: #787D8A; font-size: 11px; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                height: 72px;
+                                background: transparent;
+                                private property <length> col-w: (self.width - 8px) / 2;
+
+                                PaletteBtn {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: col-w;
+                                    enabled: palette-enabled;
+                                    label: "Rainbow";
+                                    checked: palette == "Rainbow";
+                                    wash-gradient: @linear-gradient(90deg, #FF003280 0%, #FF730080 18%, #FFE60080 34%, #00F55A80 50%, #00D7FF80 68%, #BE00FF80 84%, #FF003280 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FF0032 0%, #FF7300 18%, #FFE600 34%, #00F55A 50%, #00D7FF 68%, #BE00FF 84%, #FF0032 100%);
+                                    clicked => { root.palette-changed("Rainbow"); }
+                                }
+                                PaletteBtn {
+                                    x: col-w + 8px;
+                                    y: 0px;
+                                    width: col-w;
+                                    enabled: palette-enabled;
+                                    label: "Cyberpunk";
+                                    checked: palette == "Cyberpunk";
+                                    wash-gradient: @linear-gradient(90deg, #00F5FF80 0%, #0078FF80 22%, #8A2BFF80 44%, #FF00AF80 66%, #FF195F80 84%, #00F5FF80 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #00F5FF 0%, #0078FF 22%, #8A2BFF 44%, #FF00AF 66%, #FF195F 84%, #00F5FF 100%);
+                                    clicked => { root.palette-changed("Cyberpunk"); }
+                                }
+                                PaletteBtn {
+                                    x: 0px;
+                                    y: 40px;
+                                    width: col-w;
+                                    enabled: palette-enabled;
+                                    label: "Vaporwave";
+                                    checked: palette == "Vaporwave";
+                                    wash-gradient: @linear-gradient(90deg, #FF69B480 0%, #FF916E80 22%, #B967FF80 44%, #01CDFE80 66%, #05FFA180 84%, #FF69B480 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FF69B4 0%, #FF916E 22%, #B967FF 44%, #01CDFE 66%, #05FFA1 84%, #FF69B4 100%);
+                                    clicked => { root.palette-changed("Vaporwave"); }
+                                }
+                                PaletteBtn {
+                                    x: col-w + 8px;
+                                    y: 40px;
+                                    width: col-w;
+                                    enabled: palette-enabled;
+                                    label: "Pastel";
+                                    checked: palette == "Pastel";
+                                    wash-gradient: @linear-gradient(90deg, #FFA5C380 0%, #FFD29B80 20%, #F0F5A080 40%, #9BF5C880 60%, #CDBFFF80 80%, #FFA5C380 100%);
+                                    ribbon-gradient: @linear-gradient(90deg, #FFA5C3 0%, #FFD29B 20%, #F0F5A0 40%, #9BF5C8 60%, #CDBFFF 80%, #FFA5C3 100%);
+                                    clicked => { root.palette-changed("Pastel"); }
+                                }
+                            }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        Rectangle { height: 1px; background: #EEF0F414; }
+
+                        HorizontalLayout {
+                            height: 26px;
+                            vertical-stretch: 0;
+                            spacing: 12px;
+                            ToggleSwitch { horizontal-stretch: 1; label: "Auto-start"; checked: autostart-enabled; toggled(v) => { root.autostart-toggled(v); } }
+                            ToggleSwitch { horizontal-stretch: 1; label: "Tray icon"; checked: tray-enabled; toggled(v) => { root.tray-toggled(v); } }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: "Hide"; btn-height: 34px; clicked => { root.hide-clicked(); } }
+                            PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: "Quit"; danger: true; btn-height: 34px; clicked => { root.quit-clicked(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Hover tooltip for disconnected / Dynamic Lighting hint (matches Python header tooltip)
+    if st-ta.has-hover && !device-connected && device-error != "": Rectangle {
+        width: Math.min(360px, tip-text.preferred-width + 24px);
+        height: tip-text.preferred-height + 16px;
+        x: Math.max(16px, parent.width - self.width - 20px);
+        y: 52px;
+        border-radius: 8px;
+        background: #18191D;
+        border-width: 1px;
+        border-color: #E5A93C66;
+
+        tip-text := Text {
+            x: 12px;
+            y: 8px;
+            width: parent.width - 24px;
+            text: device-error;
+            color: #EEF0F4;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}

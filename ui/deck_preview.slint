@@ -1,0 +1,185 @@
+// One row of matte Storm Grey keycaps on top of the live backlit zone diffuser
+component KeycapRow inherits HorizontalLayout {
+    in property <[float]> ratios;
+    in property <color> legend-color;
+    in property <bool> is-lit;
+    in property <float> brightness-scale: 1.0;
+    spacing: 2px;
+
+    for r in ratios: Rectangle {
+        horizontal-stretch: r;
+        border-radius: 2px;
+        background: #1B1C21;
+
+        Rectangle {
+            x: 1px;
+            y: 0px;
+            width: max(0px, parent.width - 2px);
+            height: 1px;
+            background: #FFFFFF10;
+        }
+
+        if is-lit && parent.width >= 6px: Rectangle {
+            width: min(parent.width * 0.42, 8px);
+            height: 1.5px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: legend-color;
+            opacity: 0.78 * brightness-scale;
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+    }
+}
+
+// Miniature Lenovo LOQ 15IRX9 Deck (matches Python KeyboardVisualizerWidget)
+export component LoqDeckPreview inherits Rectangle {
+    in property <[color]> virtual-zones;
+    in property <[color]> zone-colors;
+    in property <color> border-tint: #EEF0F426;
+    in property <float> brightness-scale: 1.0;
+    in property <float> sweep-pos: -1.0;
+    in property <bool> is-off: false;
+
+    height: 108px;
+    border-radius: 8px;
+    background: @linear-gradient(180deg, #16171B 0%, #111215 100%);
+    border-width: 1px;
+    border-color: is-off ? #EEF0F416 : border-tint;
+    clip: true;
+
+    // 280ms mode/profile switch light sweep across deck
+    if sweep-pos >= -0.2 && sweep-pos <= 1.2: Rectangle {
+        x: sweep-pos * parent.width - 36px;
+        y: 0px;
+        width: 72px;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, #EEF0F426 50%, transparent 100%);
+    }
+
+    // 1. Clean 24-Zone virtual LED strip inset along top edge (scales smoothly with brightness)
+    HorizontalLayout {
+        x: 12px;
+        y: 8px;
+        width: parent.width - 24px;
+        height: 4px;
+        spacing: 1.5px;
+
+        for c in virtual-zones: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 1.5px;
+            background: is-off ? #24262D : c;
+            opacity: is-off ? 1.0 : brightness-scale;
+            animate opacity { duration: 160ms; easing: ease-out; }
+        }
+    }
+
+    // 2. Four authentic LOQ 15IRX9 zone clusters (0.26 / 0.27 / 0.25 / 0.22)
+    HorizontalLayout {
+        x: 12px;
+        y: 19px;
+        width: parent.width - 24px;
+        height: parent.height - 40px;
+        spacing: 4px;
+
+        // Z1: Esc/F1-F4, 1-4, Tab+QWER, Caps+ASDF, LShift+ZXCV
+        z1 := Rectangle {
+            horizontal-stretch: 0.26;
+            border-radius: 5px;
+            background: #0E0F12;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[0];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
+            VerticalLayout {
+                padding: 2px;
+                spacing: 2px;
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.4, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.6, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.3, 1.0, 1.0, 1.7];      legend-color: zone-colors[0]; is-lit: !is-off; brightness-scale: brightness-scale; }
+            }
+        }
+
+        // Z2: F5-F8, 5-8, TYUI, GHJK, Spacebar
+        z2 := Rectangle {
+            horizontal-stretch: 0.27;
+            border-radius: 5px;
+            background: #0E0F12;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[1];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
+            VerticalLayout {
+                padding: 2px;
+                spacing: 2px;
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [4.2, 1.0];                legend-color: zone-colors[1]; is-lit: !is-off; brightness-scale: brightness-scale; }
+            }
+        }
+
+        // Z3: F9-F12, 9-0-=Bksp, OP[], L;'Enter, RShift
+        z3 := Rectangle {
+            horizontal-stretch: 0.25;
+            border-radius: 5px;
+            background: #0E0F12;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[2];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
+            VerticalLayout {
+                padding: 2px;
+                spacing: 2px;
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.5];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.8];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.6];      legend-color: zone-colors[2]; is-lit: !is-off; brightness-scale: brightness-scale; }
+            }
+        }
+
+        // Z4: Arrows + Numpad cluster
+        z4 := Rectangle {
+            horizontal-stretch: 0.22;
+            border-radius: 5px;
+            background: #0E0F12;
+            Rectangle {
+                border-radius: 5px;
+                background: is-off ? transparent : zone-colors[3];
+                opacity: is-off ? 0.0 : brightness-scale;
+                animate opacity { duration: 160ms; easing: ease-out; }
+            }
+            VerticalLayout {
+                padding: 2px;
+                spacing: 2px;
+                KeycapRow { vertical-stretch: 0.72; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.0;  ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+                KeycapRow { vertical-stretch: 1.08; ratios: [1.0, 1.0, 1.0, 1.0]; legend-color: zone-colors[3]; is-lit: !is-off; brightness-scale: brightness-scale; }
+            }
+        }
+    }
+
+    // 3. Quiet mono zone labels beneath each zone
+    HorizontalLayout {
+        x: 12px;
+        y: parent.height - 17px;
+        width: parent.width - 24px;
+        height: 14px;
+        spacing: 4px;
+        Text { horizontal-stretch: 0.26; text: "Z1"; color: is-off ? #787D8A : #A1A6B2; font-family: "Consolas"; font-size: 11px; font-weight: 500; horizontal-alignment: center; }
+        Text { horizontal-stretch: 0.27; text: "Z2"; color: is-off ? #787D8A : #A1A6B2; font-family: "Consolas"; font-size: 11px; font-weight: 500; horizontal-alignment: center; }
+        Text { horizontal-stretch: 0.25; text: "Z3"; color: is-off ? #787D8A : #A1A6B2; font-family: "Consolas"; font-size: 11px; font-weight: 500; horizontal-alignment: center; }
+        Text { horizontal-stretch: 0.22; text: "Z4"; color: is-off ? #787D8A : #A1A6B2; font-family: "Consolas"; font-size: 11px; font-weight: 500; horizontal-alignment: center; }
+    }
+}
