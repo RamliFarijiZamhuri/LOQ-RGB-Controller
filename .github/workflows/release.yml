@@ -10,6 +10,11 @@ on:
         description: "Release tag (e.g. v2.2.0 or v2.2.0-beta.1)"
         required: true
         type: string
+      make_latest:
+        description: "Mark as Latest release (uncheck for unlabeled release)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag_name }}
+          INPUT_MAKE_LATEST: ${{ inputs.make_latest }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG.Trim() } else { $env:REF_NAME.Trim() }
@@ -49,8 +55,16 @@ jobs:
             throw "Invalid release tag format: $tag"
           }
           $ver = $tag.TrimStart("v")
+          $makeLatest = if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            if ($env:INPUT_MAKE_LATEST -eq "false") { "false" } else { "true" }
+          } elseif ($tag -like "*-*") {
+            "false"
+          } else {
+            "true"
+          }
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
+          echo "make_latest=$makeLatest" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build release binary
@@ -110,6 +124,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: LOQ RGB Controller ${{ steps.meta.outputs.tag }}
           prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
           body_path: dist/RELEASE_NOTES.md
           generate_release_notes: true
           files: |
