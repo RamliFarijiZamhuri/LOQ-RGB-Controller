@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stable&labelColor=2B2F36" alt="Stable Release" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=rust-dev&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
   <br />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows11&logoColor=white&labelColor=2B2F36" alt="Platform" />
   <img src="https://img.shields.io/badge/rust-stable-DEA584?style=flat&logo=rust&logoColor=white&labelColor=2B2F36" alt="Rust" />
@@ -38,7 +38,7 @@
 Teruji langsung di **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** dengan `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, keyboard internal `PID 0xC996`). Dukungan **24-Zone LampArray *(Beta)*** untuk **Lenovo LOQ Gen 10/11 & Legion 24-Zone** terdeteksi otomatis oleh `DriverManager` melalui USB HID Feature Report.
 
 > [!NOTE]
-> **Status branch:** Branch ini (`rust-dev`) berisi migrasi native **Rust + Slint** (**`v2.2.0`**). Untuk rilis stabil publik saat ini (`v2.0.0`, Python/PySide6), unduh **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Keduanya memakai `config.json` (`config_version: 3`), `AppId` installer, dan kontrak aset auto-updater yang sama, sehingga `v2.0.0` dapat langsung upgrade ke `v2.2.0` saat dirilis.
+> **Unduh (`v2.2.0`):** Dapatkan **[LOQ-RGB-Controller-v2.2.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (installer per-user `6.00 MB`, tanpa Admin) beserta `SHA256SUMS.txt` dari [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrade dari `v2.0.0` / `v2.1.0` otomatis menjaga `%APPDATA%\LOQ-RGB-Controller\config.json` serta membersihkan folder `_internal` Python dan shortcut `4-Zone` lama.
 
 > [!WARNING]
 > **Hindari konflik dengan software RGB lain.**
@@ -100,7 +100,7 @@ Aplikasi ini tidak mengunci satu Product ID tertentu. `DriverManager` memindai d
 ## Apa yang Baru di v2.2.0 (Migrasi Native Rust)
 
 - **Native Rust + Slint UI:** Slint 1.19 dengan software rendering (`renderer-software`, tidak membangunkan dGPU), alokasi GUI lazy saat `--minimized`, pause timer preview saat tersembunyi, dan TLS Windows SChannel (`ureq` tanpa `aws-lc-rs`/`ring`/`rustls`).
-- **Ukuran biner lebih kecil:** File `.exe` release turun dari `11.82 MB` ke **`10.71 MB`** (estimasi zip `5.49 MB`; ukuran `Setup.exe` Inno Setup LZMA2 diverifikasi oleh job CI `package-preview`).
+- **Ukuran biner jauh lebih kecil:** Installer Inno Setup LZMA2 hanya **`6.00 MB`** (~`14.7 MB` terpasang di disk termasuk uninstaller, dibanding `~100+ MB` pada build Python lama).
 - **Pengaturan terpisah per mode:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, dan `Palette` kini disimpan per mode di `config.json["mode_settings"]` (bar default penuh saat pertama dibuka; key top-level tetap sinkron untuk rollback aman ke Python `v2.0.0`/`v2.1.0`).
 - **Animasi lebih halus & polesan UI:** `Quantum Ripple` lebih terang untuk 4-Zone maupun 24-Zone, transisi warna loop-wrap kontinu di `Dual Clash`/`Heartbeat`/`Step Ladder`, glow khusus saat klik di `ModeCard` (0% CPU saat diam), ikon **Reconnect** berputar, preset 1 baris fleksibel, Per-Monitor V2 DPI + guard drag mixed-DPI (`winit#4041`), live preview/layout saat resize, pemilih warna asinkron (`ChooseColorW`), teks status live (`CPU/RAM`, `WPM`, `Keys`), preview & pill sinkron brightness, serta tooltip hover `DYNAMIC_LIGHTING_HINT` di header.
 - **Hardening IPC, Raw Input, & auto-updater:** Mengganti TCP `127.0.0.1:49152` dengan Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`, `PIPE_REJECT_REMOTE_CLIENTS` + timeout baca `500 ms`) yang mendukung `--cmd on|off|toggle|show`, `--mode`, dan `--profile`. Auto-update 1-klik terkunci ke repo resmi terverifikasi SHA-256 dengan progres `%`, penulisan atomik + hapus installer lama, cooldown cek latar belakang 2 jam, label retry, fallback browser GitHub, serta pembersihan otomatis cache `hDevice` Raw Input saat USB dicabut/wake.

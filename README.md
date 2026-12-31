@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest"><img src="https://img.shields.io/github/v/release/RamliFarijiZamhuri/LOQ-RGB-Controller?style=flat&logo=github&label=stable&labelColor=2B2F36" alt="Stable Release" /></a>
   <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases"><img src="https://img.shields.io/github/downloads/RamliFarijiZamhuri/LOQ-RGB-Controller/total?style=flat&label=downloads&labelColor=2B2F36" alt="Downloads" /></a>
-  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=rust-dev&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
+  <a href="https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RamliFarijiZamhuri/LOQ-RGB-Controller/ci.yml?branch=main&style=flat&logo=github&label=ci&labelColor=2B2F36" alt="CI Status" /></a>
   <br />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows11&logoColor=white&labelColor=2B2F36" alt="Platform" />
   <img src="https://img.shields.io/badge/rust-stable-DEA584?style=flat&logo=rust&logoColor=white&labelColor=2B2F36" alt="Rust" />
@@ -38,7 +38,7 @@
 Directly tested on **Lenovo LOQ 15IRX9 (`83DV00A8ID`)** with `ITE Device(8295)` (`VID 0x048D / PID 0xC993`, internal keyboard `PID 0xC996`). **24-Zone LampArray *(Beta)*** support for **Lenovo LOQ Gen 10/11 & Legion 24-Zone** is auto-detected via `DriverManager` over USB HID Feature Reports.
 
 > [!NOTE]
-> **Branch status:** This branch (`rust-dev`) hosts the native **Rust + Slint** rewrite (**`v2.2.0`**). For the current stable public release (`v2.0.0`, Python/PySide6), download **[LOQ-RGB-Controller-v2.0.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/tag/v2.0.0). Both share the exact same `config.json` (`config_version: 3`), installer `AppId`, and auto-updater asset contract, so `v2.0.0` can upgrade straight to `v2.2.0` when released.
+> **Download (`v2.2.0`):** Get **[LOQ-RGB-Controller-v2.2.0-Setup.exe](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases/latest)** (`6.00 MB` per-user installer, no Admin required) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/RamliFarijiZamhuri/LOQ-RGB-Controller/releases). Upgrading over `v2.0.0` / `v2.1.0` automatically preserves `%APPDATA%\LOQ-RGB-Controller\config.json` and removes legacy Python `_internal` files and old `4-Zone` shortcuts.
 
 > [!WARNING]
 > **Avoid conflicts with other RGB software.**
@@ -100,7 +100,7 @@ This app does not hardcode a single Product ID. `DriverManager` scans two Lenovo
 ## What's New in v2.2.0 (Native Rust Rewrite)
 
 - **Native Rust + Slint UI:** Software-rendered Slint 1.19 (`renderer-software`, no dGPU wake-up), lazy GUI allocation on `--minimized`, paused preview timer when hidden, and Windows SChannel TLS (`ureq` without `aws-lc-rs`/`ring`/`rustls`).
-- **Smaller binary:** Release `.exe` dropped from `11.82 MB` to **`10.71 MB`** (`5.49 MB` zip estimate; Inno Setup LZMA2 `Setup.exe` size verified by CI `package-preview`).
+- **Smaller binary:** **`6.00 MB`** Inno Setup LZMA2 installer (~`14.7 MB` installed on disk including uninstaller, vs `~100+ MB` for the legacy Python build).
 - **Independent per-mode settings:** `Brightness`, `Speed`, `Smoothness`, `Refresh rate`, and `Palette` are now saved per mode under `config.json["mode_settings"]` (bars default to full on first open; top-level keys stay synced for clean rollback to Python `v2.0.0`/`v2.1.0`).
 - **Smoother animations & UI polish:** Brightened `Quantum Ripple` for both 4-Zone & 24-Zone, continuous loop-wrap color transitions in `Dual Clash`/`Heartbeat`/`Step Ladder`, click-only glow on `ModeCard` (0% idle CPU), rotating **Reconnect** icon, single-row flexible presets, Per-Monitor V2 DPI + mixed-DPI drag guard (`winit#4041`), live preview/layout during resize, non-blocking async color picker (`ChooseColorW`), live telemetry status text (`CPU/RAM`, `WPM`, `Keys`), brightness-synced preview/pill, and header hover tooltip for `DYNAMIC_LIGHTING_HINT`.
 - **Hardened IPC, Raw Input, & auto-updater:** Replaced TCP `127.0.0.1:49152` with a Windows **Named Pipe** (`\\.\pipe\LOQ-RGB-Controller-IPC-v1`, `PIPE_REJECT_REMOTE_CLIENTS` + `500 ms` read timeout) supporting `--cmd on|off|toggle|show`, `--mode`, and `--profile`. Added 1-click repo-locked SHA-256 auto-update with `%` progress, atomic write + old-installer cleanup, 2-hour background re-check cooldown, retryable label, GitHub browser fallback, and automatic Raw Input `hDevice` cache eviction on USB unplug/wake.
