@@ -304,7 +304,8 @@ Output: `dist\LOQ-RGB-Controller-v2.2.1-Setup.exe`. Upgrade di atas Python `v2.0
 
 Proyek ini gratis dan open-source. Jika bermanfaat di laptop Anda, Anda dapat memberi tip atau mendukung pembaruan berikutnya:
 
-- **Saweria:** [saweria.co/FarrAway](https://saweria.co/FarrAway) *(QRIS, e-wallet, transfer bank lokal)*
+- **Ko-fi:** [ko-fi.com/farraway](https://ko-fi.com/farraway) *(internasional — PayPal & kartu)*
+- **Saweria:** [saweria.co/FarrAway](https://saweria.co/FarrAway) *(Indonesia — QRIS, e-wallet, transfer bank lokal)*
 - **Non-finansial:** Beri bintang pada repo, laporkan bug, atau kirim hasil `--diagnose` dari model lain
 
 Anda juga dapat menggunakan tombol **Sponsor** di bagian atas halaman repositori.
