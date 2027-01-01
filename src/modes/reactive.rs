@@ -22,6 +22,7 @@ pub struct AudioVisualizerMode {
     env_l: f32,
     env_r: f32,
     slow_avg: f32,
+    smooth_beat: f32,
     peak_ref: f32,
     phase: f32,
 }
@@ -37,6 +38,7 @@ impl Default for AudioVisualizerMode {
             env_l: 0.0,
             env_r: 0.0,
             slow_avg: 0.0,
+            smooth_beat: 0.0,
             peak_ref: 0.35,
             phase: 0.0,
         }
@@ -57,9 +59,6 @@ impl RgbMode for AudioVisualizerMode {
     fn name(&self) -> &'static str {
         "Music Visualizer"
     }
-    fn bypass_smoothing(&self) -> bool {
-        true
-    }
     fn configure(&mut self, s: &super::ModeSettings) {
         self.use_palette = s.use_palette_for("audio_visualizer", true);
         self.left_right = s.audio_left_right;
@@ -69,6 +68,7 @@ impl RgbMode for AudioVisualizerMode {
         self.env_l = 0.0;
         self.env_r = 0.0;
         self.slow_avg = 0.0;
+        self.smooth_beat = 0.0;
         self.peak_ref = 0.35;
         self.phase = 0.0;
     }
@@ -89,16 +89,23 @@ impl RgbMode for AudioVisualizerMode {
         let norm_r = (p.right / self.peak_ref).clamp(0.0, 1.0);
         let avg_in = (norm_l + norm_r) * 0.5;
         self.slow_avg += (avg_in - self.slow_avg) * (1.0 - (-ctx.dt * 3.0).exp());
-        let beat = ((avg_in - self.slow_avg * 0.72) * 2.4).clamp(0.0, 1.0);
+        let raw_beat = ((avg_in - self.slow_avg * 0.72) * 2.0).clamp(0.0, 1.0);
+        let beat_alpha = if raw_beat > self.smooth_beat {
+            1.0 - (-ctx.dt * 14.0).exp()
+        } else {
+            1.0 - (-ctx.dt * 5.0).exp()
+        };
+        self.smooth_beat += (raw_beat - self.smooth_beat) * beat_alpha;
 
-        let attack = 1.0 - (-ctx.dt * 30.0).exp();
-        let decay = 1.0 - (-ctx.dt * (5.5 + ctx.speed * 5.0)).exp();
+        let attack = 1.0 - (-ctx.dt * 16.0).exp();
+        let decay = 1.0 - (-ctx.dt * (3.5 + ctx.speed * 3.0)).exp();
         self.env_l += (norm_l - self.env_l) * if norm_l > self.env_l { attack } else { decay };
         self.env_r += (norm_r - self.env_r) * if norm_r > self.env_r { attack } else { decay };
-        self.phase = (self.phase + ctx.dt * (0.04 + beat * 0.32 + avg_in * 0.10)).rem_euclid(1.0);
+        self.phase = (self.phase + ctx.dt * (0.04 + self.smooth_beat * 0.24 + avg_in * 0.08))
+            .rem_euclid(1.0);
 
-        let lit_l = self.env_l.powf(1.85) * 0.70 + beat * 0.12;
-        let lit_r = self.env_r.powf(1.85) * 0.70 + beat * 0.12;
+        let lit_l = (self.env_l.powf(1.55) * 0.80 + self.smooth_beat * 0.10).clamp(0.0, 1.0);
+        let lit_r = (self.env_r.powf(1.55) * 0.80 + self.smooth_beat * 0.10).clamp(0.0, 1.0);
 
         let max_idx = (VIRTUAL_ZONE_COUNT - 1) as f32;
         let mut out = [(0, 0, 0); VIRTUAL_ZONE_COUNT];
@@ -111,17 +118,10 @@ impl RgbMode for AudioVisualizerMode {
                 ((i as f32 - 12.0) / 11.0, lit_r)
             };
 
-            let intensity = if dist <= lit - 0.10 {
-                0.78
-            } else if dist <= lit + 0.08 {
-                let tip_t = 1.0 - (dist - (lit - 0.10)).max(0.0) / 0.18;
-                0.12 + 0.88 * tip_t.powf(1.35)
-            } else if dist <= lit + 0.24 {
-                let fall = 1.0 - (dist - (lit + 0.08)) / 0.16;
-                0.03 + 0.09 * fall * fall
-            } else {
-                0.03
-            };
+            let gate = (lit * 5.0).clamp(0.0, 1.0);
+            let edge = ((lit + 0.14 - dist) / 0.28).clamp(0.0, 1.0);
+            let smooth = edge * edge * (3.0 - 2.0 * edge);
+            let intensity = 0.04 + 0.92 * smooth * gate;
             let (r, g, b) = if self.use_palette {
                 ctx.sample_palette((self.phase + dist * 0.58).rem_euclid(1.0))
             } else {

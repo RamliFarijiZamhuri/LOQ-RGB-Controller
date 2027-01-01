@@ -293,6 +293,7 @@ fn all_24_modes_and_reactive_inputs_work() {
     let ctx = RenderContext::new(0.05, 1.4, "Cyberpunk");
 
     let mut vis = AudioVisualizerMode::default();
+    assert!(!vis.bypass_smoothing());
     vis.set_test_peak(AudioPeak {
         master: 0.7,
         left: 0.8,
@@ -300,6 +301,17 @@ fn all_24_modes_and_reactive_inputs_work() {
         available: true,
     });
     assert!(matches!(vis.render(&ctx), ModeOutput::Zones24(_)));
+    // Silence settles smoothly to dim floor without bright center artifact.
+    vis.on_activate();
+    vis.set_test_peak(AudioPeak {
+        master: 0.0,
+        left: 0.0,
+        right: 0.0,
+        available: true,
+    });
+    if let ModeOutput::Zones24(z) = vis.render(&ctx) {
+        assert!(z.iter().all(|&(r, g, b)| r <= 15 && g <= 15 && b <= 15));
+    }
 
     let mut sys = SystemMonitorMode::default();
     sys.set_test_metrics(SysMetrics {
