@@ -27,7 +27,7 @@ use app_state::{
     apply_profile, extra_bool, extra_str, get_accent_color, get_accent_use_palette,
     get_dual_right_color, get_zone_colors, mode_short_desc, mode_sort_order,
     save_current_into_profile, save_mode_settings, static_colors_rgb, AppCommand, SharedStatus,
-    APP_VERSION,
+    APP_CHANGELOG, APP_VERSION,
 };
 use config::{default_config_path, AppConfig};
 use drivers::base::Rgb;
@@ -640,6 +640,7 @@ fn main() -> anyhow::Result<()> {
     let meta_rc = Rc::new(modes_meta);
 
     ui.set_app_version(APP_VERSION.into());
+    ui.set_whats_new_notes(APP_CHANGELOG.into());
     sync_ui_from_config(&ui, &ui_cfg.borrow(), &meta_rc, *fav_only.borrow());
     let _ = cmd_tx.send(AppCommand::SetGuiVisible(true));
 

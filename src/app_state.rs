@@ -12,6 +12,11 @@ pub const APP_VERSION: &str = match option_env!("LOQ_APP_VERSION") {
     Some(v) if !v.is_empty() => v,
     _ => concat!("v", env!("CARGO_PKG_VERSION")),
 };
+pub const APP_CHANGELOG: &str = "\
+• Music Visualizer: Smoothness slider now works, with smoother beat response and softer brightness fade.\n\
+• What's New notice: Click the ! button next to the version to view changes in this release.\n\
+• CLI diagnostics: --diagnose now prints directly in CMD and PowerShell.\n\
+• Windows polish: Embedded app icon for shortcuts/Explorer and automatic v2.0.0 shortcut cleanup.";
 pub const PROFILE_IDS: &[&str] = &["profile_1", "profile_2", "profile_3", "profile_4"];
 
 pub const STATIC_PRESETS: &[(&str, [Rgb; 4])] = &[

@@ -33,6 +33,8 @@ export component MainWindow inherits Window {
     background: #18191D;
 
     in property <string> app-version: "v2.2.0";
+    in property <string> whats-new-notes: "";
+    private property <bool> whats-new-open: false;
     in property <string> device-label: "Connecting...";
     in property <string> device-error: "";
     in property <string> live-status: "";
@@ -361,7 +363,7 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Version at far right (matches Python AppHeaderWidget)
+                // Version + What's New (!) button at far right
                 Text {
                     text: app-version;
                     color: #787D8A;
@@ -369,6 +371,36 @@ export component MainWindow inherits Window {
                     font-size: 12px;
                     horizontal-stretch: 0;
                     vertical-alignment: center;
+                }
+
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    horizontal-stretch: 0;
+                    y: (parent.height - 26px) / 2;
+                    border-radius: 6px;
+                    background: whats-new-open ? #3B82F629 : (wn-ta.has-hover ? #2E3139 : #26282F);
+                    border-width: 1px;
+                    border-color: whats-new-open ? #3B82F6 : (wn-ta.has-hover ? #EEF0F429 : #EEF0F414);
+                    animate background { duration: 140ms; easing: ease-out; }
+                    animate border-color { duration: 140ms; easing: ease-out; }
+
+                    Text {
+                        text: "!";
+                        color: whats-new-open ? #93C5FD : (wn-ta.has-hover ? #EEF0F4 : #A1A6B2);
+                        font-family: "Consolas";
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    wn-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.whats-new-open = !root.whats-new-open;
+                        }
+                    }
                 }
             }
         }
@@ -1019,6 +1051,90 @@ export component MainWindow inherits Window {
                             PillBtn { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: "Quit"; danger: true; btn-height: 34px; clicked => { root.quit-clicked(); } }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // What's New (!) popover anchored under top-right header
+    if whats-new-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        TouchArea {
+            clicked => {
+                root.whats-new-open = false;
+            }
+        }
+
+        Rectangle {
+            width: Math.min(360px, parent.width - 40px);
+            height: wn-col.preferred-height + 24px;
+            x: Math.max(20px, parent.width - self.width - 20px);
+            y: 52px;
+            border-radius: 12px;
+            background: #1F2126;
+            border-width: 1px;
+            border-color: #3B82F655;
+
+            // Absorb clicks inside the popover so it stays open while reading.
+            TouchArea {}
+
+            wn-col := VerticalLayout {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "What's New";
+                        color: #EEF0F4;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: app-version;
+                        color: #93C5FD;
+                        font-family: "Consolas";
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 5px;
+                        background: wn-close.has-hover ? #2E3139 : transparent;
+                        Text {
+                            text: "×";
+                            color: wn-close.has-hover ? #EEF0F4 : #787D8A;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        wn-close := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.whats-new-open = false;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: #EEF0F414;
+                }
+
+                Text {
+                    text: whats-new-notes;
+                    color: #C5C9D3;
+                    font-size: 11.5px;
+                    wrap: word-wrap;
                 }
             }
         }
