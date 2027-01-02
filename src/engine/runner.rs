@@ -124,10 +124,12 @@ impl EngineState {
             AppCommand::ApplyConfig(new_cfg) => self.apply_new_cfg(*new_cfg),
             AppCommand::SetGuiVisible(v) => self.gui_visible = v,
             AppCommand::Reconnect => {
-                let _ = self.manager.connect_force();
-                self.update_device_status();
-                self.engine.reset_cache();
-                self.need_static_send = true;
+                if !self.manager.is_connected() {
+                    let _ = self.manager.connect_force();
+                    self.update_device_status();
+                    self.engine.reset_cache();
+                    self.need_static_send = true;
+                }
             }
             AppCommand::TurnOn => {
                 if self.is_off {
